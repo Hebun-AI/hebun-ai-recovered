@@ -71,5 +71,14 @@ kaydından türetilir. `blocked`, `cancelled` ve `done` kesindir; devam için ye
     ## Devir
     ## İnceleme
 
-Üst bölüm ile ilk üç başlık başlangıçtan sonra değişmez. `Devir`: son commit, kalan iş, soru. Makineler arası
-devir (Mac → ASUS → Mac) bu sürümde yoktur; aktarım aşamasında eklenecektir.
+Üst bölüm ile ilk üç başlık başlangıçtan sonra değişmez. `Devir`: son commit, kalan iş, soru.
+
+## Makineler arası devir
+
+    Mac:  sync.py send    → ASUS: sync.py take    sonra `git switch -c asus/<iş> refs/mac/heads/<branch>`
+    Mac:  sync.py fetch   ASUS'un `asus/` branch'lerini okur, sonra `git merge --ff-only refs/asus/<iş>`
+
+- ASUS yalnız `asus/` branch'lerinde çalışır; Mac'e yalnız onlar döner. Görev `owner: asus/claude` ile açılır.
+- Yalnız ileri: yeniden yazılmış branch reddedilir, ayrışmayı Mac çözer. Araç birleştirme ve push yapmaz.
+- Gönderirken bütün geçmiş, alırken gelen commit'ler sır için taranır.
+- Denetim kaydı ve onaylar makineler arasında taşınmaz; her klon kendi kaydını tutar.

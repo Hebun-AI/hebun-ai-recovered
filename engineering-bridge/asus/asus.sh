@@ -5,12 +5,13 @@
 #   signin                        the person at the terminal: Claude sign-in, first start, checks
 #   check                         isolation, limits, Linux tests, difference to the state before
 #   deps                          npm ci from the lockfile, the only step with open internet after the set-up
+#   transfer PUBLIC_KEY_FILE      read-only Git door for that key and the incoming folder; restarts and checks the service
 #   stop | start                  the service, also across a reboot
 #   rollback                      service and unit away; account and work stay
 #   purge                         also the account and its files, after a typed confirmation
 set -euo pipefail; export LC_ALL=C.UTF-8
 U=claude-hebun N=1006 H=/home/claude-hebun R=$H/hebun-ai S=claude-rc-hebun.service F=/etc/systemd/system/$S
-B=/var/lib/claude-hebun-setup L=/usr/local/lib/claude-hebun HERE=$(dirname "$(readlink -f "$0")") NOTE="Claude for Hebun AI"
+B=/var/lib/claude-hebun-setup L=/usr/local/lib/claude-hebun X=/var/lib/hebun-transfer D=/etc/systemd/system/user-1006.slice.d HERE=$(dirname "$(readlink -f "$0")") NOTE="Claude for Hebun AI"
 NODE=v24.16.0 NSUM=d804845d34eddc21dc1092b519d643ef40b1f58ec5dec5c22b1f4bd8fabde6c9
 stop() { echo "STOP: $1" >&2; exit 1; }
 root() { [ "$(id -u)" = 0 ] || stop "needs root"; }
@@ -22,7 +23,7 @@ snap() { # everything that must be the same afterwards, without our own account 
   echo "## accounts"; getent passwd | grep -v "^$U:" | sha256sum; getent group | grep -v "^$U:" | sha256sum
   echo "## ids"; grep -hv "^$U:" /etc/subuid /etc/subgid | sha256sum
   echo "## firewall"; (nft -s list ruleset; ufw status verbose) 2>/dev/null | sha256sum
-  echo "## unit files"; find /etc/systemd/system -xdev -type f ! -path "$F*" -exec sha256sum {} + | sort -k2 | sha256sum
+  echo "## unit files"; find /etc/systemd/system -xdev -type f ! -path "$F*" ! -path "$D/*" -exec sha256sum {} + | sort -k2 | sha256sum
   echo "## starts"; for s in claude-rc-pilot claude-rc-pp hebun-api docker postgresql@14-main; do echo "$s $(systemctl show -p ActiveState,ActiveEnterTimestamp --value $s | xargs)"; done
 }
 
@@ -48,7 +49,7 @@ preflight() {
   local bad=0 c; t() { if eval "$2" >/dev/null 2>&1; then echo "PASS $1"; else echo "FAIL $1"; bad=1; fi; }
   t "host is asus, x86_64" '[ "$(hostname)" = asus ] && [ "$(uname -m)" = x86_64 ]'
   t "account and uid are free" '! getent passwd $U && ! getent passwd $N && ! getent group $U && ! getent group $N'
-  t "nothing is in the way" '[ ! -e $H ] && [ ! -e $F ] && [ ! -e $B ] && [ ! -e $L ]'
+  t "nothing is in the way" '[ ! -e $H ] && [ ! -e $F ] && [ ! -e $B ] && [ ! -e $L ] && [ ! -e $X ]'
   t "shared slice is 7/8 GB" '[ "$(systemctl show claude.slice -p MemoryHigh,MemoryMax --value | xargs)" = "7516192768 8589934592" ]'
   t "existing services run" 'systemctl is-active claude-rc-pilot claude-rc-pp hebun-api docker postgresql@14-main'
   t "20 GB disk free" '[ "$(df --output=avail -BG /home | tail -1 | tr -dc 0-9)" -ge 20 ]'
@@ -117,6 +118,7 @@ for a in (\"127.0.0.53\", \"1.1.1.1\"):
     except OSError: pass
 raise SystemExit(1)'"
   no "sockets around the filter" 'ls /run/systemd/resolve /run/tailscale /run/dbus /run/snapd.socket | grep -q .'; no "a new unit outside the limits" 'systemd-run --user true || systemd-run true'
+  if [ -e $X ]; then no "write the incoming folder" "touch $X/in/x || touch $X/x"; no "change the key file" "echo >> $H/.ssh/authorized_keys || mv $H/.ssh $H/x || rm -rf $H/.ssh/authorized_keys"; no "change the door" "echo >> $L/git-only"; fi
   echo "## limits"
   ok "4 GB in the kernel" '[ "$(cat /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.max)" = 4294967296 ]'
   EXTRA=MemoryHigh=infinity ok "a 6 GB process is killed" 'timeout 120 python3 -c "x = bytearray(6 << 30); x[::4096] = bytes([1]) * len(x[::4096])" && exit 1; grep -q "^oom_kill [1-9]" /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.events'
@@ -168,23 +170,40 @@ up() { # start the service; it stays on only if Claude connects and every check 
   if [ "$i" != 60 ] && echo "PASS Remote Control connected after $i s" && (check); then echo "SERVICE ON"; else systemctl disable --now $S; stop "Remote Control or a check failed; the service is off, no limit was loosened"; fi
 }
 
-rollback() { root; [ -e $F ] || stop "no service"; systemctl disable --now $S; rm -r $F $([ -e $F.d ] && echo $F.d); systemctl daemon-reload; systemctl reset-failed $S 2>/dev/null || true; rm -rf $L; echo "service removed; account and work are kept in $H"; }
+transfer() { # PUBLIC_KEY_FILE
+  root; ours; [ -e $F ] || stop "no service"; local key; key=$(cat "$1")
+  [[ "$key" =~ ^ssh-ed25519\ [A-Za-z0-9+/=]{68}(\ [A-Za-z0-9@._-]+)?$ ]] || stop "not one ed25519 public key"
+  [ ! -e $H/.ssh ] && [ ! -L $H/.ssh ] && [ ! -e $X ] && [ ! -e $D ] || stop "the door or the folder exists already"
+  systemctl stop $S   # nobody works in the home while root changes it
+  install -m 755 "$HERE/git-only" $L/git-only; usermod -s $L/git-only $U
+  install -d -m 755 $D; printf '[Slice]\nMemoryMax=1G\nTasksMax=64\nCPUWeight=50\nIOWeight=50\n' > $D/50-claude-hebun.conf
+  install -d -m 750 -o root -g $U $H/.ssh
+  printf 'restrict,from="100.64.0.0/10",command="%s/git-only" %s\n' $L "$key" | install -m 640 -o root -g $U /dev/stdin $H/.ssh/authorized_keys
+  chattr +i $H/.ssh/authorized_keys $H/.ssh   # the account owns its home; only this keeps the key file as it is
+  install -d -m 755 $X; install -d -m 2750 -o asus -g $U $X/in   # asus writes, the service reads
+  install -m 644 "$HERE/$S" $F; systemd-analyze verify $F; systemctl daemon-reload; up
+}
+
+untransfer() { chattr -i $H/.ssh $H/.ssh/authorized_keys 2>/dev/null || true; rm -rf $H/.ssh $X $D; usermod -s /bin/bash $U; systemctl daemon-reload; }
+
+rollback() { root; [ -e $F ] || stop "no service"; untransfer; systemctl disable --now $S; rm -r $F $([ -e $F.d ] && echo $F.d); systemctl daemon-reload; systemctl reset-failed $S 2>/dev/null || true; rm -rf $L; echo "service removed; account and work are kept in $H"; }
 
 purge() {
   root; ours; [ ! -e $F ] || stop "run rollback first"; ! pgrep -u $N >/dev/null || stop "processes of $U still run"
   echo "Commits that exist only here:"; runuser -u $U -- git -C $R log --oneline --branches --not --glob=refs/mac 2>/dev/null | head -20 || echo "(no repository)"
   echo "Uncommitted files: $(runuser -u $U -- git -C $R status --porcelain 2>/dev/null | wc -l || true)"
   # CLEAN is set by the trial only, and never enough to delete a sign-in.
-  if [ "${CLEAN-}" ] && [ ! -e $H/.claude/.credentials.json ]; then userdel -r $U 2>/dev/null; rm -rf $B $L; echo "made-up account removed"; return; fi
+  if [ "${CLEAN-}" ] && [ ! -e $H/.claude/.credentials.json ]; then userdel -r $U 2>/dev/null; rm -rf $B $L $X; echo "made-up account removed"; return; fi
   local a; read -rp "Hesap ve dosyalari kalici silinir. Yaz: sil $U > " a < /dev/tty; [ "$a" = "sil $U" ] || stop "kept"
-  userdel -r $U; rm -rf $B $L; echo "account removed"
+  userdel -r $U; rm -rf $B $L $X; echo "account removed"
 }
 
 case ${1-} in
   preflight|check|deps|signin|rollback|purge) "$1" ;;
   setup) [ $# = 4 ] || stop "setup BUNDLE BRANCH HEAD"; setup "$2" "$3" "$4" ;;
   trial) [ $# = 7 ] || stop "trial needs six arguments"; trial "${@:2}" ;;
+  transfer) [ $# = 2 ] || stop "transfer PUBLIC_KEY_FILE"; transfer "$2" ;;
   stop) root; systemctl disable --now $S; echo "stopped, also after a reboot" ;;
   start) up ;;
-  *) sed -n '2,11p' "$0"; exit 1 ;;
+  *) sed -n '2,12p' "$0"; exit 1 ;;
 esac

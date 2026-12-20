@@ -17,8 +17,10 @@ def git(*a):
     return subprocess.run(["git", *a], check=True, capture_output=True, text=True).stdout.strip()
 
 
-def secrets(rev):
-    paths = dict(x.split(" ", 1) for x in git("rev-list", "--objects", rev).splitlines() if " " in x)
+def secrets(*rev):
+    paths = dict(x.split(" ", 1) for x in git("rev-list", "--objects", *rev).splitlines() if " " in x)
+    if not paths:
+        return set(), 0
     p = subprocess.Popen(["git", "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     threading.Thread(target=lambda: (p.stdin.write("\n".join(paths).encode() + b"\n"), p.stdin.close())).start()
     found, n = set(), 0

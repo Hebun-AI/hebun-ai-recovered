@@ -13,6 +13,8 @@ WorkingDirectory=/home/claude-hebun/hebun-ai
 Environment=HOME=/home/claude-hebun
 Environment=PATH=/home/claude-hebun/.local/bin:/home/claude-hebun/.local/node/bin:/usr/bin:/bin
 Environment=LANG=C.UTF-8
+# The login shell of the account is the Git door.
+Environment=SHELL=/bin/bash
 Environment=ENABLE_CLAUDEAI_MCP_SERVERS=false
 Environment=NEXT_TELEMETRY_DISABLED=1
 Environment=DISABLE_AUTOUPDATER=1
