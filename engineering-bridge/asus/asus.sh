@@ -6,6 +6,7 @@
 #   check                         isolation, limits, Linux tests, difference to the state before
 #   deps                          npm ci from the lockfile, the only step with open internet after the set-up
 #   transfer PUBLIC_KEY_FILE      read-only Git door for that key and the incoming folder; leaves traps, service off
+#   door KEY_FILE FLAG            transfer and confirm in one go; FLAG holds ok once the tests from the Mac passed
 #   confirm                       after `sync.py door` and `fetch` on the Mac: traps silent -> service on, else door away
 #   stop | start                  the service, also across a reboot
 #   rollback                      service and unit away; account and work stay
@@ -200,9 +201,20 @@ confirm() {
   journalctl --since "@$t" -o cat --no-pager | grep -q "Accepted publickey for $U " || stop "the door was not used yet"
   ran=$(DIR=$H as 'ls -A | grep "^.trap-" || true')
   if journalctl -u "user@$N.service" --since "@$t" -o cat --no-pager | grep -qE "Started|Starting" || systemctl is-active -q "user@$N.service"; then ran="$ran user-manager"; fi
-  DIR=$H as 'rm -rf .trap-* .bashrc .bash_profile .profile .gitconfig .config; find .keep -mindepth 1 -maxdepth 1 -exec mv {} . \;; rmdir .keep'
-  if [ "${ran// }" ]; then untransfer; stop "ran outside the limits: $ran. The door is removed, the service stays off"; fi
+  tidy
+  if [ "${ran// }" ]; then undo; stop "ran outside the limits: $ran. The door is removed"; fi
   rm $B/door; echo "PASS no start file, Git setting or user unit of the account ran"; up
+}
+
+tidy() { [ ! -e $H/.keep ] || DIR=$H as 'rm -rf .trap-* .bashrc .bash_profile .profile .gitconfig .config; find .keep -mindepth 1 -maxdepth 1 -exec mv {} . \;; rmdir .keep'; }
+
+undo() { echo "taking the door away"; tidy; untransfer; up; } # back to the service as it was before the door
+
+door() { # KEY_FILE FLAG: set the door, wait for the tests from the Mac, confirm; anything else takes it away again
+  root; trap 'trap - EXIT; (undo) || true; echo "DOOR FAILED"' EXIT
+  transfer "$1"; local i; for i in $(seq 1 300); do [ ! -e "$2" ] || break; sleep 2; done
+  [ "$(cat "$2" 2>/dev/null)" = ok ] || stop "the tests from the Mac did not pass"
+  confirm; trap - EXIT; echo "DOOR OK"
 }
 
 untransfer() { chattr -i $H/.ssh $H/.ssh/authorized_keys 2>/dev/null || true; rm -rf $H/.ssh $X $D $B/door; rm -f $M; usermod -s /bin/bash $U; systemctl daemon-reload; }
@@ -224,7 +236,8 @@ case ${1-} in
   setup) [ $# = 4 ] || stop "setup BUNDLE BRANCH HEAD"; setup "$2" "$3" "$4" ;;
   trial) [ $# = 7 ] || stop "trial needs six arguments"; trial "${@:2}" ;;
   transfer) [ $# = 2 ] || stop "transfer PUBLIC_KEY_FILE"; transfer "$2" ;;
+  door) [ $# = 3 ] || stop "door KEY_FILE FLAG"; door "$2" "$3" ;;
   stop) root; systemctl disable --now $S; echo "stopped, also after a reboot" ;;
   start) up ;;
-  *) sed -n '2,13p' "$0"; exit 1 ;;
+  *) sed -n '2,14p' "$0"; exit 1 ;;
 esac
