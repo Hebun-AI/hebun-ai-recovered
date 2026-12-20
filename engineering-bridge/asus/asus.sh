@@ -37,6 +37,7 @@ as() {
   [ "${OPEN-}" ] && a+=(-p "IPAddressAllow=127.0.0.53/32" -p "IPAddressDeny=127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 ::1/128 fc00::/7 fe80::/10"
     -p "InaccessiblePaths=-$H/.claude/.credentials.json -/run/docker.sock -/run/containerd -/run/postgresql -/run/tailscale -/run/dbus")
   [ "${EXTRA-}" ] && a+=(-p "$EXTRA")
+  if [ "${TTY-}" ]; then systemd-run -q --expand-environment=no --pty --wait --collect "${a[@]}" /bin/bash -c "$1"; return; fi
   systemd-run -q --expand-environment=no --pipe --wait --collect "${a[@]}" -p "WorkingDirectory=${DIR:-$R}" -p RuntimeMaxSec=1800 /bin/bash -euo pipefail -c "$1" < /dev/null
 }
 
@@ -149,13 +150,16 @@ trial() { # made-up repository first: set up, check, run the unit, roll back, pu
   echo "TRIAL OK: installed, not signed in, service not started"
 }
 
-signin() { # the person at the terminal; before the service exists, as the same account
-  [ -t 0 ] && [ "$(id -un)" = asus ] || stop "run it as asus in a terminal"
-  local A=(sudo -u $U -H env -C $R PATH=$H/.local/bin:/usr/bin:/bin ENABLE_CLAUDEAI_MCP_SERVERS=false)
-  echo "### 1/3 Giris: adresi tarayicida ac, verilen kodu BU PENCEREYE yapistir"; "${A[@]}" claude auth login
-  echo "### 2/3 Sorulari y ile onayla; baglanti adresi gorununce Ctrl-C"; trap : INT
-  "${A[@]}" claude remote-control --name asus-hebun --spawn same-dir --capacity 1 --permission-mode default || true; trap - INT
-  echo "### 3/3 Baslatma ve denetim"; sudo bash "$0" start; sleep 20; sudo bash "$0" check
+signin() { # the person at the terminal, inside the same walls as the service; prints nothing to a file
+  root; ours; [ -t 0 ] || stop "needs a terminal"; ! systemctl is-active -q $S || stop "the service runs already"
+  echo "### 1/3 Giris: adresi tarayicida ac, verilen kodu BU PENCEREYE yapistir, Enter'a bas"
+  TTY=1 as 'claude auth login' || true
+  as 'claude auth status >/dev/null 2>&1' || stop "not signed in"
+  echo "### 2/3 Sorulari y ile onayla; baglanti adresi gorununce Ctrl-C. Ag hatasi gorursen de Ctrl-C"
+  TTY=1 as 'claude remote-control --name asus-hebun --spawn same-dir --capacity 1 --permission-mode default' || true
+  echo "### 3/3 Baslatma ve denetim, yaklasik 2 dakika"; local t0 i; t0=$(date +%s); systemctl enable --now $S
+  for i in $(seq 1 60); do journalctl -u $S --since "@$t0" -o cat --no-pager | grep -q Connected && break; sleep 1; done
+  if [ "$i" != 60 ] && echo "PASS Remote Control connected after $i s" && (check); then echo "SIGNIN OK"; else systemctl disable --now $S; stop "Remote Control or a check failed; the service is off, no limit was loosened"; fi
 }
 
 rollback() { root; [ -e $F ] || stop "no service"; systemctl disable --now $S; rm -r $F $([ -e $F.d ] && echo $F.d); systemctl daemon-reload; systemctl reset-failed $S 2>/dev/null || true; rm -rf $L; echo "service removed; account and work are kept in $H"; }
