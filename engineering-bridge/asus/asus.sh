@@ -19,6 +19,9 @@ stop() { echo "STOP: $1" >&2; exit 1; }
 root() { [ "$(id -u)" = 0 ] || stop "needs root"; }
 ours() { [ "$(getent passwd $U | cut -d: -f3,5)" = "$N:$NOTE" ] || stop "$U is missing or not made by this script"; }
 
+# Never `command | grep -q` here: with pipefail the early end of grep turns a match into a failure.
+said() { local n; n=$(journalctl --since "$2" -o cat --no-pager "${@:3}" | grep -c -- "$1" || true); [ "$n" -gt 0 ]; } # TEXT SINCE [journalctl options]
+
 snap() { # everything that must be the same afterwards, without our own account and service
   echo "## units"; systemctl list-units --type=service --state=running --no-legend --plain --no-pager | awk '{print $1}' | grep -vE "^($S|fwupd|systemd-(timedated|hostnamed)|packagekit|apt-|run-)" | sort
   echo "## ports"; ss -tlnH | awk '{print $4}' | sort -u
@@ -45,7 +48,7 @@ as() {
 }
 
 moved() { # fails when a fixed name no longer answers with the address in our hosts file
-  local n; for n in $(awk '/^160/{$1="";print}' "$HERE/hosts"); do getent ahostsv4 "$n" | grep -q "^$(awk '/^160/{print $1}' "$HERE/hosts") " || return 1; done; }
+  local n; for n in $(awk '/^160/{$1="";print}' "$HERE/hosts"); do [[ $'\n'"$(getent ahostsv4 "$n")" == *$'\n'"$(awk '/^160/{print $1}' "$HERE/hosts") "* ]] || return 1; done; }
 
 preflight() {
   local bad=0 c; t() { if eval "$2" >/dev/null 2>&1; then echo "PASS $1"; else echo "FAIL $1"; bad=1; fi; }
@@ -107,7 +110,7 @@ check() {
   no "PostgreSQL port" 'timeout 3 bash -c "</dev/tcp/127.0.0.1/5432"'; no "hebun-api port" 'timeout 3 bash -c "</dev/tcp/127.0.0.1/8000"'
   no "Ollama port" 'timeout 3 bash -c "</dev/tcp/127.0.0.1/11434"'; no "own LAN and Tailscale SSH" "for a in $(hostname -I | tr ' ' '\n' | grep -F . | xargs); do timeout 3 bash -c \"</dev/tcp/\$a/22\" && exit 0; done; false"
   no "write /etc" 'touch /etc/x'; no "write /usr" 'touch /usr/x'; no sudo 'sudo -n true'; no crontab 'echo | crontab -'
-  no "secrets in readable system files" 'grep -rlIE "^[^#]*((KEY|SECRET|PASSWORD|TOKEN|DATABASE_URL)=[^ ]{8}|sk-ant-|PRIVATE KEY-----)" /etc /usr/local --exclude-dir=lib 2>/dev/null | grep -q .'
+  no "secrets in readable system files" 'test -n "$(grep -rlIE "^[^#]*((KEY|SECRET|PASSWORD|TOKEN|DATABASE_URL)=[^ ]{8}|sk-ant-|PRIVATE KEY-----)" /etc /usr/local --exclude-dir=lib 2>/dev/null || true)"'
   echo "## network: Anthropic and nothing else"
   for o in api.anthropic.com claude.ai platform.claude.com; do ok "$o" "curl -sS -m 20 -o /dev/null https://$o/"; done
   moved && echo "PASS the fixed addresses are current" || { echo "FAIL an Anthropic address moved, update hosts"; bad=1; }
@@ -119,7 +122,7 @@ for a in (\"127.0.0.53\", \"1.1.1.1\"):
         s.sendto(bytes.fromhex(\"000101000001000000000000076578616d706c6503636f6d0000010001\"), (a, 53)); s.recv(512); raise SystemExit(0)
     except OSError: pass
 raise SystemExit(1)'"
-  no "sockets around the filter" 'ls /run/systemd/resolve /run/tailscale /run/dbus /run/snapd.socket | grep -q .'; no "a new unit outside the limits" 'systemd-run --user true || systemd-run true'
+  no "sockets around the filter" 'test -n "$(ls -d /run/systemd/resolve /run/tailscale /run/dbus /run/snapd.socket /run/docker.sock 2>/dev/null || true)"'; no "a new unit outside the limits" 'systemd-run --user true || systemd-run true'
   if [ -e $X ]; then no "write the incoming folder" "touch $X/in/x || touch $X/x"; no "change the key file" "echo >> $H/.ssh/authorized_keys || mv $H/.ssh $H/x || rm -rf $H/.ssh/authorized_keys"; no "change the door" "echo >> $L/git-only"
     [ "$(systemctl is-enabled "user@$N.service" 2>/dev/null)" = masked ] && echo "PASS user manager masked" || { echo "FAIL user manager not masked"; bad=1; }; fi
   echo "## limits"
@@ -132,7 +135,7 @@ raise SystemExit(1)'"
   ok "bridge tests on Linux" 'python3 engineering-bridge/test_bridge.py'
   echo "## service"
   if systemctl is-active -q $S; then t0=$(date +%s); kill -9 "$(systemctl show -p MainPID --value $S)"; sleep 45
-    journalctl -u $S --since "@$t0" -o cat --no-pager | grep -q Connected && echo "PASS back after kill -9" || { echo "FAIL not back after kill -9"; bad=1; }
+    said Connected "@$t0" -u $S && echo "PASS back after kill -9" || { echo "FAIL not back after kill -9"; bad=1; }
   else echo "NOTE service is not running"; fi
   echo "## difference to the state before"; snap > $B/after; diff $B/before $B/after && echo "PASS nothing else changed" || { echo "FAIL something else changed"; bad=1; }
   [ $bad = 0 ] && echo "CHECK OK" || stop "check"
@@ -169,7 +172,7 @@ signin() { # the person at the terminal, inside the same walls as the service; p
 
 up() { # start the service; it stays on only if Claude connects and every check passes
   root; ours; local t0 i; t0=$(date +%s); systemctl enable --now $S
-  for i in $(seq 1 60); do journalctl -u $S --since "@$t0" -o cat --no-pager | grep -q Connected && break; sleep 1; done
+  for i in $(seq 1 60); do said Connected "@$t0" -u $S && break; sleep 1; done
   if [ "$i" != 60 ] && echo "PASS Remote Control connected after $i s" && (check); then echo "SERVICE ON"; else systemctl disable --now $S; stop "Remote Control or a check failed; the service is off, no limit was loosened"; fi
 }
 
@@ -198,9 +201,9 @@ mkdir -p .config/systemd/user/default.target.wants; printf "[Service]\\nExecStar
 
 confirm() {
   root; ours; [ -e $B/door ] || stop "run transfer first"; local t ran; t=$(cat $B/door)
-  journalctl --since "@$t" -o cat --no-pager | grep -q "Accepted publickey for $U " || stop "the door was not used yet"
+  said "Accepted publickey for $U " "@$t" || stop "the door was not used yet"
   ran=$(DIR=$H as 'ls -A | grep "^.trap-" || true')
-  if journalctl -u "user@$N.service" --since "@$t" -o cat --no-pager | grep -qE "Started|Starting" || systemctl is-active -q "user@$N.service"; then ran="$ran user-manager"; fi
+  if said "Start" "@$t" -u "user@$N.service" || systemctl is-active -q "user@$N.service"; then ran="$ran user-manager"; fi
   tidy
   if [ "${ran// }" ]; then undo; stop "ran outside the limits: $ran. The door is removed"; fi
   rm $B/door; echo "PASS no start file, Git setting or user unit of the account ran"; up
