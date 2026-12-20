@@ -1,7 +1,8 @@
 #!/bin/bash
 # Hebun AI workspace on ASUS: one account, one folder, one service. Changes nothing that exists.
 #   preflight                     reads only, no root
-#   install BUNDLE BRANCH HEAD    the person at the terminal: set-up, sign-in, first start, checks
+#   trial SHA BRANCH HEAD SHA BRANCH HEAD   rehearsal with a made-up repository, then the real set-up (second three: made-up)
+#   signin                        the person at the terminal: Claude sign-in, first start, checks
 #   check                         isolation, limits, Linux tests, difference to the state before
 #   deps                          npm ci from the lockfile, the only step with open internet after the set-up
 #   stop | start                  the service, also across a reboot
@@ -19,7 +20,9 @@ snap() { # everything that must be the same afterwards, without our own account 
   echo "## units"; systemctl list-units --type=service --state=running --no-legend --plain --no-pager | awk '{print $1}' | grep -vE "^($S|fwupd|systemd-(timedated|hostnamed)|packagekit|apt-|run-)" | sort
   echo "## ports"; ss -tlnH | awk '{print $4}' | sort -u
   echo "## accounts"; getent passwd | grep -v "^$U:" | sha256sum; getent group | grep -v "^$U:" | sha256sum
-  echo "## unit files"; find /etc/systemd/system -xdev -type f ! -name "$S" -exec sha256sum {} + | sort -k2 | sha256sum
+  echo "## ids"; grep -hv "^$U:" /etc/subuid /etc/subgid | sha256sum
+  echo "## firewall"; (nft -s list ruleset; ufw status verbose) 2>/dev/null | sha256sum
+  echo "## unit files"; find /etc/systemd/system -xdev -type f ! -path "$F*" -exec sha256sum {} + | sort -k2 | sha256sum
   echo "## starts"; for s in claude-rc-pilot claude-rc-pp hebun-api docker postgresql@14-main; do echo "$s $(systemctl show -p ActiveState,ActiveEnterTimestamp --value $s | xargs)"; done
 }
 
@@ -33,6 +36,7 @@ as() {
   done < <(sed -n '/^\[Service\]/,/^\[Install\]/p' "$HERE/$S")
   [ "${OPEN-}" ] && a+=(-p "IPAddressAllow=127.0.0.53/32" -p "IPAddressDeny=127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 ::1/128 fc00::/7 fe80::/10"
     -p "InaccessiblePaths=-$H/.claude/.credentials.json -/run/docker.sock -/run/containerd -/run/postgresql -/run/tailscale -/run/dbus")
+  [ "${EXTRA-}" ] && a+=(-p "$EXTRA")
   systemd-run -q --expand-environment=no --pipe --wait --collect "${a[@]}" -p "WorkingDirectory=${DIR:-$R}" -p RuntimeMaxSec=1800 /bin/bash -euo pipefail -c "$1" < /dev/null
 }
 
@@ -55,10 +59,10 @@ preflight() {
   [ $bad = 0 ] && echo "PREFLIGHT OK" || stop "preflight"
 }
 
-setup() { # BUNDLE BRANCH HEAD, as root
-  root; preflight
+setup() { # SHA BRANCH HEAD [FILE], as root
+  root; preflight; local file=${4:-hebun.bundle}
   [[ "$1" =~ ^[0-9a-f]{64}$ && "$3" =~ ^[0-9a-f]{40}$ && "$2" =~ ^[A-Za-z0-9/_-]+$ ]] || stop "arguments"
-  [ "$(sha256sum "$HERE/hebun.bundle" | cut -d' ' -f1)" = "$1" ] || stop "the bundle is not the announced one"
+  [ "$(sha256sum "$HERE/$file" | cut -d' ' -f1)" = "$1" ] || stop "the bundle is not the announced one"
   install -d -m 700 $B; snap > $B/before
   install -d -m 755 $L; install -m 644 "$HERE/hosts" $L/hosts
   echo "== account"
@@ -66,7 +70,7 @@ setup() { # BUNDLE BRANCH HEAD, as root
   chmod 700 $H; passwd -l $U >/dev/null   # no password, no SSH key, no extra group
   install -d -m 700 -o $U -g $U $H/.claude $H/inbox $R
   install -m 600 -o $U -g $U "$HERE/settings.json" "$HERE/CLAUDE.md" $H/.claude/
-  install -m 600 -o $U -g $U "$HERE/hebun.bundle" $H/inbox/
+  install -m 600 -o $U -g $U "$HERE/$file" $H/inbox/hebun.bundle
   echo "== repository"
   DIR=$H as "cd hebun-ai; git init -q -b unborn .
 for s in push.default=nothing credential.helper= commit.gpgSign=false core.hooksPath=/dev/null 'user.name=Claude on ASUS' user.email=claude-hebun@asus.invalid; do git config \"\${s%%=*}\" \"\${s#*=}\"; done
@@ -113,7 +117,7 @@ raise SystemExit(1)'"
   no "sockets around the filter" 'ls /run/systemd/resolve /run/tailscale /run/dbus /run/snapd.socket | grep -q .'; no "a new unit outside the limits" 'systemd-run --user true || systemd-run true'
   echo "## limits"
   ok "4 GB in the kernel" '[ "$(cat /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.max)" = 4294967296 ]'
-  ok "a 6 GB process is killed" 'timeout 120 python3 -c "x = bytearray(6 << 30); x[::4096] = bytes([1]) * len(x[::4096])" && exit 1; grep -q "^oom_kill [1-9]" /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.events'
+  EXTRA=MemoryHigh=infinity ok "a 6 GB process is killed" 'timeout 120 python3 -c "x = bytearray(6 << 30); x[::4096] = bytes([1]) * len(x[::4096])" && exit 1; grep -q "^oom_kill [1-9]" /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.events'
   echo "## source and Linux tests"
   ok "clean tree, no remote, no .env" 'test -z "$(git status --porcelain)" && test -z "$(git remote)" && ! find . -name ".env*" -not -path "*/node_modules/*" | grep -q .'
   ok "bridge tests on Linux" 'python3 engineering-bridge/test_bridge.py'
@@ -125,32 +129,47 @@ raise SystemExit(1)'"
   [ $bad = 0 ] && echo "CHECK OK" || stop "check"
 }
 
-install_all() {
-  [ -t 0 ] && [ "$(id -un)" = asus ] || stop "run it as asus in a terminal"
-  # sign-in and consent run before the service exists, as the same account
-  local A=(sudo -u $U -H env -C $R PATH=$H/.local/bin:/usr/bin:/bin ENABLE_CLAUDEAI_MCP_SERVERS=false)
-  echo "### 1/4 Kurulum (sudo parolasi sorulabilir)"; sudo bash "$0" setup "$@"
-  echo "### 2/4 Giris: adresi tarayicida ac, verilen kodu BU PENCEREYE yapistir"; "${A[@]}" claude auth login
-  echo "### 3/4 Sorulari y ile onayla; baglanti adresi gorununce Ctrl-C"; trap : INT
-  "${A[@]}" claude remote-control --name asus-hebun --spawn same-dir --capacity 1 --permission-mode default || true; trap - INT
-  echo "### 4/4 Baslatma ve denetim"; sudo bash "$0" start; sleep 20; sudo bash "$0" check
+trial() { # made-up repository first: set up, check, run the unit, roll back, purge; then the real source
+  root; preflight; local t0 p one=$(mktemp); snap > "$one"
+  trap 'echo "TRIAL FAILED, removing the made-up set-up"; CLEAN=1 rollback || true; CLEAN=1 purge || true' EXIT
+  echo "### 1/4 made-up repository"; setup "$4" "$5" "$6" synthetic.bundle; check
+  echo "### 2/4 the unit itself, with sleep in place of Claude"
+  install -d $F.d; printf '[Service]\nExecStart=\nExecStart=/usr/bin/sleep infinity\n' > $F.d/trial.conf; systemctl daemon-reload; systemctl enable --now $S
+  p=$(systemctl show -p MainPID --value $S); [ "$(cat /sys/fs/cgroup/claude.slice/$S/memory.max)" = 4294967296 ] && [ "$(ps -o user= -p "$p" | xargs)" = $U ] && echo "PASS limit and account of the unit" || stop "unit"
+  kill -9 "$p"; sleep 35; systemctl is-active -q $S && [ "$(systemctl show -p MainPID --value $S)" != "$p" ] && echo "PASS back after kill -9" || stop "restart"
+  bash "$0" stop; ! systemctl is-active -q $S && ! systemctl is-enabled -q $S 2>/dev/null && echo "PASS stopped for good" || stop "stop"; systemctl start $S
+  echo "### 3/4 roll back and purge"; CLEAN=1 rollback; CLEAN=1 purge; trap - EXIT
+  snap | diff "$one" - && [ ! -e $H ] && [ ! -e $L ] && [ ! -e $B ] && [ ! -e $F ] && [ ! -e $F.d ] && ! getent passwd $U && echo "PASS the machine is as before" || stop "something was left behind"
+  rm "$one"; echo "### 4/4 the real source"; setup "$1" "$2" "$3"; check
+  echo "TRIAL OK: installed, not signed in, service not started"
 }
 
-rollback() { root; [ -e $F ] || stop "no service"; systemctl disable --now $S; rm $F; systemctl daemon-reload; systemctl reset-failed $S 2>/dev/null || true; rm -rf $L; echo "service removed; account and work are kept in $H"; }
+signin() { # the person at the terminal; before the service exists, as the same account
+  [ -t 0 ] && [ "$(id -un)" = asus ] || stop "run it as asus in a terminal"
+  local A=(sudo -u $U -H env -C $R PATH=$H/.local/bin:/usr/bin:/bin ENABLE_CLAUDEAI_MCP_SERVERS=false)
+  echo "### 1/3 Giris: adresi tarayicida ac, verilen kodu BU PENCEREYE yapistir"; "${A[@]}" claude auth login
+  echo "### 2/3 Sorulari y ile onayla; baglanti adresi gorununce Ctrl-C"; trap : INT
+  "${A[@]}" claude remote-control --name asus-hebun --spawn same-dir --capacity 1 --permission-mode default || true; trap - INT
+  echo "### 3/3 Baslatma ve denetim"; sudo bash "$0" start; sleep 20; sudo bash "$0" check
+}
+
+rollback() { root; [ -e $F ] || stop "no service"; systemctl disable --now $S; rm -r $F $([ -e $F.d ] && echo $F.d); systemctl daemon-reload; systemctl reset-failed $S 2>/dev/null || true; rm -rf $L; echo "service removed; account and work are kept in $H"; }
 
 purge() {
   root; ours; [ ! -e $F ] || stop "run rollback first"; ! pgrep -u $N >/dev/null || stop "processes of $U still run"
   echo "Commits that exist only here:"; runuser -u $U -- git -C $R log --oneline --branches --not --glob=refs/mac 2>/dev/null | head -20 || echo "(no repository)"
   echo "Uncommitted files: $(runuser -u $U -- git -C $R status --porcelain 2>/dev/null | wc -l || true)"
+  # CLEAN is set by the trial only, and never enough to delete a sign-in.
+  if [ "${CLEAN-}" ] && [ ! -e $H/.claude/.credentials.json ]; then userdel -r $U 2>/dev/null; rm -rf $B $L; echo "made-up account removed"; return; fi
   local a; read -rp "Hesap ve dosyalari kalici silinir. Yaz: sil $U > " a < /dev/tty; [ "$a" = "sil $U" ] || stop "kept"
-  userdel -r $U; rm -r $B; echo "account removed"
+  userdel -r $U; rm -rf $B $L; echo "account removed"
 }
 
 case ${1-} in
-  preflight|check|deps|rollback|purge) "$1" ;;
+  preflight|check|deps|signin|rollback|purge) "$1" ;;
   setup) [ $# = 4 ] || stop "setup BUNDLE BRANCH HEAD"; setup "$2" "$3" "$4" ;;
-  install) [ $# = 4 ] || stop "install BUNDLE BRANCH HEAD"; install_all "$2" "$3" "$4" ;;
+  trial) [ $# = 7 ] || stop "trial needs six arguments"; trial "${@:2}" ;;
   stop) root; systemctl disable --now $S; echo "stopped, also after a reboot" ;;
   start) root; ours; systemctl enable --now $S ;;
-  *) sed -n '2,10p' "$0"; exit 1 ;;
+  *) sed -n '2,11p' "$0"; exit 1 ;;
 esac
