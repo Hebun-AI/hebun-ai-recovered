@@ -80,7 +80,8 @@ git fsck --strict --no-dangling; git switch -q -c asus/base $3; rm ../inbox/hebu
 echo \"HEAD \$(git rev-parse HEAD) dirty \$(git status --porcelain | wc -l) remotes \$(git remote | wc -l)\""
   echo "== Node $NODE and Claude Code, in the account only"
   OPEN=1 DIR=$H as "t=\$(mktemp -d); curl -fsSL --max-time 300 -o \$t/n.txz https://nodejs.org/dist/$NODE/node-$NODE-linux-x64.tar.xz
-echo '$NSUM  '\$t/n.txz | sha256sum -c --quiet; mkdir -p .local/node; tar -xJf \$t/n.txz -C .local/node --strip-components=1 --no-same-owner; node --version
+echo '$NSUM  '\$t/n.txz | sha256sum -c --quiet; mkdir -p .local; python3 -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2], filter=\"data\")' \$t/n.txz \$t # GNU tar needs openat2, which the limits refuse
+mv \$t/node-$NODE-linux-x64 .local/node; node --version
 curl -fsSL --max-time 60 -o \$t/i.sh https://claude.ai/install.sh; bash \$t/i.sh stable; rm -rf \$t; .local/bin/claude --version"
   deps
   echo "== service"
