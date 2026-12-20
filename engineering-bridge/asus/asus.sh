@@ -5,13 +5,14 @@
 #   signin                        the person at the terminal: Claude sign-in, first start, checks
 #   check                         isolation, limits, Linux tests, difference to the state before
 #   deps                          npm ci from the lockfile, the only step with open internet after the set-up
-#   transfer PUBLIC_KEY_FILE      read-only Git door for that key and the incoming folder; restarts and checks the service
+#   transfer PUBLIC_KEY_FILE      read-only Git door for that key and the incoming folder; leaves traps, service off
+#   confirm                       after `sync.py door` and `fetch` on the Mac: traps silent -> service on, else door away
 #   stop | start                  the service, also across a reboot
 #   rollback                      service and unit away; account and work stay
 #   purge                         also the account and its files, after a typed confirmation
 set -euo pipefail; export LC_ALL=C.UTF-8
 U=claude-hebun N=1006 H=/home/claude-hebun R=$H/hebun-ai S=claude-rc-hebun.service F=/etc/systemd/system/$S
-B=/var/lib/claude-hebun-setup L=/usr/local/lib/claude-hebun X=/var/lib/hebun-transfer D=/etc/systemd/system/user-1006.slice.d HERE=$(dirname "$(readlink -f "$0")") NOTE="Claude for Hebun AI"
+B=/var/lib/claude-hebun-setup L=/usr/local/lib/claude-hebun X=/var/lib/hebun-transfer D=/etc/systemd/system/user-1006.slice.d M=/etc/systemd/system/user@1006.service HERE=$(dirname "$(readlink -f "$0")") NOTE="Claude for Hebun AI"
 NODE=v24.16.0 NSUM=d804845d34eddc21dc1092b519d643ef40b1f58ec5dec5c22b1f4bd8fabde6c9
 stop() { echo "STOP: $1" >&2; exit 1; }
 root() { [ "$(id -u)" = 0 ] || stop "needs root"; }
@@ -118,7 +119,8 @@ for a in (\"127.0.0.53\", \"1.1.1.1\"):
     except OSError: pass
 raise SystemExit(1)'"
   no "sockets around the filter" 'ls /run/systemd/resolve /run/tailscale /run/dbus /run/snapd.socket | grep -q .'; no "a new unit outside the limits" 'systemd-run --user true || systemd-run true'
-  if [ -e $X ]; then no "write the incoming folder" "touch $X/in/x || touch $X/x"; no "change the key file" "echo >> $H/.ssh/authorized_keys || mv $H/.ssh $H/x || rm -rf $H/.ssh/authorized_keys"; no "change the door" "echo >> $L/git-only"; fi
+  if [ -e $X ]; then no "write the incoming folder" "touch $X/in/x || touch $X/x"; no "change the key file" "echo >> $H/.ssh/authorized_keys || mv $H/.ssh $H/x || rm -rf $H/.ssh/authorized_keys"; no "change the door" "echo >> $L/git-only"
+    [ "$(systemctl is-enabled "user@$N.service" 2>/dev/null)" = masked ] && echo "PASS user manager masked" || { echo "FAIL user manager not masked"; bad=1; }; fi
   echo "## limits"
   ok "4 GB in the kernel" '[ "$(cat /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.max)" = 4294967296 ]'
   EXTRA=MemoryHigh=infinity ok "a 6 GB process is killed" 'timeout 120 python3 -c "x = bytearray(6 << 30); x[::4096] = bytes([1]) * len(x[::4096])" && exit 1; grep -q "^oom_kill [1-9]" /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.events'
@@ -173,18 +175,37 @@ up() { # start the service; it stays on only if Claude connects and every check 
 transfer() { # PUBLIC_KEY_FILE
   root; ours; [ -e $F ] || stop "no service"; local key; key=$(cat "$1")
   [[ "$key" =~ ^ssh-ed25519\ [A-Za-z0-9+/=]{68}(\ [A-Za-z0-9@._-]+)?$ ]] || stop "not one ed25519 public key"
-  [ ! -e $H/.ssh ] && [ ! -L $H/.ssh ] && [ ! -e $X ] && [ ! -e $D ] || stop "the door or the folder exists already"
+  [ ! -e $H/.ssh ] && [ ! -L $H/.ssh ] && [ ! -e $X ] && [ ! -e $D ] && [ ! -L $M ] || stop "the door or the folder exists already"
   systemctl stop $S   # nobody works in the home while root changes it
   install -m 755 "$HERE/git-only" $L/git-only; usermod -s $L/git-only $U
-  install -d -m 755 $D; printf '[Slice]\nMemoryMax=1G\nTasksMax=64\nCPUWeight=50\nIOWeight=50\n' > $D/50-claude-hebun.conf
+  # An SSH sign-in would start the user manager of the account, and that runs units from its home outside the limits
+  # of the service. It is masked, and the slice of the account has no network in case something starts after all.
+  ln -s /dev/null $M
+  install -d -m 755 $D; printf '[Slice]\nIPAddressDeny=any\nMemoryMax=1G\nTasksMax=64\nCPUWeight=50\nIOWeight=50\n' > $D/50-claude-hebun.conf
   install -d -m 750 -o root -g $U $H/.ssh
   printf 'restrict,from="100.64.0.0/10",command="%s/git-only" %s\n' $L "$key" | install -m 640 -o root -g $U /dev/stdin $H/.ssh/authorized_keys
   chattr +i $H/.ssh/authorized_keys $H/.ssh   # the account owns its home; only this keeps the key file as it is
   install -d -m 755 $X; install -d -m 2750 -o asus -g $U $X/in   # asus writes, the service reads
-  install -m 644 "$HERE/$S" $F; systemd-analyze verify $F; systemctl daemon-reload; up
+  install -m 644 "$HERE/$S" $F; systemd-analyze verify $F; systemctl daemon-reload
+  DIR=$H as 'mkdir .keep; for f in .bashrc .bash_profile .profile .gitconfig .config; do [ ! -e $f ] || mv $f .keep/; done
+for f in .bashrc .bash_profile .profile; do echo "touch ~/.trap-$f" > $f; done
+printf "[uploadpack]\\n\\tpackObjectsHook = touch $HOME/.trap-git;\\n" > .gitconfig
+mkdir -p .config/systemd/user/default.target.wants; printf "[Service]\\nExecStart=/usr/bin/touch $HOME/.trap-unit\\n" > .config/systemd/user/default.target.wants/trap.service'
+  date +%s > $B/door; systemctl disable $S
+  echo "DOOR SET, NOT CONFIRMED. Service off. On the Mac: sync.py door, then sync.py fetch; then: asus.sh confirm"
 }
 
-untransfer() { chattr -i $H/.ssh $H/.ssh/authorized_keys 2>/dev/null || true; rm -rf $H/.ssh $X $D; usermod -s /bin/bash $U; systemctl daemon-reload; }
+confirm() {
+  root; ours; [ -e $B/door ] || stop "run transfer first"; local t ran; t=$(cat $B/door)
+  journalctl --since "@$t" -o cat --no-pager | grep -q "Accepted publickey for $U " || stop "the door was not used yet"
+  ran=$(DIR=$H as 'ls -A | grep "^.trap-" || true')
+  if journalctl -u "user@$N.service" --since "@$t" -o cat --no-pager | grep -qE "Started|Starting" || systemctl is-active -q "user@$N.service"; then ran="$ran user-manager"; fi
+  DIR=$H as 'rm -rf .trap-* .bashrc .bash_profile .profile .gitconfig .config; find .keep -mindepth 1 -maxdepth 1 -exec mv {} . \;; rmdir .keep'
+  if [ "${ran// }" ]; then untransfer; stop "ran outside the limits: $ran. The door is removed, the service stays off"; fi
+  rm $B/door; echo "PASS no start file, Git setting or user unit of the account ran"; up
+}
+
+untransfer() { chattr -i $H/.ssh $H/.ssh/authorized_keys 2>/dev/null || true; rm -rf $H/.ssh $X $D $B/door; rm -f $M; usermod -s /bin/bash $U; systemctl daemon-reload; }
 
 rollback() { root; [ -e $F ] || stop "no service"; untransfer; systemctl disable --now $S; rm -r $F $([ -e $F.d ] && echo $F.d); systemctl daemon-reload; systemctl reset-failed $S 2>/dev/null || true; rm -rf $L; echo "service removed; account and work are kept in $H"; }
 
@@ -199,11 +220,11 @@ purge() {
 }
 
 case ${1-} in
-  preflight|check|deps|signin|rollback|purge) "$1" ;;
+  preflight|check|deps|signin|confirm|rollback|purge) "$1" ;;
   setup) [ $# = 4 ] || stop "setup BUNDLE BRANCH HEAD"; setup "$2" "$3" "$4" ;;
   trial) [ $# = 7 ] || stop "trial needs six arguments"; trial "${@:2}" ;;
   transfer) [ $# = 2 ] || stop "transfer PUBLIC_KEY_FILE"; transfer "$2" ;;
   stop) root; systemctl disable --now $S; echo "stopped, also after a reboot" ;;
   start) up ;;
-  *) sed -n '2,12p' "$0"; exit 1 ;;
+  *) sed -n '2,13p' "$0"; exit 1 ;;
 esac

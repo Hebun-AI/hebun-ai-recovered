@@ -1,0 +1,11 @@
+Git door against a real sshd, 2026-12-20, on ASUS in a throwaway bubblewrap sandbox: OpenSSH and bash of ASUS, made-up
+account, no network, no PAM, nothing installed. Trap files in the home: .bashrc .bash_profile .bash_login .profile .zshenv
+.bash_logout .inputrc .ssh/rc .ssh/environment .gitconfig, plus settings and hooks in the repository.
+
+Login shell = the door:  shell, terminal, command, other repository, push, added command, sftp, port forwarding, remote
+forwarding and sent environment all refused; the one repository can be read and cloned; no trap ran. Another source address: refused.
+Control, login shell = /bin/bash with the same forced command (the claude-pp pattern): same refusals, but .bashrc RAN.
+
+Not covered there: PAM. pam_systemd starts the user manager of an account at SSH sign-in (seen in the ASUS journal for uid
+1005, 2026-12-19T21:33:48Z), and that runs units from the home. For claude-hebun it will be masked and its slice has no
+network; `asus.sh confirm` opens the service only if traps for both stay silent on the real machine.
