@@ -4,3 +4,8 @@ Phone test with the Mac switched off, 2026-12-20. Times +03; Mac and ASUS clocks
 12:01:05  Mac kernel boot (kern.boottime)
 The service ran without a break since 11:54:50. The commit details were reported by the ASUS session; the Mac
 cannot read that repository yet, so they are not checked independently.
+
+Checked on the Mac afterwards, read through the Git door: refs/asus/phone-test is
+d5af8dc94d51a574b50c9a7b70df972a3b85af78, its content hashes to that id, its parent is 48eb08c5 from this Mac, it adds one
+file, git fsck is clean, and its time 12:00:20 lies between the shutdown record and the boot, 45 s before the boot.
+The time itself is the clock of ASUS; the id had been reported before this Mac could read the repository.
