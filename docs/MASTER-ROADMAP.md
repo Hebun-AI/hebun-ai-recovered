@@ -5838,6 +5838,7 @@ re-graded here.
 | P5-3-AGENT-TEMPLATES | DEPLOYED | `docs/product-vision/runtime/hebun-p5-3-agent-templates-closure.md` |
 | P5-4-PLAN-ENTITLEMENTS | DEPLOYED | `docs/product-vision/runtime/hebun-p5-4-plan-entitlements-closure.md` |
 | P5-5-SCHEDULED-AGENT-TASK | DEPLOYED | `docs/product-vision/runtime/hebun-p5-5-scheduled-agent-task-closure.md` |
+| ENGINEERING-BRIDGE-INFRASTRUCTURE-1 | VERIFIED | `docs/product-vision/runtime/hebun-engineering-bridge-infrastructure-closure.md` |
 
 ---
 
@@ -6094,3 +6095,7 @@ before §16.1 are not yet indexed (Phase B).
 | P5-3-MANDATE-PARTIAL-UNDRIVEN-1 | P5-3-AGENT-TEMPLATES | `docs/product-vision/runtime/hebun-p5-3-agent-templates-closure.md` | Test coverage | DEFERRED | A mandate-writer test seam, if step 2 ever becomes refusable on its own |
 | P5-4-LIMITS-UNOBSERVED-1 | P5-4-PLAN-ENTITLEMENTS | `docs/product-vision/runtime/hebun-p5-4-plan-entitlements-closure.md` | Acceptance gap | DEFERRED | P5-9: a Free tenant refused a second agent and a schedule, a Pro tenant admitted, an own-key call excluded from the plan count |
 | P5-5-RUN-UNOBSERVED-1 | P5-5-SCHEDULED-AGENT-TASK | `docs/product-vision/runtime/hebun-p5-5-scheduled-agent-task-closure.md` | Acceptance gap | DEFERRED | P5-9: trigger secret set and switch on, a tenant with its own key and a granted template, one Monday run filing a draft with its ledger row filed |
+| EB-SEC-1 | ENGINEERING-BRIDGE-INFRASTRUCTURE-1 | `docs/product-vision/runtime/hebun-engineering-bridge-infrastructure-closure.md` | Security | DEFERRED | Director approval for a change in Python Projects: door as login shell, `user@1005.service` masked |
+| EB-REBOOT-1 | ENGINEERING-BRIDGE-INFRASTRUCTURE-1 | `docs/product-vision/runtime/hebun-engineering-bridge-infrastructure-closure.md` | Acceptance gap | DEFERRED | A planned reboot of ASUS, then the service reconnects by itself |
+| EB-LINUX-MEMORY-1 | ENGINEERING-BRIDGE-INFRASTRUCTURE-1 | `docs/product-vision/runtime/hebun-engineering-bridge-infrastructure-closure.md` | Acceptance gap | DEFERRED | A task on ASUS that measures `tsc` and `eslint` under the 4 GB limit |
+| EB-PUBLIC-REPO-1 | ENGINEERING-BRIDGE-INFRASTRUCTURE-1 | `docs/product-vision/runtime/hebun-engineering-bridge-infrastructure-closure.md` | Security | DEFERRED | Director decision on the visibility of the GitHub repository |
