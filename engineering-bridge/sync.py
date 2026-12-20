@@ -50,10 +50,12 @@ def known_approvals():
         return
     sys.path.insert(0, HERE)
     import bridge, json
-    log = {e["hash"] for e in bridge.events() if e["event"] == "approved"}
+    keys = ("task", "digest", "at", "items", "machine", "hash")
+    log = [{k: e.get(k) for k in keys} for e in bridge.events() if e["event"] == "approved"]
     for f in files:
         with open(f, encoding="utf-8") as g:
-            if json.load(g).get("hash") not in log:
+            a = json.load(g)
+            if not isinstance(a, dict) or a not in log or os.path.basename(f) != f"{a['task']}.json":  # every field, not only the hash
                 sys.exit(f"refused: {f} is not in the log of this Mac")
 
 

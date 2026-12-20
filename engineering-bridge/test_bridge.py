@@ -70,6 +70,7 @@ class Bridge(unittest.TestCase):
         with __import__("contextlib").suppress(OSError):
             while b"> " not in seen and (part := os.read(fd, 1024)):
                 seen += part
+            self.shown = seen.decode()
             os.write(fd, typed.encode() + b"\n")
             while os.read(fd, 1024):
                 pass
@@ -128,7 +129,7 @@ class Bridge(unittest.TestCase):
 
     def test_from_draft_to_asus_and_back(self):
         here = os.getcwd(); real = b.machine; self.addCleanup(setattr, b, "machine", real); as_ = lambda m: setattr(b, "machine", lambda: m); A, C = "asus/claude", "mac/codex"
-        as_("mac"); self.take(); self.fill(); self.assertEqual(self.approve("onay EB-003", "EB-003"), 0)
+        as_("mac"); self.take(); self.fill(); self.assertEqual(self.approve("onay EB-003", "EB-003"), 0); [self.assertIn(x, self.shown) for x in ("klasor .", "dal asus/eb-003", "out/", "python3 ok.py", self.SRC)]
         self.sh("git add engineering-bridge && git commit -qm task"); self.no("this machine", "start", "EB-003", who=A)
         asus = self.dir.name + "-asus"; self.addCleanup(__import__("shutil").rmtree, asus, True)
         go = lambda src, spec, to: self.sh(f"git -C {to} fetch -q {src} '{spec}'")
@@ -137,7 +138,8 @@ class Bridge(unittest.TestCase):
         p = "engineering-bridge/approvals/EB-003.json"; good = open(p).read(); sent = self.sh("git rev-parse refs/mac/heads/work")
         forged = self.sh("git commit-tree -m x $(git rev-parse HEAD~1^{tree})"); self.sh(f"git update-ref refs/mac/heads/work {forged}"); self.no("approval is missing", "start", "EB-003", who=A)  # the work tree does not count
         self.sh(f"git update-ref refs/mac/heads/work {sent}"); t0 = time.time; b.now = lambda: t0() + 25 * 3600; self.no("expired", "start", "EB-003", who=A); b.now = t0
-        self.ok("start", "EB-003", who=A); self.put("out/a", "1"); self.sh("git add out && git commit -qm w"); self.ok("run", "EB-003", "1", who=A); self.ok("finish", "EB-003", who=A); self.no("only", "review", "EB-003", "PASS", who=A)
+        self.ok("start", "EB-003", who=A); self.sh(f"git update-ref refs/mac/heads/work {forged}"); self.no("approval has expired", "run", "EB-003", "1", who=A); self.sh(f"git update-ref refs/mac/heads/work {sent}")
+        self.put("out/a", "1"); self.sh("git add out && git commit -qm w"); self.ok("run", "EB-003", "1", who=A); self.ok("finish", "EB-003", who=A); self.no("only", "review", "EB-003", "PASS", who=A)
         os.chdir(here); as_("mac"); self.no("git rev-parse", "adopt", "EB-003", who=C); go(asus, "+refs/heads/asus/*:refs/asus/*", here)
         self.no("not in review", "review", "EB-003", "PASS", who=C); tip = self.sh("git rev-parse refs/asus/eb-003"); log = self.sh("git rev-parse refs/asus/evidence-EB-003")
         for swap, why in ((("print", "x"), None), (('"code": 0', '"code": 1'), "broken"), (('"event": "review"', '"event": "ran"'), "broken")):

@@ -99,8 +99,18 @@ class Sync(unittest.TestCase):
         self.run_("fetch"); self.assertFalse(os.path.exists(f"{self.d}/ran"))
 
     def test_an_approval_this_mac_did_not_give_does_not_travel(self):
-        shutil.copy(f"{HERE}/bridge.py", f"{self.mac}/engineering-bridge/")
-        self.sh(self.mac, "mkdir engineering-bridge/approvals && echo '{\"hash\": \"x\"}' > engineering-bridge/approvals/EB-003.json && git add engineering-bridge && git commit -qm forged"); self.run_("send", "not in the log of this Mac")
+        import json
+        shutil.copy(f"{HERE}/bridge.py", f"{self.mac}/engineering-bridge/"); p = "engineering-bridge/approvals/EB-003.json"; os.makedirs(f"{self.mac}/engineering-bridge/approvals")
+        self.sh(self.mac, """python3 -Bc 'import sys; sys.path.insert(0, "engineering-bridge"); import bridge as b
+with b.lock("audit.lock"): b.record("approved", {"id": "EB-003", "digest": "d", "same": "s", "branch": "x"}, "human", items=["i"])'""")
+        with open(f"{self.mac}/.git/engineering-bridge/audit.jsonl") as f:
+            e = json.loads(f.read())
+        good = {k: e[k] for k in ("task", "digest", "at", "items", "machine", "hash")}
+        for name, a, why in (("EB-003", {**good, "digest": "other"}, "not in the log"), ("EB-003", {**good, "at": good["at"] + 9e5}, "not in the log"), ("EB-004", {**good, "task": "EB-004"}, "not in the log"), ("EB-004", good, "not in the log"), ("EB-003", {"hash": good["hash"]}, "refused"), ("EB-003", good, None)):
+            self.sh(self.mac, "rm -f engineering-bridge/approvals/*")
+            with open(f"{self.mac}/engineering-bridge/approvals/{name}.json", "w") as f:
+                json.dump(a, f)
+            self.sh(self.mac, "git add -A engineering-bridge && git commit -qm a"); self.run_("send", why)
 
     def test_send_stops(self):
         self.sh(self.mac, "git commit -q --allow-empty -m three && echo 2 > a"); self.run_("send", "uncommitted"); self.sh(self.mac, "git checkout -q a")

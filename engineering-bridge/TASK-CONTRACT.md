@@ -88,6 +88,9 @@ kaydından türetilir. `blocked`, `cancelled` ve `done` kesindir; devam için ye
 4. ASUS: `start`, `run`, commit, `finish`. `finish` görevin kaydını `asus/evidence-EB-003` dalına koyar.
 5. Mac: `sync.py fetch`, `bridge.py adopt EB-003 --as mac/codex`, `brief`, `review`. `bridge.py result EB-003` Brain için özet basar.
 
+**Açık sınır (EB-APPROVAL-SIGNATURE-1):** Onay kaydı imzasızdır. ASUS, onayı Mac'ten gelen commit'e güvenerek sayar; `asus` SSH hesabıyla
+`sync.py` dışında gönderilen uydurma bir onayı ayırt edemez. İmza gelene kadar ASUS'taki güncelleme ve görev izni insandadır.
+
 Araç Hebun'a bağlanmaz: taslağın orada onaylandığını insan beyan eder. ASUS'un kaydı ASUS'un beyanıdır; Mac kapsamı, sözleşmeyi
 ve commit'i kendisi denetler.
 

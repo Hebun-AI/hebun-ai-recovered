@@ -230,7 +230,7 @@ def approve(t, who):
     except OSError:
         raise Refused("approval needs a person at a terminal")
     with tty:
-        tty.write(f"{t['id']} {t['digest'][:12]}\nGorev: {t['owner']}, yollar {t['paths']}, komutlar {t['commands']}, {t['minutes']} dk, {t['memory_mb']} MB\nKaynak: {t.get('source', '-')}\nOnay istenen: {asks(t)}\nOnaylamak icin yaz: onay {t['id']}\n> ".encode())
+        tty.write(f"{t['id']} {t['digest'][:12]}\nGorev: {t['owner']}, dal {t['branch']}, klasor {t['cwd']}, yollar {t['paths']}, komutlar {t['commands']}, {t['minutes']} dk, {t['memory_mb']} MB\nKaynak: {t.get('source', '-')}\nOnay istenen: {asks(t)}\nOnaylamak icin yaz: onay {t['id']}\n> ".encode())
         answer = tty.readline().decode(errors="replace").strip()
     need(answer == f"onay {t['id']}", "not approved")
     with lock("audit.lock"):
@@ -303,7 +303,7 @@ def run(t, who, n):
         with lock("audit.lock"):
             ev = events()
             begun = active(t, who, ev)
-            need(cmd not in t["needs_approval"] or approved(t, ev), "the approval has expired")
+            need(not asks(t) or approved(t, ev), "the approval has expired")
             scope(t)
             record("run", t, who, command=cmd)
         log = os.path.join(state_dir(), "logs", f"{t['id']}-{int(now() * 1000)}.log")
