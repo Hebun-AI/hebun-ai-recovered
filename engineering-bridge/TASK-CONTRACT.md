@@ -1,0 +1,72 @@
+# Engineering Bridge — görev sözleşmesi
+
+Bir görev tek dosyadır: `engineering-bridge/tasks/EB-001.md`. Claude Code ve Codex aynı dosyayı okur, aynı
+aracı kullanır: `python3 engineering-bridge/bridge.py`. Görev yetki vermez, yalnız daraltır; `CLAUDE.md`
+gate'leri aynen geçerlidir. Aşağıdaki kuralları araç uygular; "yalnız kural" yazanlar araçla denetlenmez.
+
+## Akış
+
+    bridge.py check   EB-001                      biçim ve yasaklar
+    bridge.py approve EB-001                      yalnız insan, terminalde; needs_approval boşsa gerekmez
+    bridge.py start   EB-001 --as mac/claude      görevi alır, süre başlar
+    bridge.py run     EB-001 1 --as mac/claude    1 numaralı komutu sınırlarla çalıştırır
+    bridge.py finish  EB-001 --as mac/claude      commit edilmiş işi incelemeye verir
+    bridge.py review  EB-001 PASS --as mac/codex  diğer agent; PASS veya FAIL
+    bridge.py cancel  EB-001 --as human           herkes iptal edebilir
+    bridge.py status  EB-001  /  bridge.py audit
+
+Durum: `ready` → `started` → `review` → `done`; ayrıca `blocked`, `cancelled`. Durum yalnız denetim
+kaydından türetilir. `blocked`, `cancelled` ve `done` kesindir; devam için yeni numaralı görev açılır.
+`done` push, merge veya deploy izni değildir.
+
+## Kurallar
+
+- **Yetki.** Yalnız `owner` başlatır ve çalıştırır, yalnız `reviewer` inceler; ikisi farklı agent'tır. Makine adı
+  doğrulanır. Agent adı beyandır (yalnız kural). Branch `main` olamaz; `base`, HEAD'in atası olmalıdır.
+- **Kapsam.** `base`'ten beri değişen her dosya `paths` içinde veya görev dosyası olmalıdır. Korunan yollar
+  (`.github/`, `CLAUDE.md`, `AGENTS.md`, bu sözleşme ve araç, `apps/dashboard/src/db/`) `protected-paths` onayı ister.
+  `.gitignore` kapsamındaki dosyalar denetlenmez; güvenli listedeki komutlar seçenek (`-o`, `--fix`) alamaz.
+- **Komutlar.** Yalnız `commands` içindekiler çalışır, shell sözdizimi yoktur. Güvenli listede olmayan komut
+  `needs_approval` içinde de yazılmalıdır. Push, merge, deploy, sudo, ssh, servis, sistem paketi, migration ve sır
+  okuma komutları onayla bile çalışmaz. Görev komutu dışındaki araç kullanımını agent'ın kendi izinleri sınırlar.
+- **İnsan onayı.** Sözleşmenin o hâline bağlıdır, 24 saat geçerlidir, verildiği makinede geçerlidir. Agent onay
+  komutunu çalıştırmaz, terminal taklit etmez (yalnız kural). Araç bunu zorlaştırır ve kaydeder, kimlik kanıtlamaz.
+- **Süre.** `minutes` (1–240) görevin toplam süresidir. Dolunca çalışan süreç grubu durdurulur, görev `blocked` olur.
+- **Kaynak.** `memory_mb` (64–4096) süreç grubunun toplam RSS sınırıdır, 0,2 saniyede bir ölçülür. Komut çıktısı 20 MB ile
+  sınırlıdır. Aynı anda tek komut çalışır. Kendi oturumunu açan alt süreç bu ölçümden kaçar; ASUS'ta asıl tavan
+  servisin cgroup sınırıdır.
+- **Tekrar deneme.** Bir komutun üçüncü başarısızlığında görev `blocked` olur.
+- **Mükerrer görev.** Aynı numara ikinci kez başlamaz. Bir branch'te tek açık görev olur. Açık veya bitmiş bir görevle
+  aynı hedef ve yollara sahip görev başlamaz. Denetim tek klon içindedir; Mac ile ASUS arasında `owner` ve branch
+  sahipliği ayırır.
+- **İptal.** Çalışan komut birkaç saniyede durdurulur. Dosyalar geri alınmaz. Görev dosyası bozulsa bile çalışır.
+- **Denetim.** Her olay zaman, agent, makine, branch ve sözleşme özetiyle `<git common dir>/engineering-bridge/audit.jsonl`
+  dosyasına eklenir. Kayıtlar zincirlidir; bozulursa araç durur. Dosya sonundan silinen kayıt ve bütün zincirin yeniden
+  yazılması fark edilmez.
+- **Sırlar.** Bilinen sır kalıbı içeren görev reddedilir. Komuta yalnız `PATH HOME LANG TMPDIR` geçer. Komut çıktısı `logs/`
+  altında yalnız yerelde kalır; sır yazdıran komut göreve konmaz (yalnız kural).
+- **Belirsizlik.** Kapsam belirsizse tahmin edilmez; soru `Devir` bölümüne yazılır ve durulur (yalnız kural).
+
+## Görev dosyası
+
+    ---
+    id: EB-000
+    owner: mac/claude
+    reviewer: mac/codex
+    branch: feat/ornek
+    base: <40 karakter commit>
+    paths: ["ornek/klasor/"]
+    cwd: .
+    commands: ["git diff --check"]
+    minutes: 60
+    memory_mb: 2048
+    needs_approval: []
+    ---
+    ## Hedef
+    ## Kabul
+    ## Kapsam dışı
+    ## Devir
+    ## İnceleme
+
+Üst bölüm ile ilk üç başlık başlangıçtan sonra değişmez. `Devir`: son commit, kalan iş, soru. Makineler arası
+devir (Mac → ASUS → Mac) bu sürümde yoktur; aktarım aşamasında eklenecektir.
