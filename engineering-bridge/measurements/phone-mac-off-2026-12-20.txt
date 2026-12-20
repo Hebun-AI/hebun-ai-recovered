@@ -1,0 +1,6 @@
+Phone test with the Mac switched off, 2026-12-20. Times +03; Mac and ASUS clocks agree within about 1 s.
+11:59     Mac shutdown record (last, minute precision)
+12:00:20  ASUS: commit d5af8dc9 on asus/phone-test, parent 48eb08c5, author "Claude on ASUS", one file
+12:01:05  Mac kernel boot (kern.boottime)
+The service ran without a break since 11:54:50. The commit details were reported by the ASUS session; the Mac
+cannot read that repository yet, so they are not checked independently.
