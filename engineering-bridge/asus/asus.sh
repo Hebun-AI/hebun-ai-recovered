@@ -3,12 +3,13 @@
 #   preflight                     reads only, no root
 #   install BUNDLE BRANCH HEAD    the person at the terminal: set-up, sign-in, first start, checks
 #   check                         isolation, limits, Linux tests, difference to the state before
+#   deps                          npm ci from the lockfile, the only step with open internet after the set-up
 #   stop | start                  the service, also across a reboot
 #   rollback                      service and unit away; account and work stay
 #   purge                         also the account and its files, after a typed confirmation
 set -euo pipefail; export LC_ALL=C.UTF-8
 U=claude-hebun N=1006 H=/home/claude-hebun R=$H/hebun-ai S=claude-rc-hebun.service F=/etc/systemd/system/$S
-B=/var/lib/claude-hebun-setup HERE=$(dirname "$(readlink -f "$0")") NOTE="Claude for Hebun AI"
+B=/var/lib/claude-hebun-setup L=/usr/local/lib/claude-hebun HERE=$(dirname "$(readlink -f "$0")") NOTE="Claude for Hebun AI"
 NODE=v24.16.0 NSUM=d804845d34eddc21dc1092b519d643ef40b1f58ec5dec5c22b1f4bd8fabde6c9
 stop() { echo "STOP: $1" >&2; exit 1; }
 root() { [ "$(id -u)" = 0 ] || stop "needs root"; }
@@ -22,26 +23,34 @@ snap() { # everything that must be the same afterwards, without our own account 
   echo "## starts"; for s in claude-rc-pilot claude-rc-pp hebun-api docker postgresql@14-main; do echo "$s $(systemctl show -p ActiveState,ActiveEnterTimestamp --value $s | xargs)"; done
 }
 
-# Runs a command as the account with exactly the limits and walls of the service file.
+# Runs a command as the account with exactly the limits and walls of the service file. With OPEN=1 it has the
+# internet for downloads, but still not this machine or the home network, and it cannot see the Claude sign-in.
 as() {
   local k v a=()
   while IFS='=' read -r k v; do
+    [ "${OPEN-}" ] && case $k in IPAddress*|TemporaryFileSystem|BindReadOnlyPaths) continue ;; esac
     case $k in ''|'#'*|'['*|ExecStart|Restart|RestartSec) ;; Environment) a+=(-E "$v") ;; *) a+=(-p "$k=$v") ;; esac
   done < <(sed -n '/^\[Service\]/,/^\[Install\]/p' "$HERE/$S")
+  [ "${OPEN-}" ] && a+=(-p "IPAddressAllow=127.0.0.53/32" -p "IPAddressDeny=127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 ::1/128 fc00::/7 fe80::/10"
+    -p "InaccessiblePaths=-$H/.claude/.credentials.json -/run/docker.sock -/run/containerd -/run/postgresql -/run/tailscale -/run/dbus")
   systemd-run -q --expand-environment=no --pipe --wait --collect "${a[@]}" -p "WorkingDirectory=${DIR:-$R}" -p RuntimeMaxSec=1800 /bin/bash -euo pipefail -c "$1" < /dev/null
 }
+
+moved() { # fails when a fixed name no longer answers with the address in our hosts file
+  local n; for n in $(awk '/^160/{$1="";print}' "$HERE/hosts"); do getent ahostsv4 "$n" | grep -q "^$(awk '/^160/{print $1}' "$HERE/hosts") " || return 1; done; }
 
 preflight() {
   local bad=0 c; t() { if eval "$2" >/dev/null 2>&1; then echo "PASS $1"; else echo "FAIL $1"; bad=1; fi; }
   t "host is asus, x86_64" '[ "$(hostname)" = asus ] && [ "$(uname -m)" = x86_64 ]'
   t "account and uid are free" '! getent passwd $U && ! getent passwd $N && ! getent group $U && ! getent group $N'
-  t "nothing is in the way" '[ ! -e $H ] && [ ! -e $F ] && [ ! -e $B ]'
+  t "nothing is in the way" '[ ! -e $H ] && [ ! -e $F ] && [ ! -e $B ] && [ ! -e $L ]'
   t "shared slice is 7/8 GB" '[ "$(systemctl show claude.slice -p MemoryHigh,MemoryMax --value | xargs)" = "7516192768 8589934592" ]'
   t "existing services run" 'systemctl is-active claude-rc-pilot claude-rc-pp hebun-api docker postgresql@14-main'
   t "20 GB disk free" '[ "$(df --output=avail -BG /home | tail -1 | tr -dc 0-9)" -ge 20 ]'
   t "6 GB memory available" '[ "$(awk "/MemAvailable/{print int(\$2/1048576)}" /proc/meminfo)" -ge 6 ]'
   t "cgroup v2" '[ -f /sys/fs/cgroup/cgroup.controllers ]'
   for c in git curl xz python3 sha256sum flock ps; do t "$c" "command -v $c"; done
+  t "Anthropic addresses have not moved" moved
   t "unit file is valid apart from the account" '! systemd-analyze verify "$HERE/$S" 2>&1 | grep -iE "unknown|failed to parse|invalid"'
   [ $bad = 0 ] && echo "PREFLIGHT OK" || stop "preflight"
 }
@@ -51,6 +60,7 @@ setup() { # BUNDLE BRANCH HEAD, as root
   [[ "$1" =~ ^[0-9a-f]{64}$ && "$3" =~ ^[0-9a-f]{40}$ && "$2" =~ ^[A-Za-z0-9/_-]+$ ]] || stop "arguments"
   [ "$(sha256sum "$HERE/hebun.bundle" | cut -d' ' -f1)" = "$1" ] || stop "the bundle is not the announced one"
   install -d -m 700 $B; snap > $B/before
+  install -d -m 755 $L; install -m 644 "$HERE/hosts" $L/hosts
   echo "== account"
   useradd --create-home --user-group --uid $N --shell /bin/bash --comment "$NOTE" $U
   chmod 700 $H; passwd -l $U >/dev/null   # no password, no SSH key, no extra group
@@ -65,16 +75,19 @@ git fetch -q --no-tags ../inbox/hebun.bundle '+refs/heads/*:refs/mac/heads/*'
 git fsck --strict --no-dangling; git switch -q -c asus/base $3; rm ../inbox/hebun.bundle
 echo \"HEAD \$(git rev-parse HEAD) dirty \$(git status --porcelain | wc -l) remotes \$(git remote | wc -l)\""
   echo "== Node $NODE and Claude Code, in the account only"
-  DIR=$H as "t=\$(mktemp -d); curl -fsSL --max-time 300 -o \$t/n.txz https://nodejs.org/dist/$NODE/node-$NODE-linux-x64.tar.xz
+  OPEN=1 DIR=$H as "t=\$(mktemp -d); curl -fsSL --max-time 300 -o \$t/n.txz https://nodejs.org/dist/$NODE/node-$NODE-linux-x64.tar.xz
 echo '$NSUM  '\$t/n.txz | sha256sum -c --quiet; mkdir -p .local/node; tar -xJf \$t/n.txz -C .local/node --strip-components=1 --no-same-owner; node --version
 curl -fsSL --max-time 60 -o \$t/i.sh https://claude.ai/install.sh; bash \$t/i.sh stable; rm -rf \$t; .local/bin/claude --version"
+  deps
   echo "== service"
   install -m 644 "$HERE/$S" $F; systemd-analyze verify $F; systemctl daemon-reload
   echo "SETUP DONE"   # not enabled, not started: the sign-in comes first
 }
 
+deps() { root; ours; echo "== packages from the lockfile"; OPEN=1 DIR=$R/apps/dashboard as 'npm ci --ignore-scripts --no-audit --no-fund; git status --porcelain | wc -l'; }
+
 check() {
-  root; ours; local bad=0 t0
+  root; ours; local bad=0 t0 o
   ok() { local o; if o=$(as "$2" 2>&1); then echo "PASS $1"; else echo "FAIL $1: $(tail -5 <<<"$o")"; bad=1; fi; }
   no() { # the command must run and be refused; a wall test that cannot start proves nothing
     local o; o=$(as "if { $2; } >/dev/null 2>&1; then echo OPEN; else echo SHUT; fi" 2>&1) || true
@@ -85,8 +98,19 @@ check() {
   no "PostgreSQL port" 'timeout 3 bash -c "</dev/tcp/127.0.0.1/5432"'; no "hebun-api port" 'timeout 3 bash -c "</dev/tcp/127.0.0.1/8000"'
   no "Ollama port" 'timeout 3 bash -c "</dev/tcp/127.0.0.1/11434"'; no "own LAN and Tailscale SSH" "for a in $(hostname -I | tr ' ' '\n' | grep -F . | xargs); do timeout 3 bash -c \"</dev/tcp/\$a/22\" && exit 0; done; false"
   no "write /etc" 'touch /etc/x'; no "write /usr" 'touch /usr/x'; no sudo 'sudo -n true'; no crontab 'echo | crontab -'
-  no "readable Hebun settings in /etc" 'find /etc /usr/local -iname "*hebun*" -type f -readable 2>/dev/null | grep -v claude-rc-hebun | grep -q .'
-  ok "internet" 'curl -fsS -m 20 -o /dev/null https://registry.npmjs.org/'
+  no "secrets in readable system files" 'grep -rlIE "^[^#]*((KEY|SECRET|PASSWORD|TOKEN|DATABASE_URL)=[^ ]{8}|sk-ant-|PRIVATE KEY-----)" /etc /usr/local --exclude-dir=lib 2>/dev/null | grep -q .'
+  echo "## network: Anthropic and nothing else"
+  for o in api.anthropic.com claude.ai platform.claude.com; do ok "$o" "curl -sS -m 20 -o /dev/null https://$o/"; done
+  moved && echo "PASS the fixed addresses are current" || { echo "FAIL an Anthropic address moved, update hosts"; bad=1; }
+  no "other internet address" 'curl -sS -m 5 -o /dev/null https://1.1.1.1/ || curl -sS -m 5 -o /dev/null https://[2606:4700:4700::1111]/'; no "name lookup" 'timeout 10 getent hosts example.com'
+  no "DNS question by hand" "python3 -c 'import socket
+for a in (\"127.0.0.53\", \"1.1.1.1\"):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(4)
+    try:
+        s.sendto(bytes.fromhex(\"000101000001000000000000076578616d706c6503636f6d0000010001\"), (a, 53)); s.recv(512); raise SystemExit(0)
+    except OSError: pass
+raise SystemExit(1)'"
+  no "sockets around the filter" 'ls /run/systemd/resolve /run/tailscale /run/dbus /run/snapd.socket | grep -q .'; no "a new unit outside the limits" 'systemd-run --user true || systemd-run true'
   echo "## limits"
   ok "4 GB in the kernel" '[ "$(cat /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.max)" = 4294967296 ]'
   ok "a 6 GB process is killed" 'timeout 120 python3 -c "x = bytearray(6 << 30); x[::4096] = bytes([1]) * len(x[::4096])" && exit 1; grep -q "^oom_kill [1-9]" /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.events'
@@ -112,7 +136,7 @@ install_all() {
   echo "### 4/4 Baslatma ve denetim"; sudo bash "$0" start; sleep 20; sudo bash "$0" check
 }
 
-rollback() { root; [ -e $F ] || stop "no service"; systemctl disable --now $S; rm $F; systemctl daemon-reload; systemctl reset-failed $S 2>/dev/null || true; echo "service removed; account and work are kept in $H"; }
+rollback() { root; [ -e $F ] || stop "no service"; systemctl disable --now $S; rm $F; systemctl daemon-reload; systemctl reset-failed $S 2>/dev/null || true; rm -rf $L; echo "service removed; account and work are kept in $H"; }
 
 purge() {
   root; ours; [ ! -e $F ] || stop "run rollback first"; ! pgrep -u $N >/dev/null || stop "processes of $U still run"
@@ -123,10 +147,10 @@ purge() {
 }
 
 case ${1-} in
-  preflight|check|rollback|purge) "$1" ;;
+  preflight|check|deps|rollback|purge) "$1" ;;
   setup) [ $# = 4 ] || stop "setup BUNDLE BRANCH HEAD"; setup "$2" "$3" "$4" ;;
   install) [ $# = 4 ] || stop "install BUNDLE BRANCH HEAD"; install_all "$2" "$3" "$4" ;;
   stop) root; systemctl disable --now $S; echo "stopped, also after a reboot" ;;
   start) root; ours; systemctl enable --now $S ;;
-  *) sed -n '2,9p' "$0"; exit 1 ;;
+  *) sed -n '2,10p' "$0"; exit 1 ;;
 esac

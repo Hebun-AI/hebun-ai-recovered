@@ -15,6 +15,7 @@ Environment=PATH=/home/claude-hebun/.local/bin:/home/claude-hebun/.local/node/bi
 Environment=LANG=C.UTF-8
 Environment=ENABLE_CLAUDEAI_MCP_SERVERS=false
 Environment=NEXT_TELEMETRY_DISABLED=1
+Environment=DISABLE_AUTOUPDATER=1
 ExecStart=/home/claude-hebun/.local/bin/claude remote-control --name asus-hebun --spawn same-dir --capacity 1 --permission-mode default
 Restart=always
 RestartSec=30
@@ -36,7 +37,10 @@ PrivateDevices=yes
 ProtectSystem=strict
 ProtectHome=tmpfs
 BindPaths=/home/claude-hebun
-InaccessiblePaths=-/srv -/opt -/mnt -/media -/var/backups -/run/postgresql -/run/docker.sock -/run/containerd
+InaccessiblePaths=-/srv -/opt -/mnt -/media -/var/backups
+# Sockets in /run would be ways around the address filter: resolver, Tailscale, D-Bus, Docker, PostgreSQL.
+TemporaryFileSystem=/run:ro
+BindReadOnlyPaths=/usr/local/lib/claude-hebun/hosts:/etc/hosts
 ProtectProc=invisible
 ProtectKernelModules=yes
 ProtectKernelTunables=yes
@@ -50,9 +54,9 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
-# Internet yes; this machine, the home network and Tailscale no. So PostgreSQL, hebun-api and Ollama stay out of reach.
-IPAddressAllow=127.0.0.53/32 127.0.0.54/32
-IPAddressDeny=127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 ::1/128 fc00::/7 fe80::/10
+# Anthropic only: no DNS, no other internet address, nothing on this machine, the home network or Tailscale.
+IPAddressDeny=any
+IPAddressAllow=160.79.104.0/23 153.61.224.0/22 2607:6bc0::/48
 
 [Install]
 WantedBy=multi-user.target
