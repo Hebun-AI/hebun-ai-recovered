@@ -121,7 +121,9 @@ raise SystemExit(1)'"
   ok "4 GB in the kernel" '[ "$(cat /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.max)" = 4294967296 ]'
   EXTRA=MemoryHigh=infinity ok "a 6 GB process is killed" 'timeout 120 python3 -c "x = bytearray(6 << 30); x[::4096] = bytes([1]) * len(x[::4096])" && exit 1; grep -q "^oom_kill [1-9]" /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.events'
   echo "## source and Linux tests"
-  ok "clean tree, no remote, no .env" 'test -z "$(git status --porcelain)" && test -z "$(git remote)" && ! find . -name ".env*" -not -path "*/node_modules/*" | grep -q .'
+  ok "no remote, no .env" 'git remote; find . -name ".env*" -not -path "*/node_modules/*"; test -z "$(git remote; find . -name ".env*" -not -path "*/node_modules/*")"'
+  # Before the sign-in nobody has worked here, so any change is an error. Afterwards work is normal and only listed.
+  if [ -e $H/.claude/.credentials.json ]; then echo "NOTE changed files:"; as 'git status --porcelain | head -20'; else ok "clean tree" 'git status --porcelain; test -z "$(git status --porcelain)"'; fi
   ok "bridge tests on Linux" 'python3 engineering-bridge/test_bridge.py'
   echo "## service"
   if systemctl is-active -q $S; then t0=$(date +%s); kill -9 "$(systemctl show -p MainPID --value $S)"; sleep 45
@@ -157,9 +159,13 @@ signin() { # the person at the terminal, inside the same walls as the service; p
   as 'claude auth status >/dev/null 2>&1' || stop "not signed in"
   echo "### 2/3 Sorulari y ile onayla; baglanti adresi gorununce Ctrl-C. Ag hatasi gorursen de Ctrl-C"
   TTY=1 as 'claude remote-control --name asus-hebun --spawn same-dir --capacity 1 --permission-mode default' || true
-  echo "### 3/3 Baslatma ve denetim, yaklasik 2 dakika"; local t0 i; t0=$(date +%s); systemctl enable --now $S
+  echo "### 3/3 Baslatma ve denetim, yaklasik 2 dakika"; up
+}
+
+up() { # start the service; it stays on only if Claude connects and every check passes
+  root; ours; local t0 i; t0=$(date +%s); systemctl enable --now $S
   for i in $(seq 1 60); do journalctl -u $S --since "@$t0" -o cat --no-pager | grep -q Connected && break; sleep 1; done
-  if [ "$i" != 60 ] && echo "PASS Remote Control connected after $i s" && (check); then echo "SIGNIN OK"; else systemctl disable --now $S; stop "Remote Control or a check failed; the service is off, no limit was loosened"; fi
+  if [ "$i" != 60 ] && echo "PASS Remote Control connected after $i s" && (check); then echo "SERVICE ON"; else systemctl disable --now $S; stop "Remote Control or a check failed; the service is off, no limit was loosened"; fi
 }
 
 rollback() { root; [ -e $F ] || stop "no service"; systemctl disable --now $S; rm -r $F $([ -e $F.d ] && echo $F.d); systemctl daemon-reload; systemctl reset-failed $S 2>/dev/null || true; rm -rf $L; echo "service removed; account and work are kept in $H"; }
@@ -179,6 +185,6 @@ case ${1-} in
   setup) [ $# = 4 ] || stop "setup BUNDLE BRANCH HEAD"; setup "$2" "$3" "$4" ;;
   trial) [ $# = 7 ] || stop "trial needs six arguments"; trial "${@:2}" ;;
   stop) root; systemctl disable --now $S; echo "stopped, also after a reboot" ;;
-  start) root; ours; systemctl enable --now $S ;;
+  start) up ;;
   *) sed -n '2,11p' "$0"; exit 1 ;;
 esac
