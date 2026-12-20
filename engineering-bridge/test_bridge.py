@@ -1,6 +1,7 @@
 """Real git repositories, real processes, a real terminal for the approval. Run: python3 engineering-bridge/test_bridge.py"""
 import importlib.util, json, os, pty, subprocess, sys, tempfile, threading, time, unittest
 
+sys.dont_write_bytecode = True  # the tests leave nothing in the work tree
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("bridge", os.environ.get("BRIDGE") or os.path.join(HERE, "bridge.py"))
 b = importlib.util.module_from_spec(spec)
