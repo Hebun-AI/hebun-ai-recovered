@@ -131,7 +131,7 @@ raise SystemExit(1)'"
 
 trial() { # made-up repository first: set up, check, run the unit, roll back, purge; then the real source
   root; preflight; local t0 p one=$(mktemp); snap > "$one"
-  trap 'echo "TRIAL FAILED, removing the made-up set-up"; CLEAN=1 rollback || true; CLEAN=1 purge || true' EXIT
+  trap 'echo "TRIAL FAILED, removing the made-up set-up"; (CLEAN=1 rollback) || true; (CLEAN=1 purge) || true' EXIT
   echo "### 1/4 made-up repository"; setup "$4" "$5" "$6" synthetic.bundle; check
   echo "### 2/4 the unit itself, with sleep in place of Claude"
   install -d $F.d; printf '[Service]\nExecStart=\nExecStart=/usr/bin/sleep infinity\n' > $F.d/trial.conf; systemctl daemon-reload; systemctl enable --now $S
