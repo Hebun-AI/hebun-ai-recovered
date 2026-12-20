@@ -136,7 +136,11 @@ trial() { # made-up repository first: set up, check, run the unit, roll back, pu
   echo "### 1/4 made-up repository"; setup "$4" "$5" "$6" synthetic.bundle; check
   echo "### 2/4 the unit itself, with sleep in place of Claude"
   install -d $F.d; printf '[Service]\nExecStart=\nExecStart=/usr/bin/sleep infinity\n' > $F.d/trial.conf; systemctl daemon-reload; systemctl enable --now $S
-  p=$(systemctl show -p MainPID --value $S); [ "$(cat /sys/fs/cgroup/claude.slice/$S/memory.max)" = 4294967296 ] && [ "$(stat -c %U "/proc/$p")" = $U ] && echo "PASS limit and account of the unit" || stop "unit"
+  for t0 in 1 2 3 4 5 6 7 8 9 10; do # the process takes the account only a moment after systemctl returns
+    sleep 1; p=$(systemctl show -p MainPID --value $S); local lim own; lim=$(cat /sys/fs/cgroup/claude.slice/$S/memory.max) || true; own=$(stat -c %U "/proc/$p") || true
+    [ "$lim $own" = "4294967296 $U" ] && break
+  done
+  [ "$lim $own" = "4294967296 $U" ] && echo "PASS limit and account of the unit, after $t0 s" || stop "unit: limit $lim, account $own, $(systemctl is-active $S)"
   kill -9 "$p"; sleep 35; systemctl is-active -q $S && [ "$(systemctl show -p MainPID --value $S)" != "$p" ] && echo "PASS back after kill -9" || stop "restart"
   bash "$0" stop; ! systemctl is-active -q $S && ! systemctl is-enabled -q $S 2>/dev/null && echo "PASS stopped for good" || stop "stop"; systemctl start $S
   echo "### 3/4 roll back and purge"; CLEAN=1 rollback; CLEAN=1 purge; trap - EXIT
