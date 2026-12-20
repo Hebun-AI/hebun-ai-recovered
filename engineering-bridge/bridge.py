@@ -17,6 +17,8 @@ NEVER = re.compile(r"\b(service|su|pkexec|push|merge|rebase|reset|deploy|vercel|
 PROTECTED = (".github/", "CLAUDE.md", "AGENTS.md", "hebun-loop.md", "engineering-bridge/bridge.py",
              "engineering-bridge/TASK-CONTRACT.md", "apps/dashboard/src/db/")
 SECRET = re.compile(r"sk-ant-|sk_live_|whsec_|gh[pousr]_\w{20}|AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY|postgres(ql)?://\S+:\S+@")
+REF = re.compile(r"work-artifact/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}@[1-9]\d{0,8}")  # one exact revision in Hebun
+HEADS = ("Hedef", "Kabul", "Kapsam dışı")
 APPROVAL_SECONDS, MAX_FAILS, MAX_LOG = 24 * 3600, 3, 20 * 1024 * 1024
 OPEN = {"started", "review"}
 
@@ -48,6 +50,28 @@ def machine():
     return "mac" if platform.system() == "Darwin" else platform.node().split(".")[0]
 
 
+def text_sha(s):
+    return hashlib.sha256(s.strip().encode()).hexdigest()
+
+
+def asks(t):
+    """What a person must approve before the start. A draft from Hebun always, whatever it contains."""
+    return [*t["needs_approval"], *(["task from a Heby draft"] if "source" in t else [])]
+
+
+def own(t):
+    return [*t["paths"], t["file"], f"engineering-bridge/approvals/{t['id']}.json"]
+
+
+def away(t):
+    return t["owner"].split("/")[0] != machine()
+
+
+def tip(t):
+    """The commit under review: here HEAD, for a task done on ASUS the branch read through the Git door."""
+    return git("rev-parse", "--verify", f"refs/asus/{t['branch'].removeprefix('asus/')}" if away(t) else "HEAD")
+
+
 # ── task file ──────────────────────────────────────────────────────────────
 def within(path, allowed):
     return any(path == a or (a.endswith("/") and path.startswith(a)) for a in allowed)
@@ -67,12 +91,12 @@ def load(task_id):
     t = {}
     for line in m[1].splitlines():
         k, sep, v = line.partition(": ")
-        need(sep and k in KEYS and k not in t, f"unknown, repeated or malformed field: {line[:60]}")
+        need(sep and k in KEYS | {"source"} and k not in t, f"unknown, repeated or malformed field: {line[:60]}")
         try:
             t[k] = json.loads(v) if v[:1] in '["' or v.isdigit() else v.strip()
         except ValueError:
             raise Refused(f"field {k} is not valid JSON")
-    need(set(t) == KEYS, f"missing fields: {sorted(KEYS - set(t))}")
+    need(set(t) - {"source"} == KEYS, f"missing fields: {sorted(KEYS - set(t))}")
     need(t["id"] == task_id, "id does not match the file name")
     for k in ("owner", "reviewer"):
         mach, _, agent = str(t[k]).partition("/")
@@ -95,10 +119,14 @@ def load(task_id):
              f"command is not on the safe list, so it must also be in needs_approval: {c}")
     hit = [p for p in t["paths"] if any(within(p, [q]) or within(q, [p]) for q in PROTECTED)]
     need(not hit or "protected-paths" in t["needs_approval"], f"protected paths need the approval protected-paths: {hit}")
+    if "source" in t:
+        ref, _, want = str(t["source"]).partition(" sha256:")
+        need(REF.fullmatch(ref), "source must name one work-artifact revision")
+        need(text_sha(m[2].split("\n## Devir")[0]) == want, "the text is not the approved draft any more")
     parts = dict(re.findall(r"^## (.+?)\n(.*?)(?=^## |\Z)", m[2], re.S | re.M))
-    for h in ("Hedef", "Kabul", "Kapsam dışı"):
+    for h in HEADS:
         need(parts.get(h, "").strip(), f"section is missing or empty: {h}")
-    fixed = {**t, "text": [parts[h].strip() for h in ("Hedef", "Kabul", "Kapsam dışı")]}
+    fixed = {**t, "text": [parts[h].strip() for h in HEADS]}
     sha = lambda o: hashlib.sha256(json.dumps(o, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     return {**t, "file": rel, "digest": sha(fixed), "same": sha([" ".join(parts["Hedef"].split()).lower(), sorted(t["paths"])])}
 
@@ -185,7 +213,7 @@ def scope(t):
     # The local AGENTS.md symlink may lie there untracked; tracked or staged it is out of scope like any file.
     if os.path.islink(os.path.join(root(), "AGENTS.md")):
         new.discard("AGENTS.md")
-    bad = sorted(f for f in files | new if not within(f, [*t["paths"], t["file"]]))
+    bad = sorted(f for f in files | new if not within(f, own(t)))
     need(not bad, f"changed outside the allowed paths: {bad[:10]}")
 
 
@@ -196,21 +224,40 @@ def check(t, who):
 
 def approve(t, who):
     """Human only: needs a terminal. A hurdle and a record, not proof of identity."""
-    need(t["needs_approval"], "nothing to approve")
+    need(asks(t), "nothing to approve")
     try:
         tty = open("/dev/tty", "r+b", buffering=0)
     except OSError:
         raise Refused("approval needs a person at a terminal")
     with tty:
-        tty.write(f"{t['id']} {t['digest'][:12]}\nOnay istenen: {t['needs_approval']}\nOnaylamak icin yaz: onay {t['id']}\n> ".encode())
+        tty.write(f"{t['id']} {t['digest'][:12]}\nGorev: {t['owner']}, yollar {t['paths']}, komutlar {t['commands']}, {t['minutes']} dk, {t['memory_mb']} MB\nKaynak: {t.get('source', '-')}\nOnay istenen: {asks(t)}\nOnaylamak icin yaz: onay {t['id']}\n> ".encode())
         answer = tty.readline().decode(errors="replace").strip()
     need(answer == f"onay {t['id']}", "not approved")
     with lock("audit.lock"):
-        record("approved", t, "human", items=t["needs_approval"])
+        record("approved", t, "human", items=asks(t))
+        e = events()[-1]
+    if away(t):  # travels with the branch; `sync.py send` refuses one that this log does not know
+        path = os.path.join(root(), f"engineering-bridge/approvals/{t['id']}.json")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(json.dumps({k: e[k] for k in ("task", "digest", "at", "items", "machine", "hash")}, ensure_ascii=False, sort_keys=True) + "\n")
     return "approved for 24 hours"
 
 
+def sent_approval(t):
+    """An approval given on the Mac, read only from the commits the Mac sent, never from the work tree."""
+    for ref in git("for-each-ref", "--format=%(refname)", "refs/mac/heads/").splitlines():
+        r = subprocess.run(["git", "show", f"{ref}:engineering-bridge/approvals/{t['id']}.json"], capture_output=True, text=True)
+        with contextlib.suppress(ValueError, KeyError, TypeError):
+            a = json.loads(r.stdout)
+            if a["digest"] == t["digest"] and a["machine"] == "mac" and 0 <= now() - a["at"] + 60 < APPROVAL_SECONDS:
+                return True
+    return False
+
+
 def approved(t, ev):
+    if machine() != "mac" and sent_approval(t):
+        return True
     return any(e["event"] == "approved" and e["digest"] == t["digest"] and e["machine"] == machine() and now() - e["at"] < APPROVAL_SECONDS for e in ev)
 
 
@@ -229,7 +276,7 @@ def start(t, who):
             if last:
                 need(not (o in OPEN and last[-1]["branch"] == t["branch"]), f"{other} is {o} on this branch")
                 need(not (o in OPEN | {"done"} and last[-1]["same"] == t["same"]), f"duplicate of {other}, which is {o}")
-        need(not t["needs_approval"] or approved(t, ev), "human approval is missing, expired or for another version")
+        need(not asks(t) or approved(t, ev), "human approval is missing, expired or for another version")
         record("started", t, who, deadline=round(now() + t["minutes"] * 60, 3), head=git("rev-parse", "HEAD"))
     return f"started, {t['minutes']} minutes"
 
@@ -312,17 +359,74 @@ def finish(t, who):
             runs = [e for e in ev if e["task"] == t["id"] and e["event"] == "ran" and e["command"] == c and e["at"] >= begun["at"]]
             need(runs and runs[-1]["code"] == 0 and not runs[-1]["stopped"], f"last run did not pass: {c}")
         record("review", t, who, head=head)
+        if machine() == "asus":  # the log of this task travels as a commit of its own, beside the work
+            lines = "".join(json.dumps(e, sort_keys=True) + "\n" for e in events() if e["task"] == t["id"])
+            blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], input=lines, capture_output=True, text=True, check=True).stdout.strip()
+            tree = subprocess.run(["git", "mktree"], input=f"100644 blob {blob}\taudit.jsonl\n", capture_output=True, text=True, check=True).stdout.strip()
+            git("update-ref", f"refs/heads/asus/evidence-{t['id']}", git("commit-tree", "-m", f"evidence of {t['id']}", tree))
     return f"ready for review by {t['reviewer']} at {head[:12]}"
+
+
+def adopt(t, who):
+    """On the Mac: take a finished ASUS task into review. Its log is the word of ASUS; scope and contract are checked here."""
+    need(away(t) and machine() == "mac" and t["branch"].startswith("asus/"), "only for a task done on ASUS, on the Mac")
+    head = tip(t)
+    need(subprocess.run(["git", "merge-base", "--is-ancestor", t["base"], head], capture_output=True).returncode == 0, "base is not in the branch")
+    bad = [f for f in git("diff", "--no-renames", "--name-only", "-z", t["base"], head).split("\0") if f and not within(f, own(t))]
+    need(not bad, f"changed outside the allowed paths: {bad[:10]}")
+    mine = [json.loads(x) for x in git("show", f"refs/asus/evidence-{t['id']}:audit.jsonl").splitlines()]
+    need(mine and all(e["task"] == t["id"] and e["digest"] == t["digest"] and e["hash"] == link(e) for e in mine), "the log from ASUS is broken or for another contract")
+    need(mine[-1]["event"] == "review" and mine[-1]["head"] == head, "the log from ASUS does not end with a review of this commit")
+    for c in t["commands"]:
+        runs = [e for e in mine if e["event"] == "ran" and e["command"] == c]
+        need(runs and runs[-1]["code"] == 0 and not runs[-1]["stopped"], f"last run did not pass on ASUS: {c}")
+    with lock("audit.lock"):
+        ev = events()
+        s, _ = status(t["id"], ev)
+        need(s == "ready", f"task is already {s}")
+        need(not asks(t) or approved(t, ev) or any(e["event"] == "approved" and e["digest"] == t["digest"] for e in ev), "this Mac knows no approval for it")
+        record("review", t, t["owner"], head=head, runs=[{k: e[k] for k in ("command", "code", "seconds", "peak_mb")} for e in mine if e["event"] == "ran"])
+    return f"ready for review by {t['reviewer']} at {head[:12]}"
+
+
+def result(t, who):
+    """Five lines for Hebun Brain, from the log only."""
+    ev = [e for e in events() if e["task"] == t["id"]]
+    runs = next((e["runs"] for e in reversed(ev) if e.get("runs")), [e for e in ev if e["event"] == "ran"])
+    done = [e for e in ev if e["event"] in ("done", "blocked", "cancelled")]
+    return "\n".join([f"- {t['id']}: `{status(t['id'], ev)[0]}`, {t['owner']}, inceleme {t['reviewer']}{' ' + done[-1].get('reason', '') if done else ''}",
+                      f"- Kaynak: {t.get('source', 'doğrudan görev')}", f"- Commit: `{next((e['head'] for e in reversed(ev) if 'head' in e), '-')[:12]}`, birleştirilmedi",
+                      "- Komutlar: " + ("; ".join(f"`{r['command']}` çıkış {r['code']}, {r['seconds']} s, {r['peak_mb']} MB" for r in runs) or "yok"),
+                      f"- İnsan onayı: {'var' if any(e['event'] == 'approved' for e in ev) else 'yok'}"])
+
+
+def take_draft(task_id, ref):
+    """The approved draft on standard input becomes a task file, word for word. A person fills in the limits."""
+    need(re.fullmatch(r"EB-\d{3}", task_id or "") and REF.fullmatch(ref or ""), "needs EB-NNN and the reference copied from Hebun: work-artifact/<id>@<revision>")
+    text = sys.stdin.read().replace("\r\n", "\n").strip()
+    need(len(text) <= 20000 and not re.search(r"[\x00-\x08\x0b-\x1f\x7f]", text), "text too long or with control characters")
+    need(tuple(re.findall(r"^#{1,6} *(.+?) *$", text, re.M)) == HEADS and text.startswith("## ") and not re.search(r"^#(?!# \S)", text, re.M), f"the draft must hold exactly the headings {HEADS}, each with ##")
+    need(not SECRET.search(text), "the draft contains something that looks like a secret")
+    path = os.path.join(root(), f"engineering-bridge/tasks/{task_id}.md")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    need(not os.path.exists(path), f"{task_id} exists")
+    for f in os.listdir(os.path.dirname(path)):
+        with open(os.path.join(os.path.dirname(path), f), encoding="utf-8") as g:
+            need(ref + " " not in g.read(), f"{ref} is already {f}")
+    with open(path, "x", encoding="utf-8") as f:
+        f.write(f"---\nid: {task_id}\nowner: asus/claude\nreviewer: mac/codex\nbranch: asus/{task_id.lower()}\nbase: {git('rev-parse', 'HEAD')}\npaths: []\ncwd: .\n"
+                f"commands: []\nminutes: 0\nmemory_mb: 0\nneeds_approval: []\nsource: {ref} sha256:{text_sha(text)}\n---\n{text}\n\n## Devir\n\n## İnceleme\n")
+    return f"{path}\na person fills in paths, commands, minutes and memory_mb; then check, approve, commit, sync.py send"
 
 
 def brief(t, who):
     """What a reviewer must have in front of them: contract, task, changed files. The code at the end opens `review`."""
     with open(os.path.join(root(), "engineering-bridge/TASK-CONTRACT.md"), encoding="utf-8") as f:
         contract = f.read()
-    with open(os.path.join(root(), t["file"]), encoding="utf-8") as f:
-        task = f.read()
-    changed = git("diff", "--no-renames", "--name-status", f"{t['base']}..HEAD")
-    text = f"{contract}\n=== TASK\n{task}\n=== ALLOWED\n{[*t['paths'], t['file']]}\n=== CHANGED SINCE BASE\n{changed}\n=== HEAD {git('rev-parse', 'HEAD')}"
+    head = tip(t)
+    task = git("show", f"{head}:{t['file']}")
+    changed = git("diff", "--no-renames", "--name-status", t["base"], head)
+    text = f"{contract}\n=== TASK\n{task}\n=== ALLOWED\n{own(t)}\n=== CHANGED SINCE BASE\n{changed}\n=== HEAD {head}"
     return f"{text}\n=== BRIEF CODE {hashlib.sha256(text.encode()).hexdigest()[:12]}"
 
 
@@ -335,7 +439,7 @@ def review(t, who, verdict, code):
         need(s == "review", f"task is {s}, not in review")
         last = [e for e in ev if e["task"] == t["id"] and e["event"] == "review"][-1]
         need(last["digest"] == t["digest"], "the contract changed after the review was asked")
-        need(last["head"] == git("rev-parse", "HEAD"), "HEAD moved after the review was asked")
+        need(last["head"] == tip(t), "HEAD moved after the review was asked")
         need(code and code == brief(t, who).rsplit(" ", 1)[1], "read `brief` first and pass its code with --brief")
         record("done" if verdict == "PASS" else "blocked", t, who, head=last["head"], reason=f"review {verdict}")
     return f"review {verdict}; this allows no push, merge or deploy"
@@ -351,9 +455,9 @@ def cancel(t, who):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("action", choices=["check", "approve", "start", "run", "finish", "brief", "review", "cancel", "status", "audit"])
+    ap.add_argument("action", choices=["check", "approve", "start", "run", "finish", "import", "adopt", "result", "brief", "review", "cancel", "status", "audit"])
     ap.add_argument("task", nargs="?")
-    ap.add_argument("arg", nargs="?", help="run: command number; review: PASS or FAIL")
+    ap.add_argument("arg", nargs="?", help="run: command number; review: PASS or FAIL; import: reference from Hebun")
     ap.add_argument("--as", dest="who", default="", help="mac/claude, mac/codex, asus/claude or asus/codex; human may cancel")
     ap.add_argument("--brief", default="", help="review: the code printed by `brief`")
     a = ap.parse_args(argv)
@@ -363,6 +467,9 @@ def main(argv=None):
                 print(time.strftime("%F %T", time.localtime(e["at"])), e["task"], e["event"], e["by"],
                       *(f"{k}={e[k]}" for k in ("command", "code", "stopped", "peak_mb", "seconds", "reason") if e.get(k) is not None))
             print("audit log intact")
+            return 0
+        if a.action == "import":
+            print(take_draft(a.task, a.arg))
             return 0
         try:
             t = load(a.task)
@@ -382,7 +489,7 @@ def main(argv=None):
             need(a.arg in ("PASS", "FAIL"), "review needs PASS or FAIL")
             print(review(t, a.who, a.arg, a.brief))
         else:
-            print({"check": check, "approve": approve, "start": start, "finish": finish, "brief": brief, "cancel": cancel}[a.action](t, a.who))
+            print({"check": check, "approve": approve, "start": start, "finish": finish, "adopt": adopt, "result": result, "brief": brief, "cancel": cancel}[a.action](t, a.who))
         return 0
     except Refused as e:
         print(f"refused: {e}", file=sys.stderr)

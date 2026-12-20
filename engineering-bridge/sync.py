@@ -43,12 +43,27 @@ def pack():
     return p
 
 
+def known_approvals():
+    """Every approval that travels must be one a person gave on this Mac."""
+    files = git("ls-files", "engineering-bridge/approvals").splitlines()
+    if not files:
+        return
+    sys.path.insert(0, HERE)
+    import bridge, json
+    log = {e["hash"] for e in bridge.events() if e["event"] == "approved"}
+    for f in files:
+        with open(f, encoding="utf-8") as g:
+            if json.load(g).get("hash") not in log:
+                sys.exit(f"refused: {f} is not in the log of this Mac")
+
+
 def send():
     if git("rev-parse", "--abbrev-ref", "HEAD").startswith("asus/"):
         sys.exit("refused: asus/ branches belong to ASUS")
     head = git("rev-parse", "HEAD")
     if subprocess.run([*PLAIN, HOST, f"cat {BOX}/mac.head"], capture_output=True, text=True).stdout.strip() == head:
         return print(f"already sent {head[:8]}")
+    known_approvals()
     with tempfile.TemporaryDirectory() as d:
         pack().main(d)
         with open(os.path.join(d, "hebun.bundle"), "rb") as f:

@@ -73,6 +73,24 @@ kaydından türetilir. `blocked`, `cancelled` ve `done` kesindir; devam için ye
 
 Üst bölüm ile ilk üç başlık başlangıçtan sonra değişmez. `Devir`: son commit, kalan iş, soru.
 
+## Heby taslağından göreve
+
+1. Hebun'da Heby'den `operational-plan` taslağı istenir: "Yalnız şu üç başlıkla yaz, başka başlık ve giriş cümlesi ekleme:
+   `## Hedef`, `## Kabul`, `## Kapsam dışı`." Taslak mevcut revizyon incelemesiyle onaylanır; karar Hebun'un kaydında kalır.
+2. Onaylı metin ve `work-artifact/<id>@<revizyon>` referansı kopyalanır (Mac):
+
+        pbpaste | bridge.py import EB-003 work-artifact/<id>@<revizyon>
+
+   Metin sözcüğü sözcüğüne alınır, özeti `source` alanına yazılır; sonradan değişirse görev reddedilir. Bir revizyon tek
+   görev olur. Taslak yetki taşımaz: yol, komut, süre ve belleği insan doldurur.
+3. `approve` zorunludur (Mac, terminal). Onay `approvals/EB-003.json` ile taşınır; `sync.py send`, bu Mac'in kaydında olmayan
+   onayı göndermez; ASUS yalnız Mac'ten gelen commit'teki onayı sayar.
+4. ASUS: `start`, `run`, commit, `finish`. `finish` görevin kaydını `asus/evidence-EB-003` dalına koyar.
+5. Mac: `sync.py fetch`, `bridge.py adopt EB-003 --as mac/codex`, `brief`, `review`. `bridge.py result EB-003` Brain için özet basar.
+
+Araç Hebun'a bağlanmaz: taslağın orada onaylandığını insan beyan eder. ASUS'un kaydı ASUS'un beyanıdır; Mac kapsamı, sözleşmeyi
+ve commit'i kendisi denetler.
+
 ## Makineler arası devir
 
     Mac:  sync.py send    → ASUS: sync.py take    sonra `git switch -c asus/<iş> refs/mac/heads/<branch>`

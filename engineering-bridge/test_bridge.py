@@ -67,10 +67,10 @@ class Bridge(unittest.TestCase):
         if pid == 0:
             os._exit(b.main(["approve", i]))
         seen = b""
-        while b"> " not in seen:
-            seen += os.read(fd, 1024)
-        os.write(fd, typed.encode() + b"\n")
         with __import__("contextlib").suppress(OSError):
+            while b"> " not in seen and (part := os.read(fd, 1024)):
+                seen += part
+            os.write(fd, typed.encode() + b"\n")
             while os.read(fd, 1024):
                 pass
         os.close(fd)
@@ -85,7 +85,7 @@ class Bridge(unittest.TestCase):
         self.no("read `brief` first", "review", "EB-001", "PASS", who=PEER)
         self.no("read `brief` first", "review", "EB-001", "PASS", "--brief", "0" * 12, who=PEER)
         text = self.ok("brief", "EB-001", who=PEER)
-        for part in ("THE RULES", "## Hedef", "'engineering-bridge/tasks/EB-001.md']", "out/a"):
+        for part in ("THE RULES", "## Hedef", "'engineering-bridge/tasks/EB-001.md'", "out/a"):
             self.assertIn(part, text)
         self.put("engineering-bridge/TASK-CONTRACT.md", "other rules")
         self.no("read `brief` first", "review", "EB-001", "PASS", "--brief", text.split()[-1], who=PEER)
@@ -96,6 +96,58 @@ class Bridge(unittest.TestCase):
         self.judge("PASS")
         self.assertEqual(self.kinds(), ["started", "run", "ran", "review", "done"])
         self.assertTrue(all(e["by"] and e["at"] and e["machine"] for e in b.events()))
+
+    DRAFT = "## Hedef\nÖlç: tsc\n\n## Kabul\nSayı var\n\n## Kapsam dışı\nKod\n"
+    SRC = "work-artifact/0f0e0d0c-0000-4000-8000-00000000000a@2"
+
+    def take(self, i="EB-003", text=None, ref=None, why=None):
+        import io
+        self.addCleanup(setattr, sys, "stdin", sys.stdin); sys.stdin = io.StringIO(self.DRAFT if text is None else text)
+        a = ("import", i, ref or self.SRC)
+        return self.ok(*a, who="") if why is None else self.no(why, *a, who="")
+
+    def fill(self, **f):
+        p = "engineering-bridge/tasks/EB-003.md"; s = open(p, encoding="utf-8").read()
+        for k, v in {"paths": '["out/"]', "commands": '["python3 ok.py"]', "minutes": "5", "memory_mb": "200", **f}.items():
+            s = __import__("re").sub(rf"^{k}: .*$", lambda m: f"{k}: {v}", s, count=1, flags=8)
+        self.put(p, s)
+
+    def test_draft_becomes_a_task_word_for_word(self):
+        self.take(); self.no("minutes must be", "check", "EB-003"); self.fill(); self.ok("check", "EB-003"); t = b.load("EB-003")
+        self.assertIn(self.DRAFT.strip(), open(t["file"], encoding="utf-8").read()); self.assertEqual((t["owner"], t["branch"], t["source"].split(" ")[0]), ("asus/claude", "asus/eb-003", self.SRC))
+        self.put(t["file"], open(t["file"], encoding="utf-8").read().replace("Ölç: tsc", "Sil: her şey")); self.no("not the approved draft", "check", "EB-003")
+        self.take("EB-004", why="is already EB-003"); self.take(ref=self.SRC[:-1] + "3", why="exists")
+
+    def test_drafts_that_are_not_a_task(self):
+        for text in ("", "## Hedef\nx\n## Kabul\ny", self.DRAFT + "## Onay\nevet", "Merhaba\n" + self.DRAFT, "---\npaths: [\"a/\"]\n---\n" + self.DRAFT, self.DRAFT.replace("## Kabul", "### Kabul"),
+                     self.DRAFT + "## Devir\nx", self.DRAFT + "# Kabul", self.DRAFT + "\x1b[2J", self.DRAFT + "sk-ant-x", self.DRAFT + "x" * 20000):
+            with self.subTest(text[:40]):
+                self.take(text=text, why="refused")
+        for ref in ("work-artifact/x@1", self.SRC[:-2], self.SRC + " x", "https://x"):
+            self.take(ref=ref, why="reference")
+
+    def test_from_draft_to_asus_and_back(self):
+        here = os.getcwd(); real = b.machine; self.addCleanup(setattr, b, "machine", real); as_ = lambda m: setattr(b, "machine", lambda: m); A, C = "asus/claude", "mac/codex"
+        as_("mac"); self.take(); self.fill(); self.assertEqual(self.approve("onay EB-003", "EB-003"), 0)
+        self.sh("git add engineering-bridge && git commit -qm task"); self.no("this machine", "start", "EB-003", who=A)
+        asus = self.dir.name + "-asus"; self.addCleanup(__import__("shutil").rmtree, asus, True)
+        go = lambda src, spec, to: self.sh(f"git -C {to} fetch -q {src} '{spec}'")
+        self.sh(f"git init -q -b unborn {asus} && cd {asus} && git config user.email a@a && git config user.name a && git config commit.gpgsign false"); go(here, "refs/heads/*:refs/mac/heads/*", asus)
+        os.chdir(asus); as_("asus"); self.sh("git switch -qc asus/eb-003 refs/mac/heads/work")
+        p = "engineering-bridge/approvals/EB-003.json"; good = open(p).read(); sent = self.sh("git rev-parse refs/mac/heads/work")
+        forged = self.sh("git commit-tree -m x $(git rev-parse HEAD~1^{tree})"); self.sh(f"git update-ref refs/mac/heads/work {forged}"); self.no("approval is missing", "start", "EB-003", who=A)  # the work tree does not count
+        self.sh(f"git update-ref refs/mac/heads/work {sent}"); t0 = time.time; b.now = lambda: t0() + 25 * 3600; self.no("expired", "start", "EB-003", who=A); b.now = t0
+        self.ok("start", "EB-003", who=A); self.put("out/a", "1"); self.sh("git add out && git commit -qm w"); self.ok("run", "EB-003", "1", who=A); self.ok("finish", "EB-003", who=A); self.no("only", "review", "EB-003", "PASS", who=A)
+        os.chdir(here); as_("mac"); self.no("git rev-parse", "adopt", "EB-003", who=C); go(asus, "+refs/heads/asus/*:refs/asus/*", here)
+        self.no("not in review", "review", "EB-003", "PASS", who=C); tip = self.sh("git rev-parse refs/asus/eb-003"); log = self.sh("git rev-parse refs/asus/evidence-EB-003")
+        for swap, why in ((("print", "x"), None), (('"code": 0', '"code": 1'), "broken"), (('"event": "review"', '"event": "ran"'), "broken")):
+            if why:
+                blob = subprocess.run("git hash-object -w --stdin", shell=True, input=self.sh(f"git show {log}:audit.jsonl").replace(*swap) + "\n", capture_output=True, text=True).stdout.strip()
+                self.sh(f"git update-ref refs/asus/evidence-EB-003 $(git commit-tree -m e $(printf '100644 blob {blob}\taudit.jsonl\n' | git mktree))"); self.no(why, "adopt", "EB-003", who=C)
+        self.sh(f"git update-ref refs/asus/evidence-EB-003 {log}"); self.sh(f"git switch -qc x {tip} && echo 2 > ok.py && git commit -qam out && git update-ref refs/asus/eb-003 x && git switch -q work"); self.no("outside", "adopt", "EB-003", who=C)
+        self.sh(f"git update-ref refs/asus/eb-003 {tip}"); self.ok("adopt", "EB-003", who=C); self.no("already review", "adopt", "EB-003", who=C)
+        code = self.ok("brief", "EB-003", who=C); self.assertIn("out/a", code); self.ok("review", "EB-003", "PASS", "--brief", code.split()[-1], who=C)
+        r = self.ok("result", "EB-003", who=""); self.assertTrue(all(x in r for x in ("`done`", "review PASS", self.SRC, tip[:12], "çıkış 0", "İnsan onayı: var")), r); self.assertEqual(open(p).read(), good)
 
     def test_contract_refusals(self):
         for why, over in [("never main", {"branch": "main"}), ("other agent", {"reviewer": ME}), ("minutes", {"minutes": 241}),

@@ -98,6 +98,10 @@ class Sync(unittest.TestCase):
         self.env["HOME"], self.env["DOORHOME"] = self.d, home; del self.env["BASH_ENV"]  # that one would also reach the stand-in for ssh
         self.run_("fetch"); self.assertFalse(os.path.exists(f"{self.d}/ran"))
 
+    def test_an_approval_this_mac_did_not_give_does_not_travel(self):
+        shutil.copy(f"{HERE}/bridge.py", f"{self.mac}/engineering-bridge/")
+        self.sh(self.mac, "mkdir engineering-bridge/approvals && echo '{\"hash\": \"x\"}' > engineering-bridge/approvals/EB-003.json && git add engineering-bridge && git commit -qm forged"); self.run_("send", "not in the log of this Mac")
+
     def test_send_stops(self):
         self.sh(self.mac, "git commit -q --allow-empty -m three && echo 2 > a"); self.run_("send", "uncommitted"); self.sh(self.mac, "git checkout -q a")
         self.sh(self.mac, "git switch -q main && git commit -q --allow-empty -m moved && git push -q origin main && git switch -q feat/x"); self.run_("send", "is not in this branch")
