@@ -23,6 +23,7 @@ class Bridge(unittest.TestCase):
         self.put("big.py", "import time; x = bytearray(300 * 1024 * 1024); time.sleep(20)")
         self.put("slow.py", "import subprocess, sys; subprocess.run([sys.executable, '-c', 'import os, time; open(\"pid\", \"w\").write(str(os.getpid())); time.sleep(30)'])")
         self.put(".gitignore", "pid\n")
+        self.put("engineering-bridge/TASK-CONTRACT.md", "THE RULES")
         self.sh("git add . && git commit -qm base")
         self.base = self.sh("git rev-parse HEAD")
 
@@ -74,9 +75,24 @@ class Bridge(unittest.TestCase):
         os.close(fd)
         return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
 
+    def judge(self, verdict):
+        code = self.ok("brief", "EB-001", who=PEER).split()[-1]
+        return self.ok("review", "EB-001", verdict, "--brief", code, who=PEER)
+
+    def test_review_needs_the_contract(self):
+        self.task(); self.ok("start", "EB-001"); self.commit(); self.ok("run", "EB-001", "1"); self.ok("finish", "EB-001")
+        self.no("read `brief` first", "review", "EB-001", "PASS", who=PEER)
+        self.no("read `brief` first", "review", "EB-001", "PASS", "--brief", "0" * 12, who=PEER)
+        text = self.ok("brief", "EB-001", who=PEER)
+        for part in ("THE RULES", "## Hedef", "'engineering-bridge/tasks/EB-001.md']", "out/a"):
+            self.assertIn(part, text)
+        self.put("engineering-bridge/TASK-CONTRACT.md", "other rules")
+        self.no("read `brief` first", "review", "EB-001", "PASS", "--brief", text.split()[-1], who=PEER)
+        self.put("engineering-bridge/TASK-CONTRACT.md", "THE RULES"); self.judge("PASS")
+
     def test_full_path(self):
         self.task(); self.ok("start", "EB-001"); self.commit(); self.ok("run", "EB-001", "1"); self.ok("finish", "EB-001")
-        self.ok("review", "EB-001", "PASS", who=PEER)
+        self.judge("PASS")
         self.assertEqual(self.kinds(), ["started", "run", "ran", "review", "done"])
         self.assertTrue(all(e["by"] and e["at"] and e["machine"] for e in b.events()))
 
@@ -189,7 +205,7 @@ class Bridge(unittest.TestCase):
         self.task(); self.ok("start", "EB-001"); self.commit(); self.ok("run", "EB-001", "1")
         with b.lock("run.lock"):
             self.no("one at a time", "finish", "EB-001")
-        self.ok("finish", "EB-001"); self.ok("review", "EB-001", "PASS", who=PEER)
+        self.ok("finish", "EB-001"); self.judge("PASS")
         with b.lock("audit.lock"):
             b.record("blocked", b.load("EB-001"), ME)
         self.assertIn("done", self.ok("status", "EB-001"))
@@ -215,7 +231,7 @@ class Bridge(unittest.TestCase):
     def test_review_is_bound_to_the_commit(self):
         self.task(); self.ok("start", "EB-001"); self.commit(); self.ok("run", "EB-001", "1"); self.ok("finish", "EB-001")
         self.put("out/c", ""); self.sh("git add out && git commit -qm late"); self.no("HEAD moved", "review", "EB-001", "PASS", who=PEER)
-        self.sh("git reset -q --hard HEAD~1"); self.ok("review", "EB-001", "FAIL", who=PEER); self.assertEqual(self.kinds()[-1], "blocked")
+        self.sh("git reset -q --hard HEAD~1"); self.judge("FAIL"); self.assertEqual(self.kinds()[-1], "blocked")
 
     def test_audit_tampering_stops_everything(self):
         self.task(); self.ok("start", "EB-001"); self.ok("run", "EB-001", "1"); p = os.path.join(b.state_dir(), "audit.jsonl")

@@ -315,7 +315,18 @@ def finish(t, who):
     return f"ready for review by {t['reviewer']} at {head[:12]}"
 
 
-def review(t, who, verdict):
+def brief(t, who):
+    """What a reviewer must have in front of them: contract, task, changed files. The code at the end opens `review`."""
+    with open(os.path.join(root(), "engineering-bridge/TASK-CONTRACT.md"), encoding="utf-8") as f:
+        contract = f.read()
+    with open(os.path.join(root(), t["file"]), encoding="utf-8") as f:
+        task = f.read()
+    changed = git("diff", "--no-renames", "--name-status", f"{t['base']}..HEAD")
+    text = f"{contract}\n=== TASK\n{task}\n=== ALLOWED\n{[*t['paths'], t['file']]}\n=== CHANGED SINCE BASE\n{changed}\n=== HEAD {git('rev-parse', 'HEAD')}"
+    return f"{text}\n=== BRIEF CODE {hashlib.sha256(text.encode()).hexdigest()[:12]}"
+
+
+def review(t, who, verdict, code):
     need(who == t["reviewer"], f"only {t['reviewer']} may review")
     need(machine() == who.split("/")[0], f"this machine is {machine()}")
     with lock("audit.lock"):
@@ -325,6 +336,7 @@ def review(t, who, verdict):
         last = [e for e in ev if e["task"] == t["id"] and e["event"] == "review"][-1]
         need(last["digest"] == t["digest"], "the contract changed after the review was asked")
         need(last["head"] == git("rev-parse", "HEAD"), "HEAD moved after the review was asked")
+        need(code and code == brief(t, who).rsplit(" ", 1)[1], "read `brief` first and pass its code with --brief")
         record("done" if verdict == "PASS" else "blocked", t, who, head=last["head"], reason=f"review {verdict}")
     return f"review {verdict}; this allows no push, merge or deploy"
 
@@ -339,10 +351,11 @@ def cancel(t, who):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("action", choices=["check", "approve", "start", "run", "finish", "review", "cancel", "status", "audit"])
+    ap.add_argument("action", choices=["check", "approve", "start", "run", "finish", "brief", "review", "cancel", "status", "audit"])
     ap.add_argument("task", nargs="?")
     ap.add_argument("arg", nargs="?", help="run: command number; review: PASS or FAIL")
     ap.add_argument("--as", dest="who", default="", help="mac/claude, mac/codex, asus/claude or asus/codex; human may cancel")
+    ap.add_argument("--brief", default="", help="review: the code printed by `brief`")
     a = ap.parse_args(argv)
     try:
         if a.action == "audit":
@@ -367,9 +380,9 @@ def main(argv=None):
             print(run(t, a.who, int(a.arg)))
         elif a.action == "review":
             need(a.arg in ("PASS", "FAIL"), "review needs PASS or FAIL")
-            print(review(t, a.who, a.arg))
+            print(review(t, a.who, a.arg, a.brief))
         else:
-            print({"check": check, "approve": approve, "start": start, "finish": finish, "cancel": cancel}[a.action](t, a.who))
+            print({"check": check, "approve": approve, "start": start, "finish": finish, "brief": brief, "cancel": cancel}[a.action](t, a.who))
         return 0
     except Refused as e:
         print(f"refused: {e}", file=sys.stderr)

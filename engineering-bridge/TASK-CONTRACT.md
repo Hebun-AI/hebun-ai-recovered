@@ -11,7 +11,8 @@ gate'leri aynen geçerlidir. Aşağıdaki kuralları araç uygular; "yalnız kur
     bridge.py start   EB-001 --as mac/claude      görevi alır, süre başlar
     bridge.py run     EB-001 1 --as mac/claude    1 numaralı komutu sınırlarla çalıştırır
     bridge.py finish  EB-001 --as mac/claude      commit edilmiş işi incelemeye verir
-    bridge.py review  EB-001 PASS --as mac/codex  diğer agent; PASS veya FAIL
+    bridge.py brief   EB-001                      sözleşme, görev, izinli ve değişen yollar, kod
+    bridge.py review  EB-001 PASS --as mac/codex --brief KOD   diğer agent; PASS veya FAIL
     bridge.py cancel  EB-001 --as human           herkes iptal edebilir
     bridge.py status  EB-001  /  bridge.py audit
 
@@ -39,6 +40,8 @@ kaydından türetilir. `blocked`, `cancelled` ve `done` kesindir; devam için ye
 - **Mükerrer görev.** Aynı numara ikinci kez başlamaz. Bir branch'te tek açık görev olur. Açık veya bitmiş bir görevle
   aynı hedef ve yollara sahip görev başlamaz. Denetim tek klon içindedir; Mac ile ASUS arasında `owner` ve branch
   sahipliği ayırır.
+- **İnceleme bağlamı.** İnceleyen önce `brief` çıktısının tamamını okur; `review` onun kodu olmadan kayıt yapmaz. Kod
+  sözleşme, görev veya HEAD değişince geçersizdir. Kod metnin alındığını gösterir, okunduğunu kanıtlamaz.
 - **İptal.** Çalışan komut birkaç saniyede durdurulur. Dosyalar geri alınmaz. Görev dosyası bozulsa bile çalışır.
 - **Denetim.** Her olay zaman, agent, makine, branch ve sözleşme özetiyle `<git common dir>/engineering-bridge/audit.jsonl`
   dosyasına eklenir. Kayıtlar zincirlidir; bozulursa araç durur. Dosya sonundan silinen kayıt ve bütün zincirin yeniden
