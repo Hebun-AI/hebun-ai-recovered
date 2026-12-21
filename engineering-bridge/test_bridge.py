@@ -173,6 +173,10 @@ class Bridge(unittest.TestCase):
         d = self.keys(); self.task(owner="asus/claude", reviewer="mac/codex"); self.sh("git add engineering-bridge && git commit -qm task")
         r = subprocess.run([b.KEYGEN, "-Y", "sign", "-f", b.KEY, "-n", b.NAMESPACE], input=b"x", capture_output=True, start_new_session=True, env={"PATH": "/usr/bin:/bin"}); self.assertNotEqual(r.returncode, 0)  # no terminal, no passphrase
         self.assertEqual(self.approve("onay EB-001", pw="wrong"), 1); self.assertFalse(os.path.exists(self.SLIP)); self.assertEqual(self.kinds(), [])
+        # Touch ID cancelled: ssh-keychain.dylib answers 0 with an empty signature (r = s = 0); seen on the Director's Mac
+        self.put(f"{d}/fake", "#!/bin/sh\ncase \" $* \" in *\" -Y sign \"*) cat >/dev/null; touch \"$0.ran\"; printf -- '-----BEGIN SSH SIGNATURE-----\\nU1NIU0lH\\n-----END SSH SIGNATURE-----\\n'; exit 0;; esac\nexec /usr/bin/ssh-keygen \"$@\"\n")
+        os.chmod(f"{d}/fake", 0o755); self.addCleanup(setattr, b, "KEYGEN", b.KEYGEN); b.KEYGEN = f"{d}/fake"
+        self.assertEqual(self.approve("onay EB-001"), 1); self.assertTrue(os.path.exists(f"{d}/fake.ran")); self.assertFalse(os.path.exists(self.SLIP)); self.assertEqual(self.kinds(), []); b.KEYGEN = "/usr/bin/ssh-keygen"
         self.sh(f"ssh-keygen -q -p -P 'right words' -N '' -f {d}/key"); self.assertEqual(self.approve("onay EB-001"), 1); self.assertFalse(os.path.exists(self.SLIP))
 
     def test_contract_refusals(self):
