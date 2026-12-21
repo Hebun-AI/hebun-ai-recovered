@@ -5839,6 +5839,7 @@ re-graded here.
 | P5-4-PLAN-ENTITLEMENTS | DEPLOYED | `docs/product-vision/runtime/hebun-p5-4-plan-entitlements-closure.md` |
 | P5-5-SCHEDULED-AGENT-TASK | DEPLOYED | `docs/product-vision/runtime/hebun-p5-5-scheduled-agent-task-closure.md` |
 | ENGINEERING-BRIDGE-INFRASTRUCTURE-1 | VERIFIED | `docs/product-vision/runtime/hebun-engineering-bridge-infrastructure-closure.md` |
+| P0-IDENTITY-ADDRESS-GUARD | VERIFIED | `docs/product-vision/runtime/hebun-p0-identity-address-guard-closure.md` |
 
 ---
 
@@ -6099,3 +6100,7 @@ before §16.1 are not yet indexed (Phase B).
 | EB-REBOOT-1 | ENGINEERING-BRIDGE-INFRASTRUCTURE-1 | `docs/product-vision/runtime/hebun-engineering-bridge-infrastructure-closure.md` | Acceptance gap | DEFERRED | A planned reboot of ASUS, then the service reconnects by itself |
 | EB-LINUX-MEMORY-1 | ENGINEERING-BRIDGE-INFRASTRUCTURE-1 | `docs/product-vision/runtime/hebun-engineering-bridge-infrastructure-closure.md` | Acceptance gap | DEFERRED | A task on ASUS that measures `tsc` and `eslint` under the 4 GB limit |
 | EB-PUBLIC-REPO-1 | ENGINEERING-BRIDGE-INFRASTRUCTURE-1 | `docs/product-vision/runtime/hebun-engineering-bridge-infrastructure-closure.md` | Security | DEFERRED | Director decision on the visibility of the GitHub repository |
+| P0-ADDRESS-GUARD-UNDERSCORE-FP-1 | P0-IDENTITY-ADDRESS-GUARD | `docs/product-vision/runtime/hebun-p0-identity-address-guard-closure.md` | False positive (safe direction) | DEFERRED | Whole formatting-run scan with a 16+ run regression test |
+| P0-ADDRESS-GUARD-WEB-SEARCH-1 | P0-IDENTITY-ADDRESS-GUARD | `docs/product-vision/runtime/hebun-p0-identity-address-guard-closure.md` | External AI disclosure | DEFERRED | Director product decision on native web search |
+| P0-ADDRESS-GUARD-MEDIA-EGRESS-1 | P0-IDENTITY-ADDRESS-GUARD | `docs/product-vision/runtime/hebun-p0-identity-address-guard-closure.md` | External AI disclosure | DEFERRED | A phase applying the check at the media transports |
+| P0-ADDRESS-GUARD-MALFORMED-IDENTITY-1 | P0-IDENTITY-ADDRESS-GUARD | `docs/product-vision/runtime/hebun-p0-identity-address-guard-closure.md` | Availability | DEFERRED | Read-only production census of member addresses before release |
