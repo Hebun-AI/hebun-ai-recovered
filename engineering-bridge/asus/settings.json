@@ -1,0 +1,16 @@
+{
+  "autoUpdatesChannel": "stable",
+  "permissions": {
+    "deny": [
+      "Edit(//home/claude-hebun/hebun-ai/.git/**)",
+      "Edit(//home/claude-hebun/.claude/settings.json)",
+      "Edit(//home/claude-hebun/.claude/CLAUDE.md)",
+      "WebFetch",
+      "WebSearch",
+      "Bash(git push *)",
+      "Bash(git remote *)",
+      "Bash(git tag *)",
+      "Bash(*bridge.py approve*)"
+    ]
+  }
+}

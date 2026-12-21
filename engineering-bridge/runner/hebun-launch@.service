@@ -1,0 +1,21 @@
+[Unit]
+Description=Hebun AI launcher, one approved command
+CollectMode=inactive-or-failed
+[Service]
+Slice=hebun.slice
+ExecStart=/usr/bin/python3 -I /usr/local/lib/hebun-runner/launch.py
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+RuntimeMaxSec=4h 5min
+MemoryMax=128M
+TasksMax=32
+UMask=0077
+NoNewPrivileges=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_UNIX

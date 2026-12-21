@@ -1,0 +1,19 @@
+# Hebun runner: files reviewed by Codex (synthetic ASUS trial TRIAL OK, hebun-runner-trial.MZLXaR). setup.sh since then: REAL_SHA256 gate, TRIAL PATHS line, ExecPaths for the package unit (2026-12-21; Codex READY). test_runner.py: unused task id per test (2026-12-21; Codex READY; ASUS real trial #3 TRIAL OK).
+# Verify from the repository root: shasum -a 256 -c engineering-bridge/runner/REVIEWED.sha256  (Linux: sha256sum -c)
+# real.bundle is not listed: setup.sh trial checks it against REAL_SHA256 = e70a5025984c2d12a2fd50caef207e9db2ca0044a7c80a6328357dc5eb67da7b
+1c6abd6a81261dd24d392102cd2a85f3cab0ec6962b6a82d62f39858d9a23709  engineering-bridge/bridge.py
+54daa7308281dad4b1f4b481ee28a19f8d779b8c87a9f758680d540a1e8f94cb  engineering-bridge/runner/gate.py
+21805d8ccc36d538ba75c5ffca357909aac9b6ed00368d107b5cefad0c695eab  engineering-bridge/runner/launch.py
+acc07b357fb4fa642aa665232361c0f6f9c7656d67901197d566a83a82d162fb  engineering-bridge/runner/job.py
+9bea078cd28a2d1b2b26a997b36b90be52022b47413537e251d4d7573b2fdc24  engineering-bridge/runner/hebun-task
+c3f42ca09d8465a9d13a81d07e0e4ba4bf4e4494bafa65ffaf8255f40008b0d5  engineering-bridge/runner/setup.sh
+e7b58dfc4eea4b9dec08fd2ccdf33d9977d9f682b4b79cd9e6d14e5e85353a69  engineering-bridge/runner/hebun.slice
+\b19c8258f86de058f00abcf8140c51989175be1ae360098c87d9ddc13b4caab0  engineering-bridge/runner/var-lib-hebun\\x2dgate.mount
+014ce2a01e331f6dce5af3d348b6885b3008c231946412bf365929a40359bb1f  engineering-bridge/runner/hebun-gate.socket
+b60e7549830a4c821063eae5dbf9715ba885450d236ed2f019ee0f744cb74d70  engineering-bridge/runner/hebun-gate@.service
+64aedb2bc393fcfd8664b740c05477464344b50d3405f824b7a17750d9d7891e  engineering-bridge/runner/hebun-launch.socket
+daa79fa54c12b0a0b4c712f7d5c6fcaa8cdba40468fb3fb23e1bed4b0888432b  engineering-bridge/runner/hebun-launch@.service
+cb9bf1290820bfc95e0b654c246e817d484b0e322e37e0cfe822c7807a20f5ad  engineering-bridge/runner/test_runner.py
+773279e0232793c831f629a729200c01af234d94405dbf248a276ba783636935  engineering-bridge/runner/fixture.py
+294b25c26969b45dd777cd5b6f0f7e0cd2256e4c89ce77a2241544646c4f96d3  apps/dashboard/package.json
+acc45a69b2803e611ec5d1fd6cd1d0a7d47bd86201f35f2fca8124103481cf06  apps/dashboard/package-lock.json

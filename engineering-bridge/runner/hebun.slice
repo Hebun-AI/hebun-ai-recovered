@@ -1,0 +1,6 @@
+[Unit]
+Description=Hebun AI: gate and approved work, apart from every other service
+[Slice]
+MemoryMax=5G
+MemorySwapMax=0
+TasksMax=1024

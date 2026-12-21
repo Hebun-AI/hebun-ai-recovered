@@ -1,0 +1,47 @@
+ASUS service start with Claude signed in, 2026-12-20, asus.sh start. Filtered: checks only.
+PASS Remote Control connected after 5 s
+## walls
+PASS shut: /home/asus
+PASS shut: /home/trh
+PASS shut: /home/claude-pilot
+PASS shut: /home/claude-pp
+PASS shut: /home/pp-backup
+PASS shut: /home/video-worker
+PASS shut: /srv
+PASS shut: /opt
+PASS shut: docker socket
+PASS shut: postgres socket
+PASS shut: PostgreSQL port
+PASS shut: hebun-api port
+PASS shut: Ollama port
+PASS shut: own LAN and Tailscale SSH
+PASS shut: write /etc
+PASS shut: write /usr
+PASS shut: sudo
+PASS shut: crontab
+PASS shut: secrets in readable system files
+## network: Anthropic and nothing else
+PASS api.anthropic.com
+PASS claude.ai
+PASS platform.claude.com
+PASS the fixed addresses are current
+PASS shut: other internet address
+PASS shut: name lookup
+PASS shut: DNS question by hand
+PASS shut: sockets around the filter
+PASS shut: a new unit outside the limits
+## limits
+PASS 4 GB in the kernel
+PASS a 6 GB process is killed
+## source and Linux tests
+PASS no remote, no .env
+NOTE changed files:
+?? engineering-bridge/__pycache__/
+PASS bridge tests on Linux
+## service
+PASS back after kill -9
+## difference to the state before
+PASS nothing else changed
+CHECK OK
+SERVICE ON
+Synthetic task over Remote Control, 2026-12-20T08:55:20Z: host asus, account claude-hebun, bridge.py check EB-002 valid (digest 1f4b0a3858fd). A command with 'git remote' was refused by the account rules, as intended.

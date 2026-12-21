@@ -1,0 +1,6 @@
+127.0.0.1 localhost
+::1 localhost
+# The only names the service can resolve; it has no DNS. All are inside the ranges Anthropic publishes
+# (platform.claude.com/docs/en/api/ip-addresses). `asus.sh check` says when an address has moved.
+160.79.104.10 api.anthropic.com claude.ai platform.claude.com
+2607:6bc0::10 api.anthropic.com claude.ai platform.claude.com

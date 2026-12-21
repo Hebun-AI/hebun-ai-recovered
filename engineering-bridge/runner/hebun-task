@@ -1,0 +1,25 @@
+#!/usr/bin/python3 -I
+"""For the agent on ASUS, inside the repository: hebun-task EB-005 start | run N | finish | cancel | status
+Sends the request and, where work is needed, the current commit to the gate, and prints what comes back."""
+import os, socket, subprocess, sys
+
+args = sys.argv[1:]
+if len(args) not in (2, 3):
+    sys.exit(__doc__)
+s = socket.socket(socket.AF_UNIX)
+s.connect(os.environ.get("HEBUN_GATE", "/var/lib/hebun-gate.sock"))
+s.sendall((" ".join(args) + "\n").encode())
+if args[1] in ("start", "run", "finish"):
+    p = subprocess.Popen(["git", "bundle", "create", "-q", "-", "HEAD"], stdout=subprocess.PIPE)
+    try:
+        while part := p.stdout.read(1 << 20):
+            s.sendall(part)
+    except (BrokenPipeError, ConnectionResetError):
+        p.kill()  # refused before the work was read; the reason follows
+s.shutdown(socket.SHUT_WR)
+out = b""
+while part := s.recv(1 << 16):
+    out += part
+    sys.stdout.buffer.write(part)
+    sys.stdout.flush()
+sys.exit(0 if out.rstrip(b"\n").rpartition(b"\n")[2].startswith(b"ok: ") else 1)

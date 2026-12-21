@@ -1,0 +1,6 @@
+Mac -> ASUS, first real transfer, 2026-12-20. Bundle of feat/engineering-bridge at 8f31c3dd (sha256 80149b8e...), sent once; the second
+send answered "already sent". The ASUS session first refused, because its rules forbid changing refs/mac and merging; the user
+allowed this one update there.
+Reported by the ASUS session: no active task; failure on purpose rolled back to asus/phone-test d5af8dc9 and asus/base 48eb08c5;
+then 22 + 9 tests passed on Linux, the same bundle again brought nothing, asus/base 48eb08c5 -> 8f31c3dd, clean tree.
+Checked from the Mac through the read-only door: asus/base is 8f31c3dd, asus/phone-test is unchanged, the door still refuses nine things.
