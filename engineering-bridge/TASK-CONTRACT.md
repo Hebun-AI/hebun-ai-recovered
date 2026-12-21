@@ -30,11 +30,11 @@ kaydından türetilir. `blocked`, `cancelled` ve `done` kesindir; devam için ye
 - **Komutlar.** Yalnız `commands` içindekiler çalışır, shell sözdizimi yoktur. Güvenli listede olmayan komut
   `needs_approval` içinde de yazılmalıdır. Push, merge, deploy, sudo, ssh, servis, sistem paketi, migration ve sır
   okuma komutları onayla bile çalışmaz. Görev komutu dışındaki araç kullanımını agent'ın kendi izinleri sınırlar.
-- **İnsan onayı.** Sözleşmenin o hâline bağlıdır, 24 saat geçerlidir, verildiği makinede geçerlidir. Agent onay
-  komutunu çalıştırmaz, terminal taklit etmez (yalnız kural). Araç bunu zorlaştırır ve kaydeder, kimlik kanıtlamaz.
+- **İnsan onayı.** Sözleşmenin o hâline bağlıdır, 24 saat geçerlidir. Agent onay komutunu çalıştırmaz, terminal taklit
+  etmez (yalnız kural). `mac/` görevinde onay bir kayıttır, kimlik kanıtlamaz. `asus/` görevi her zaman imzalı onay ister.
 - **Süre.** `minutes` (1–240) görevin toplam süresidir. Dolunca çalışan süreç grubu durdurulur, görev `blocked` olur.
 - **Kaynak.** `memory_mb` (64–4096) süreç grubunun toplam RSS sınırıdır, 0,2 saniyede bir ölçülür. Komut çıktısı 20 MB ile
-  sınırlıdır. Aynı anda tek komut çalışır. Kendi oturumunu açan alt süreç bu ölçümden kaçar; ASUS'ta asıl tavan
+  sınırlıdır. Mac belleği sıkışıp takasa yazarsa RSS eksik ölçer. Aynı anda tek komut çalışır. Kendi oturumunu açan alt süreç bu ölçümden kaçar; ASUS'ta asıl tavan
   servisin cgroup sınırıdır.
 - **Tekrar deneme.** Bir komutun üçüncü başarısızlığında görev `blocked` olur.
 - **Mükerrer görev.** Aynı numara ikinci kez başlamaz. Bir branch'te tek açık görev olur. Açık veya bitmiş bir görevle
@@ -83,16 +83,41 @@ kaydından türetilir. `blocked`, `cancelled` ve `done` kesindir; devam için ye
 
    Metin sözcüğü sözcüğüne alınır, özeti `source` alanına yazılır; sonradan değişirse görev reddedilir. Bir revizyon tek
    görev olur. Taslak yetki taşımaz: yol, komut, süre ve belleği insan doldurur.
-3. `approve` zorunludur (Mac, terminal). Onay `approvals/EB-003.json` ile taşınır; `sync.py send`, bu Mac'in kaydında olmayan
-   onayı göndermez; ASUS yalnız Mac'ten gelen commit'teki onayı sayar.
-4. ASUS: `start`, `run`, commit, `finish`. `finish` görevin kaydını `asus/evidence-EB-003` dalına koyar.
-5. Mac: `sync.py fetch`, `bridge.py adopt EB-003 --as mac/codex`, `brief`, `review`. `bridge.py result EB-003` Brain için özet basar.
+3. Görev dosyası commit edilir, sonra `approve` (Mac, terminal, imza), sonra yalnız `approvals/EB-003.json` commit edilir, `sync.py send`.
+4. ASUS: commit, sonra `hebun-task EB-003 start`, `run 1`, `finish`.
+5. Mac: `sync.py result`, `bridge.py adopt EB-003 --as mac/codex`, `brief`, `review`. `bridge.py result EB-003` Brain için özet basar.
 
-**Açık sınır (EB-APPROVAL-SIGNATURE-1):** Onay kaydı imzasızdır. ASUS, onayı Mac'ten gelen commit'e güvenerek sayar; `asus` SSH hesabıyla
-`sync.py` dışında gönderilen uydurma bir onayı ayırt edemez. İmza gelene kadar ASUS'taki güncelleme ve görev izni insandadır.
-
-Araç Hebun'a bağlanmaz: taslağın orada onaylandığını insan beyan eder. ASUS'un kaydı ASUS'un beyanıdır; Mac kapsamı, sözleşmeyi
+Araç Hebun'a bağlanmaz: taslağın orada onaylandığını insan beyan eder. Kayıt hakemin beyanıdır; Mac kapsamı, sözleşmeyi
 ve commit'i kendisi denetler.
+
+## İmzalı onay ve yürütücü
+
+`approve`, ASUS görevinde şu metni imzalar: görev numarası, sahip, sözleşme özeti (yol, komut, süre, bellek, hedef), onay istenen işler,
+commit, veriliş ve bitiş zamanı (en çok 24 saat). ASUS'ta görevi agent değil, ayrı hesaptaki hakem açar ve çalıştırır; tasarım ve sınırlar
+`RUNNER-DESIGN.md` içindedir. Agent yalnız ister, kendi commit'ini gönderir:
+
+    /usr/local/lib/hebun-runner/hebun-task EB-005 start | run 1 | finish | cancel | status
+
+- Görev tam imzalanan commit'ten başlar, bir numara bir kez başlar. Her çalıştırma temiz kopyada, o anki commit iledir; `finish` her komutun
+  tam o commit için geçmiş olmasını ister.
+- `memory_mb` kopyayı da kapsar (repo yaklaşık 200 MB); ASUS görevinde 512'den az yazılmaz.
+- Agent'ın kendi kabuğunda çalıştırdığı komut kanıt sayılmaz.
+- Mac: `sync.py result`, `bridge.py adopt EB-005 --as mac/codex`. `adopt` yalnız hakemin verdiğini okur ve imzayı, commit'i, yolları, zamanı yeniden denetler.
+
+**Anahtar.** Yalnız kullanıcı, kendi terminalinde, bir kez. Gizli kısım Secure Enclave'den çıkmaz, her imza Touch ID ister. PIN sorusunda Enter'a basılır:
+
+    sc_auth create-ctk-identity -l hebun-approval -k p-256-ne -t bio
+    cd "$(mktemp -d)" && ssh-keygen -w /usr/lib/ssh-keychain.dylib -K -N ""
+    mv -n id_ecdsa_sk_rk ~/.ssh/hebun_approval; mv -n id_ecdsa_sk_rk.pub ~/.ssh/hebun_approval.pub
+
+Yedek yol, parolalı `ssh-ed25519`: parola hiçbir dosyaya, Keychain'e veya `ssh-add` ile agent'a verilmez.
+
+**Kurulum (ayrı onay).** `runner/` dosyaları, `bridge.py`, `apps/dashboard/package.json`, `package-lock.json` ve açık anahtar ASUS'ta tek klasöre kopyalanır;
+`/home/claude-hebun` içine asla. Kullanıcı Mac'te aynı klasörde `bash setup.sh sum hebun_approval.pub` çalıştırır; ASUS'ta önce `setup.sh` özetini
+karşılaştırır, sonra `sudo bash setup.sh trial`, `install hebun_approval.pub SUM`, `deps`. Geri alma: `setup.sh rollback`.
+
+**Sınır.** Touch ID penceresi ne imzalandığını göstermez: Mac'teki araç değiştirilmişse ekran yanıltabilir. Kullanıcı başlatmadığı isteği reddeder;
+ASUS'ta `start` yanıtındaki commit ve özeti Mac'tekiyle karşılaştırır.
 
 ## Makineler arası devir
 
@@ -102,4 +127,4 @@ ve commit'i kendisi denetler.
 - ASUS yalnız `asus/` branch'lerinde çalışır; Mac'e yalnız onlar döner. Görev `owner: asus/claude` ile açılır.
 - Yalnız ileri: yeniden yazılmış branch reddedilir, ayrışmayı Mac çözer. Araç birleştirme ve push yapmaz.
 - Gönderirken bütün geçmiş, alırken gelen commit'ler sır için taranır.
-- Denetim kaydı ve onaylar makineler arasında taşınmaz; her klon kendi kaydını tutar.
+- Denetim kaydı makineler arasında taşınmaz; her klon kendi kaydını tutar.

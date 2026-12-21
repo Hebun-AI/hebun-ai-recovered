@@ -20,6 +20,7 @@ class Sync(unittest.TestCase):
             f.write(f'#!/bin/bash\ncase "$*" in *claude-hebun@asus-ai*) HOME="${{DOORHOME-}}" SSH_ORIGINAL_COMMAND="${{@: -1}}" exec {self.d}/door -c x ;; *) exec bash -c "${{@: -1}}" ;; esac\n')
         os.chmod(f.name, 0o755)
         self.env = {**os.environ, "PATH": os.path.join(self.d, "bin") + ":" + os.environ["PATH"], "BRIDGE_BOX": self.box, "GIT_CONFIG_GLOBAL": "/dev/null",
+                    "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "maintenance.auto", "GIT_CONFIG_VALUE_0": "false",  # its background work outlives the test folder
                     "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
         self.sh(self.d, "git init -q -b main mac && git init -q --bare origin")
         os.makedirs(f"{self.mac}/engineering-bridge/asus")
@@ -35,7 +36,7 @@ class Sync(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr); return r.stdout.strip()
 
     def run_(self, what, why=None):
-        cwd = self.mac if what in ("send", "fetch") else self.asus
+        cwd = self.mac if what in ("send", "fetch", "result") else self.asus
         r = subprocess.run([sys.executable, "engineering-bridge/sync.py", what], cwd=cwd, env=self.env, capture_output=True, text=True)
         out = r.stdout + r.stderr
         self.assertEqual(r.returncode != 0, why is not None, out)
@@ -76,6 +77,12 @@ class Sync(unittest.TestCase):
             self.run_("take", "refused")
         self.assertEqual(self.sh(self.asus, "git for-each-ref refs/mac"), was)
 
+    def test_results_come_only_from_the_gate(self):
+        out = self.env["BRIDGE_OUT"] = f"{self.d}/out"; os.mkdir(out); self.work(branch="asus/eb-001"); self.run_("fetch"); self.sh(self.asus, f"git branch asus/evidence-EB-001 && git bundle create -q {out}/EB-001.bundle asus/eb-001 asus/evidence-EB-001 main 2>/dev/null || git bundle create -q {out}/EB-001.bundle asus/eb-001 asus/evidence-EB-001")
+        shutil.copy(f"{out}/EB-001.bundle", f"{out}/.part"); shutil.copy(f"{out}/EB-001.bundle", f"{out}/x;id.bundle"); self.run_("result"); self.assertIn("nothing new", self.run_("result"))
+        self.assertEqual(self.sh(self.mac, "git for-each-ref --format='%(refname)' refs/gate"), "refs/gate/eb-001\nrefs/gate/evidence-EB-001")
+        self.work("k", "sk-ant-api03-" + "a" * 30, "asus/eb-002"); self.sh(self.asus, f"git bundle create -q {out}/EB-002.bundle asus/eb-002"); self.run_("result", "secret"); self.assertNotIn("eb-002", self.sh(self.mac, "git for-each-ref refs/gate"))
+
     def test_secret_from_asus_is_dropped(self):
         self.work(); self.run_("fetch"); old = self.sh(self.mac, "git rev-parse refs/asus/job"); self.work("k", "sk-ant-api03-" + "a" * 30); self.run_("fetch", "secret")
         self.assertEqual(self.sh(self.mac, "git rev-parse refs/asus/job"), old)
@@ -97,20 +104,6 @@ class Sync(unittest.TestCase):
         self.assertFalse(os.path.exists(f"{self.d}/ran"))  # by the door itself
         self.env["HOME"], self.env["DOORHOME"] = self.d, home; del self.env["BASH_ENV"]  # that one would also reach the stand-in for ssh
         self.run_("fetch"); self.assertFalse(os.path.exists(f"{self.d}/ran"))
-
-    def test_an_approval_this_mac_did_not_give_does_not_travel(self):
-        import json
-        shutil.copy(f"{HERE}/bridge.py", f"{self.mac}/engineering-bridge/"); p = "engineering-bridge/approvals/EB-003.json"; os.makedirs(f"{self.mac}/engineering-bridge/approvals")
-        self.sh(self.mac, """python3 -Bc 'import sys; sys.path.insert(0, "engineering-bridge"); import bridge as b
-with b.lock("audit.lock"): b.record("approved", {"id": "EB-003", "digest": "d", "same": "s", "branch": "x"}, "human", items=["i"])'""")
-        with open(f"{self.mac}/.git/engineering-bridge/audit.jsonl") as f:
-            e = json.loads(f.read())
-        good = {k: e[k] for k in ("task", "digest", "at", "items", "machine", "hash")}
-        for name, a, why in (("EB-003", {**good, "digest": "other"}, "not in the log"), ("EB-003", {**good, "at": good["at"] + 9e5}, "not in the log"), ("EB-004", {**good, "task": "EB-004"}, "not in the log"), ("EB-004", good, "not in the log"), ("EB-003", {"hash": good["hash"]}, "refused"), ("EB-003", good, None)):
-            self.sh(self.mac, "rm -f engineering-bridge/approvals/*")
-            with open(f"{self.mac}/engineering-bridge/approvals/{name}.json", "w") as f:
-                json.dump(a, f)
-            self.sh(self.mac, "git add -A engineering-bridge && git commit -qm a"); self.run_("send", why)
 
     def test_send_stops(self):
         self.sh(self.mac, "git commit -q --allow-empty -m three && echo 2 > a"); self.run_("send", "uncommitted"); self.sh(self.mac, "git checkout -q a")

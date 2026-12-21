@@ -3,16 +3,18 @@
 
   Mac:   sync.py send    the checked branch as a bundle -> /var/lib/hebun-transfer/in, through the asus account
          sync.py fetch   branches asus/* of the ASUS repository -> refs/asus/*, read-only through the Git door
+         sync.py result  what the gate gave out for finished tasks -> refs/gate/*, through the asus account
          sync.py door    proves that the door opens for nothing else
   ASUS:  sync.py take    the bundle -> refs/mac/heads/*
 
 Nothing is merged, pushed or checked out, so no work tree changes. A rewritten branch is refused: forward only.
 """
-import contextlib, fcntl, os, subprocess, sys, tempfile
+import contextlib, fcntl, os, re, subprocess, sys, tempfile
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOX = os.environ.get("BRIDGE_BOX", "/var/lib/hebun-transfer/in")
+OUT = os.environ.get("BRIDGE_OUT", "/var/lib/hebun-gate/out")
 REPO, HOST = "/home/claude-hebun/hebun-ai", "asus-ai"
 PLAIN = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]
 DOOR = [*PLAIN, "-i", os.path.expanduser("~/.ssh/hebun_git"), "-o", "IdentitiesOnly=yes", "-o", "ControlPath=none"]
@@ -43,29 +45,12 @@ def pack():
     return p
 
 
-def known_approvals():
-    """Every approval that travels must be one a person gave on this Mac."""
-    files = git("ls-files", "engineering-bridge/approvals").splitlines()
-    if not files:
-        return
-    sys.path.insert(0, HERE)
-    import bridge, json
-    keys = ("task", "digest", "at", "items", "machine", "hash")
-    log = [{k: e.get(k) for k in keys} for e in bridge.events() if e["event"] == "approved"]
-    for f in files:
-        with open(f, encoding="utf-8") as g:
-            a = json.load(g)
-            if not isinstance(a, dict) or a not in log or os.path.basename(f) != f"{a['task']}.json":  # every field, not only the hash
-                sys.exit(f"refused: {f} is not in the log of this Mac")
-
-
 def send():
     if git("rev-parse", "--abbrev-ref", "HEAD").startswith("asus/"):
         sys.exit("refused: asus/ branches belong to ASUS")
     head = git("rev-parse", "HEAD")
     if subprocess.run([*PLAIN, HOST, f"cat {BOX}/mac.head"], capture_output=True, text=True).stdout.strip() == head:
         return print(f"already sent {head[:8]}")
-    known_approvals()
     with tempfile.TemporaryDirectory() as d:
         pack().main(d)
         with open(os.path.join(d, "hebun.bundle"), "rb") as f:
@@ -79,7 +64,19 @@ def take():
 
 
 def fetch():
-    before, new = bring(f"claude-hebun@{HOST}:{REPO}", "refs/heads/asus/*:refs/asus/*", "refs/asus/", {"GIT_SSH_COMMAND": " ".join(DOOR)})
+    clean(*bring(f"claude-hebun@{HOST}:{REPO}", "refs/heads/asus/*:refs/asus/*", "refs/asus/", {"GIT_SSH_COMMAND": " ".join(DOOR)}))
+
+
+def result():
+    """The agent can neither write nor read that folder, so `bridge.py adopt` looks only at refs/gate/*."""
+    names = subprocess.run([*PLAIN, HOST, f"ls {OUT}"], capture_output=True, text=True, check=True).stdout.split()
+    for name in filter(re.compile(r"EB-\d{3}\.bundle").fullmatch, names):
+        with tempfile.NamedTemporaryFile() as f:
+            subprocess.run([*PLAIN, HOST, f"cat {OUT}/{name}"], stdout=f, check=True)
+            clean(*bring(f.name, "refs/heads/asus/*:refs/gate/*", "refs/gate/"))
+
+
+def clean(before, new):
     for ref, oid in new.items():
         found, _ = pack().secrets(ref, "--not", "HEAD")
         if found:
@@ -114,7 +111,7 @@ def alone():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in ("send", "fetch", "take", "door"):
+    if len(sys.argv) != 2 or sys.argv[1] not in ("send", "fetch", "result", "take", "door"):
         sys.exit(__doc__)
     os.chdir(git("rev-parse", "--show-toplevel"))
     with alone():

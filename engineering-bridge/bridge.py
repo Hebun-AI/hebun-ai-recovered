@@ -4,7 +4,7 @@
 State and audit live in <git common dir>/engineering-bridge/, shared by every worktree of this clone.
 The state of a task is derived from its audit events; there is no second copy of it.
 """
-import argparse, contextlib, fcntl, hashlib, json, os, platform, re, shlex, signal, subprocess, sys, time
+import argparse, contextlib, fcntl, hashlib, json, os, platform, re, shlex, signal, subprocess, sys, tempfile, time
 
 KEYS = {"id", "owner", "reviewer", "branch", "base", "paths", "cwd", "commands", "minutes", "memory_mb", "needs_approval"}
 MACHINES, AGENTS = {"mac", "asus"}, {"claude", "codex"}
@@ -19,6 +19,9 @@ PROTECTED = (".github/", "CLAUDE.md", "AGENTS.md", "hebun-loop.md", "engineering
 SECRET = re.compile(r"sk-ant-|sk_live_|whsec_|gh[pousr]_\w{20}|AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY|postgres(ql)?://\S+:\S+@")
 REF = re.compile(r"work-artifact/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}@[1-9]\d{0,8}")  # one exact revision in Hebun
 HEADS = ("Hedef", "Kabul", "Kapsam dışı")
+# The signed approval of a task on ASUS. The private key is the Director's alone; on ASUS the gate checks it, see runner/gate.py.
+KEYGEN, NAMESPACE = "/usr/bin/ssh-keygen", "hebun-bridge-approval"
+KEY = os.path.expanduser("~/.ssh/hebun_approval")       # Mac
 APPROVAL_SECONDS, MAX_FAILS, MAX_LOG = 24 * 3600, 3, 20 * 1024 * 1024
 OPEN = {"started", "review"}
 
@@ -36,8 +39,12 @@ def now():
     return time.time()
 
 
+def git_env():
+    return {**{k: v for k, v in os.environ.items() if not k.startswith("GIT_")}, "PATH": "/usr/bin:/bin", "GIT_NO_REPLACE_OBJECTS": "1"}
+
+
 def git(*a):
-    r = subprocess.run(["git", *a], capture_output=True, text=True)
+    r = subprocess.run(["/usr/bin/git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", *a], capture_output=True, text=True, env=git_env())
     need(r.returncode == 0, f"git {a[0]} failed: {r.stderr.strip()[:200]}")
     return r.stdout.rstrip("\n")
 
@@ -55,12 +62,20 @@ def text_sha(s):
 
 
 def asks(t):
-    """What a person must approve before the start. A draft from Hebun always, whatever it contains."""
-    return [*t["needs_approval"], *(["task from a Heby draft"] if "source" in t else [])]
+    """What a person must approve before the start. A draft from Hebun and a task on ASUS always, whatever they contain."""
+    return [*t["needs_approval"], *(["task from a Heby draft"] if "source" in t else []), *(["task on ASUS"] if on_asus(t) else [])]
+
+
+def on_asus(t):
+    return t["owner"].startswith("asus/")
+
+
+def slip(t):
+    return f"engineering-bridge/approvals/{t['id']}.json"
 
 
 def own(t):
-    return [*t["paths"], t["file"], f"engineering-bridge/approvals/{t['id']}.json"]
+    return [*t["paths"], t["file"], slip(t)]
 
 
 def away(t):
@@ -68,8 +83,8 @@ def away(t):
 
 
 def tip(t):
-    """The commit under review: here HEAD, for a task done on ASUS the branch read through the Git door."""
-    return git("rev-parse", "--verify", f"refs/asus/{t['branch'].removeprefix('asus/')}" if away(t) else "HEAD")
+    """The commit under review: here HEAD, for a task done on ASUS what the gate there gave out."""
+    return git("rev-parse", "--verify", f"refs/gate/{t['branch'].removeprefix('asus/')}" if away(t) else "HEAD")
 
 
 # ── task file ──────────────────────────────────────────────────────────────
@@ -79,12 +94,19 @@ def within(path, allowed):
 
 def load(task_id):
     need(re.fullmatch(r"EB-\d{3}", task_id or ""), "task id must look like EB-001")
-    rel = f"engineering-bridge/tasks/{task_id}.md"
+    rel = task_file(task_id)
     try:
         with open(os.path.join(root(), rel), encoding="utf-8") as f:
-            text = f.read()
+            return parse(task_id, f.read())
     except OSError:
         raise Refused(f"no task file {rel}")
+
+
+def task_file(task_id):
+    return f"engineering-bridge/tasks/{task_id}.md"
+
+
+def parse(task_id, text):
     need(not SECRET.search(text), "the task file contains something that looks like a secret")
     m = re.match(r"---\n(.*?)\n---\n(.*)", text, re.S)
     need(m, "front matter missing")
@@ -128,7 +150,7 @@ def load(task_id):
         need(parts.get(h, "").strip(), f"section is missing or empty: {h}")
     fixed = {**t, "text": [parts[h].strip() for h in HEADS]}
     sha = lambda o: hashlib.sha256(json.dumps(o, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
-    return {**t, "file": rel, "digest": sha(fixed), "same": sha([" ".join(parts["Hedef"].split()).lower(), sorted(t["paths"])])}
+    return {**t, "file": task_file(task_id), "digest": sha(fixed), "same": sha([" ".join(parts["Hedef"].split()).lower(), sorted(t["paths"])])}
 
 
 # ── audit ──────────────────────────────────────────────────────────────────
@@ -177,10 +199,15 @@ def record(event, t, who, **more):
     e = {"at": round(now(), 3), "event": event, "task": t["id"], "digest": t["digest"], "same": t["same"], "by": who,
          "machine": machine(), "branch": t["branch"], "prev": ev[-1]["hash"] if ev else "", **more}
     e["hash"] = link(e)
-    with open(os.path.join(state_dir(), "audit.jsonl"), "a", encoding="utf-8") as f:
-        f.write(json.dumps(e, sort_keys=True) + "\n")
+    path = os.path.join(state_dir(), "audit.jsonl")
+    with open(path + ".new", "w", encoding="utf-8") as f:  # whole or not at all, also on a full disk or a power cut
+        f.writelines(json.dumps(x, sort_keys=True) + "\n" for x in [*ev, e])
         f.flush()
         os.fsync(f.fileno())
+    os.replace(path + ".new", path)
+    fd = os.open(os.path.dirname(path), os.O_RDONLY)
+    os.fsync(fd)
+    os.close(fd)
 
 
 def status(task_id, ev):
@@ -194,6 +221,12 @@ def status(task_id, ev):
     if s == "started" and now() >= start["deadline"]:
         s = "blocked"
     return s, start
+
+
+def passed(ev, c):
+    """The last attempt at the command came to a good end. One that was cut off counts as the last, and it has no end."""
+    tries = [e for e in ev if e["event"] in ("run", "ran") and e["command"] == c]
+    return bool(tries) and tries[-1]["event"] == "ran" and tries[-1]["code"] == 0 and not tries[-1]["stopped"]
 
 
 def active(t, who, ev):
@@ -217,56 +250,99 @@ def scope(t):
     need(not bad, f"changed outside the allowed paths: {bad[:10]}")
 
 
+# ── signed approval ────────────────────────────────────────────────────────
+def ready_to_sign(t):
+    """The commit a signature would name. It is shown to the Director before, and signed as shown."""
+    need(machine() == "mac" and on_asus(t), "only the Mac signs, only for ASUS")
+    scope(t)
+    commit = git("rev-parse", "HEAD")
+    with open(os.path.join(root(), t["file"]), encoding="utf-8") as f:
+        need(git("show", f"{commit}:{t['file']}") == f.read().rstrip("\n"), "commit the task file first, the signature names its commit")
+    return commit
+
+
+def sign(t, commit):
+    """The Director's signature over task, contract, commit and time. Asks for Touch ID or the passphrase."""
+    try:
+        with open(KEY + ".pub", encoding="utf-8") as f:
+            hardware = f.read().startswith("sk-")  # KEY is then only a pointer into the Secure Enclave
+    except OSError:
+        raise Refused(f"no approval key {KEY}; the Director makes it once, see TASK-CONTRACT.md")
+    env = {"PATH": "/usr/bin:/bin", "HOME": os.environ["HOME"], "SSH_SK_PROVIDER": "/usr/lib/ssh-keychain.dylib"}  # no SSH agent: it would sign for anyone
+    need(hardware or subprocess.run([KEYGEN, "-y", "-P", "", "-f", KEY], capture_output=True, env=env).returncode, "the approval key has no passphrase")
+    at = int(now())
+    text = json.dumps({"task": t["id"], "owner": t["owner"], "digest": t["digest"], "items": asks(t), "commit": commit, "issued": at,
+                       "expires": at + APPROVAL_SECONDS}, ensure_ascii=False, sort_keys=True)
+    r = subprocess.run([KEYGEN, "-Y", "sign", "-f", KEY, "-n", NAMESPACE], input=text.encode(), stdout=subprocess.PIPE, env=env)
+    need(r.returncode == 0, "not signed")
+    return {"statement": text, "signature": r.stdout.decode()}
+
+
+def verified(t, raw, approver):
+    """The statement in `raw`, if the key `approver` signed it for exactly this task. Time and use are checked by the caller."""
+    try:
+        a = json.loads(raw)
+        text, sig = a["statement"].encode(), a["signature"].encode()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise Refused("signed human approval is missing")
+    with tempfile.TemporaryDirectory() as d:
+        for name, data in (("sig", sig), ("approver", approver)):
+            with open(os.path.join(d, name), "wb") as f:
+                f.write(data)
+        r = subprocess.run([KEYGEN, "-Y", "verify", "-f", f"{d}/approver", "-I", "director", "-n", NAMESPACE, "-s", f"{d}/sig"],
+                           input=text, capture_output=True, env={"PATH": "/usr/bin:/bin"})
+    need(r.returncode == 0, "the approval is not signed by the Director")
+    s = json.loads(text)
+    need({k: s[k] for k in ("task", "owner", "digest", "items")} == {"task": t["id"], "owner": t["owner"], "digest": t["digest"], "items": asks(t)},
+         "the approval is for another task or version")
+    need(s["issued"] < s["expires"] <= s["issued"] + APPROVAL_SECONDS, "the approval is valid for too long")
+    return s
+
+
+def permit(t, ev):
+    """The approval this task needs on the Mac. A task on ASUS is the business of the gate, not of this tool."""
+    need(not on_asus(t), "a task on ASUS runs only through the gate: /usr/local/lib/hebun-runner/hebun-task EB-NNN start")
+    need(not asks(t) or approved(t, ev), "human approval is missing, expired or for another version")
+
+
 # ── commands ───────────────────────────────────────────────────────────────
 def check(t, who):
     return f"valid {t['id']} digest {t['digest'][:12]}"
 
 
 def approve(t, who):
-    """Human only: needs a terminal. A hurdle and a record, not proof of identity."""
+    """Human only: needs a terminal. For the Mac a hurdle and a record; for ASUS the signature is the proof."""
     need(asks(t), "nothing to approve")
+    commit = ready_to_sign(t) if on_asus(t) else None
     try:
         tty = open("/dev/tty", "r+b", buffering=0)
     except OSError:
         raise Refused("approval needs a person at a terminal")
     with tty:
-        tty.write(f"{t['id']} {t['digest'][:12]}\nGorev: {t['owner']}, dal {t['branch']}, klasor {t['cwd']}, yollar {t['paths']}, komutlar {t['commands']}, {t['minutes']} dk, {t['memory_mb']} MB\nKaynak: {t.get('source', '-')}\nOnay istenen: {asks(t)}\nOnaylamak icin yaz: onay {t['id']}\n> ".encode())
+        tty.write(f"{t['id']} {t['digest'][:12]}\nGorev: {t['owner']}, dal {t['branch']}, klasor {t['cwd']}, yollar {t['paths']}, komutlar {t['commands']}, {t['minutes']} dk, {t['memory_mb']} MB\nCommit: {commit or '-'}\nKaynak: {t.get('source', '-')}\nOnay istenen: {asks(t)}\nOnaylamak icin yaz: onay {t['id']}\n> ".encode())
         answer = tty.readline().decode(errors="replace").strip()
     need(answer == f"onay {t['id']}", "not approved")
-    with lock("audit.lock"):
-        record("approved", t, "human", items=asks(t))
-        e = events()[-1]
-    if away(t):  # travels with the branch; `sync.py send` refuses one that this log does not know
-        path = os.path.join(root(), f"engineering-bridge/approvals/{t['id']}.json")
+    if on_asus(t):
+        a = sign(t, commit)
+        path = os.path.join(root(), slip(t))
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
-            f.write(json.dumps({k: e[k] for k in ("task", "digest", "at", "items", "machine", "hash")}, ensure_ascii=False, sort_keys=True) + "\n")
-    return "approved for 24 hours"
-
-
-def sent_approval(t):
-    """An approval given on the Mac, read only from the commits the Mac sent, never from the work tree."""
-    for ref in git("for-each-ref", "--format=%(refname)", "refs/mac/heads/").splitlines():
-        r = subprocess.run(["git", "show", f"{ref}:engineering-bridge/approvals/{t['id']}.json"], capture_output=True, text=True)
-        with contextlib.suppress(ValueError, KeyError, TypeError):
-            a = json.loads(r.stdout)
-            if a["digest"] == t["digest"] and a["machine"] == "mac" and 0 <= now() - a["at"] + 60 < APPROVAL_SECONDS:
-                return True
-    return False
+            f.write(json.dumps(a, ensure_ascii=False, sort_keys=True) + "\n")
+    with lock("audit.lock"):
+        record("approved", t, "human", items=asks(t))
+    return "approved for 24 hours" + (f"; commit only {slip(t)}, then sync.py send" if on_asus(t) else "")
 
 
 def approved(t, ev):
-    if machine() != "mac" and sent_approval(t):
-        return True
     return any(e["event"] == "approved" and e["digest"] == t["digest"] and e["machine"] == machine() and now() - e["at"] < APPROVAL_SECONDS for e in ev)
 
 
 def start(t, who):
     need(who == t["owner"], f"only {t['owner']} may start this task")
     need(machine() == who.split("/")[0], f"this machine is {machine()}")
-    need(git("rev-parse", "--abbrev-ref", "HEAD") == t["branch"], f"wrong branch, expected {t['branch']}")
-    scope(t)
-    with lock("audit.lock"):
+    with lock("audit.lock"):  # update.sh holds it while it changes the branch
+        need(git("rev-parse", "--abbrev-ref", "HEAD") == t["branch"], f"wrong branch, expected {t['branch']}")
+        scope(t)
         ev = events()
         s, _ = status(t["id"], ev)
         need(s == "ready", f"task id already used, it is {s}")
@@ -276,7 +352,7 @@ def start(t, who):
             if last:
                 need(not (o in OPEN and last[-1]["branch"] == t["branch"]), f"{other} is {o} on this branch")
                 need(not (o in OPEN | {"done"} and last[-1]["same"] == t["same"]), f"duplicate of {other}, which is {o}")
-        need(not asks(t) or approved(t, ev), "human approval is missing, expired or for another version")
+        permit(t, ev)
         record("started", t, who, deadline=round(now() + t["minutes"] * 60, 3), head=git("rev-parse", "HEAD"))
     return f"started, {t['minutes']} minutes"
 
@@ -303,7 +379,7 @@ def run(t, who, n):
         with lock("audit.lock"):
             ev = events()
             begun = active(t, who, ev)
-            need(not asks(t) or approved(t, ev), "the approval has expired")
+            permit(t, ev)
             scope(t)
             record("run", t, who, command=cmd)
         log = os.path.join(state_dir(), "logs", f"{t['id']}-{int(now() * 1000)}.log")
@@ -356,35 +432,36 @@ def finish(t, who):
         need(not git("status", "--porcelain", "--", *(f":/{p}" for p in [*t["paths"], t["file"]])), "commit the work first")
         head = git("rev-parse", "HEAD")
         for c in t["commands"]:
-            runs = [e for e in ev if e["task"] == t["id"] and e["event"] == "ran" and e["command"] == c and e["at"] >= begun["at"]]
-            need(runs and runs[-1]["code"] == 0 and not runs[-1]["stopped"], f"last run did not pass: {c}")
+            need(passed([e for e in ev if e["task"] == t["id"] and e["at"] >= begun["at"]], c), f"last run did not pass: {c}")
         record("review", t, who, head=head)
-        if machine() == "asus":  # the log of this task travels as a commit of its own, beside the work
-            lines = "".join(json.dumps(e, sort_keys=True) + "\n" for e in events() if e["task"] == t["id"])
-            blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], input=lines, capture_output=True, text=True, check=True).stdout.strip()
-            tree = subprocess.run(["git", "mktree"], input=f"100644 blob {blob}\taudit.jsonl\n", capture_output=True, text=True, check=True).stdout.strip()
-            git("update-ref", f"refs/heads/asus/evidence-{t['id']}", git("commit-tree", "-m", f"evidence of {t['id']}", tree))
     return f"ready for review by {t['reviewer']} at {head[:12]}"
 
 
 def adopt(t, who):
-    """On the Mac: take a finished ASUS task into review. Its log is the word of ASUS; scope and contract are checked here."""
+    """On the Mac: take a finished ASUS task into review. Its log is the word of the gate; signature, scope and contract are checked again here."""
     need(away(t) and machine() == "mac" and t["branch"].startswith("asus/"), "only for a task done on ASUS, on the Mac")
     head = tip(t)
-    need(subprocess.run(["git", "merge-base", "--is-ancestor", t["base"], head], capture_output=True).returncode == 0, "base is not in the branch")
+    need(subprocess.run(["git", "merge-base", "--is-ancestor", t["base"], head], capture_output=True, env=git_env()).returncode == 0, "base is not in the branch")
     bad = [f for f in git("diff", "--no-renames", "--name-only", "-z", t["base"], head).split("\0") if f and not within(f, own(t))]
     need(not bad, f"changed outside the allowed paths: {bad[:10]}")
-    mine = [json.loads(x) for x in git("show", f"refs/asus/evidence-{t['id']}:audit.jsonl").splitlines()]
+    mine = [json.loads(x) for x in git("show", f"refs/gate/evidence-{t['id']}:audit.jsonl").splitlines()]
     need(mine and all(e["task"] == t["id"] and e["digest"] == t["digest"] and e["hash"] == link(e) for e in mine), "the log from ASUS is broken or for another contract")
     need(mine[-1]["event"] == "review" and mine[-1]["head"] == head, "the log from ASUS does not end with a review of this commit")
+    try:
+        with open(KEY + ".pub", "rb") as f:
+            approver = b"director " + f.read()
+    except OSError:
+        raise Refused(f"no approval key {KEY}.pub")
+    a = verified(t, git("show", f"{head}:{slip(t)}"), approver)  # here ASUS cannot touch Git, key or tool
+    need(a["commit"] in git("rev-list", f"{t['base']}..{head}").split() + [t["base"]], "the work does not begin at the signed commit")
+    need(all(a["issued"] - 60 <= e["at"] < a["expires"] + 60 for e in mine if e["event"] in ("started", "run")), "the log shows work outside the validity of the approval")
     for c in t["commands"]:
-        runs = [e for e in mine if e["event"] == "ran" and e["command"] == c]
-        need(runs and runs[-1]["code"] == 0 and not runs[-1]["stopped"], f"last run did not pass on ASUS: {c}")
+        need(passed(mine, c), f"last run did not pass on ASUS: {c}")
     with lock("audit.lock"):
         ev = events()
         s, _ = status(t["id"], ev)
         need(s == "ready", f"task is already {s}")
-        need(not asks(t) or approved(t, ev) or any(e["event"] == "approved" and e["digest"] == t["digest"] for e in ev), "this Mac knows no approval for it")
+        need(any(e["event"] == "approved" and e["digest"] == t["digest"] for e in ev), "this Mac knows no approval for it")
         record("review", t, t["owner"], head=head, runs=[{k: e[k] for k in ("command", "code", "seconds", "peak_mb")} for e in mine if e["event"] == "ran"])
     return f"ready for review by {t['reviewer']} at {head[:12]}"
 
@@ -416,7 +493,7 @@ def take_draft(task_id, ref):
     with open(path, "x", encoding="utf-8") as f:
         f.write(f"---\nid: {task_id}\nowner: asus/claude\nreviewer: mac/codex\nbranch: asus/{task_id.lower()}\nbase: {git('rev-parse', 'HEAD')}\npaths: []\ncwd: .\n"
                 f"commands: []\nminutes: 0\nmemory_mb: 0\nneeds_approval: []\nsource: {ref} sha256:{text_sha(text)}\n---\n{text}\n\n## Devir\n\n## İnceleme\n")
-    return f"{path}\na person fills in paths, commands, minutes and memory_mb; then check, approve, commit, sync.py send"
+    return f"{path}\na person fills in paths, commands, minutes and memory_mb; then check, commit, approve, commit the approval, sync.py send"
 
 
 def brief(t, who):

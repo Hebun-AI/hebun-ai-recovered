@@ -5,8 +5,10 @@ set -euo pipefail; export LC_ALL=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
 BUNDLE=$1 WANT=$2 REF=refs/mac/heads/feat/engineering-bridge; cd "$(git rev-parse --show-toplevel)"
 stop() { echo "STOP: $1"; exit 1; }
 exec 9> "$(git rev-parse --git-common-dir)/bridge-update.lock"; flock -n 9 || stop "another update runs"
+# the two locks of bridge.py: no task can start or run while the tools change
+G=$(git rev-parse --git-common-dir)/engineering-bridge; mkdir -p "$G"; exec 7>> "$G/run.lock" 8>> "$G/audit.lock"; flock -n 7 && flock -n 8 || stop "a task command runs"
 for t in engineering-bridge/tasks/EB-*.md; do
-  s=$(python3 engineering-bridge/bridge.py status "$(basename "$t" .md)" --as human 2>&1 || true); case $s in started|review) stop "$(basename "$t" .md) is $s" ;; esac
+  s=$(python3 engineering-bridge/bridge.py status "$(basename "$t" .md)" --as human 2>&1) || stop "$(basename "$t" .md): $s"; case $s in ready|done|blocked|cancelled) ;; *) stop "$(basename "$t" .md): $s" ;; esac
 done; echo "PASS no active task"
 [ ! -d engineering-bridge/__pycache__ ] || rm -r engineering-bridge/__pycache__   # left by an older test run
 [ -z "$(git status --porcelain)" ] || stop "the work tree has changes"

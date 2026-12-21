@@ -1,0 +1,7 @@
+[Unit]
+Description=Hebun AI gate: file system of fixed size
+[Mount]
+What=/var/lib/hebun-gate.img
+Where=/var/lib/hebun-gate
+Type=ext4
+Options=loop,nodev,nosuid,noexec

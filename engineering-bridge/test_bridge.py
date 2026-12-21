@@ -1,13 +1,18 @@
 """Real git repositories, real processes, a real terminal for the approval. Run: python3 engineering-bridge/test_bridge.py"""
-import importlib.util, json, os, pty, subprocess, sys, tempfile, threading, time, unittest
+import importlib.util, json, os, pty, shutil, subprocess, sys, tempfile, threading, time, unittest
 
 sys.dont_write_bytecode = True  # the tests leave nothing in the work tree
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("bridge", os.environ.get("BRIDGE") or os.path.join(HERE, "bridge.py"))
 b = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(b)
-ME, PEER = b.machine() + "/claude", b.machine() + "/codex"
-OTHER = "asus" if b.machine() == "mac" else "mac"
+b.machine = lambda: "mac"  # the rules of a local task, also when this file runs on ASUS
+ME, PEER, OTHER = "mac/claude", "mac/codex", "asus"
+
+
+def boot(*a):
+    """The same module in a process of its own."""
+    return [sys.executable, "-c", f"import importlib.util as u;s=u.spec_from_file_location('b',{b.__file__!r});m=u.module_from_spec(s);s.loader.exec_module(m);m.machine=lambda:'mac';m.SAFE={b.SAFE!r};raise SystemExit(m.main({list(a)!r}))"]
 
 
 class Bridge(unittest.TestCase):
@@ -21,7 +26,7 @@ class Bridge(unittest.TestCase):
         os.chdir(self.dir.name)
         self.sh("git init -q -b work . && git config user.email t@t && git config user.name t && git config commit.gpgsign false")
         self.put("ok.py", "print(1)"); self.put("bad.py", "raise SystemExit(3)")
-        self.put("big.py", "import time; x = bytearray(300 * 1024 * 1024); time.sleep(20)")
+        self.put("big.py", "import time; x, end = bytearray(300 << 20), time.time() + 20\nwhile time.time() < end: x[::4096] = bytes([int(time.time()) % 255 + 1]) * len(x[::4096])")
         self.put("slow.py", "import subprocess, sys; subprocess.run([sys.executable, '-c', 'import os, time; open(\"pid\", \"w\").write(str(os.getpid())); time.sleep(30)'])")
         self.put(".gitignore", "pid\n")
         self.put("engineering-bridge/TASK-CONTRACT.md", "THE RULES")
@@ -62,18 +67,17 @@ class Bridge(unittest.TestCase):
     def commit(self):
         self.put("out/a", "1"); self.sh("git add out engineering-bridge && git commit -qm w")
 
-    def approve(self, typed, i="EB-001"):
+    def approve(self, typed, i="EB-001", pw="right words"):
         pid, fd = pty.fork()
         if pid == 0:
             os._exit(b.main(["approve", i]))
-        seen = b""
+        seen, sent = b"", []
         with __import__("contextlib").suppress(OSError):
-            while b"> " not in seen and (part := os.read(fd, 1024)):
+            while part := os.read(fd, 1024):
                 seen += part
-            self.shown = seen.decode()
-            os.write(fd, typed.encode() + b"\n")
-            while os.read(fd, 1024):
-                pass
+                for ask, text in ((b"> ", typed), (b"passphrase", pw)):
+                    if ask in seen and ask not in sent:
+                        sent.append(ask); self.shown = seen.decode(); os.write(fd, text.encode() + b"\n")
         os.close(fd)
         return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
 
@@ -129,27 +133,47 @@ class Bridge(unittest.TestCase):
 
     def test_from_draft_to_asus_and_back(self):
         here = os.getcwd(); real = b.machine; self.addCleanup(setattr, b, "machine", real); as_ = lambda m: setattr(b, "machine", lambda: m); A, C = "asus/claude", "mac/codex"
-        as_("mac"); self.take(); self.fill(); self.assertEqual(self.approve("onay EB-003", "EB-003"), 0); [self.assertIn(x, self.shown) for x in ("klasor .", "dal asus/eb-003", "out/", "python3 ok.py", self.SRC)]
-        self.sh("git add engineering-bridge && git commit -qm task"); self.no("this machine", "start", "EB-003", who=A)
+        as_("mac"); self.take(); self.fill(); self.keys(); self.assertEqual(self.approve("onay EB-003", "EB-003"), 1); self.sh("git add engineering-bridge && git commit -qm task")
+        self.assertEqual(self.approve("onay EB-003", "EB-003"), 0); [self.assertIn(x, self.shown) for x in (self.sh("git rev-parse HEAD"), "klasor .", "dal asus/eb-003", "out/", "python3 ok.py", self.SRC)]
+        self.sh("git add engineering-bridge && git commit -qm approval"); self.no("this machine", "start", "EB-003", who=A)
         asus = self.dir.name + "-asus"; self.addCleanup(__import__("shutil").rmtree, asus, True)
         go = lambda src, spec, to: self.sh(f"git -C {to} fetch -q {src} '{spec}'")
         self.sh(f"git init -q -b unborn {asus} && cd {asus} && git config user.email a@a && git config user.name a && git config commit.gpgsign false"); go(here, "refs/heads/*:refs/mac/heads/*", asus)
-        os.chdir(asus); as_("asus"); self.sh("git switch -qc asus/eb-003 refs/mac/heads/work")
-        p = "engineering-bridge/approvals/EB-003.json"; good = open(p).read(); sent = self.sh("git rev-parse refs/mac/heads/work")
-        forged = self.sh("git commit-tree -m x $(git rev-parse HEAD~1^{tree})"); self.sh(f"git update-ref refs/mac/heads/work {forged}"); self.no("approval is missing", "start", "EB-003", who=A)  # the work tree does not count
-        self.sh(f"git update-ref refs/mac/heads/work {sent}"); t0 = time.time; b.now = lambda: t0() + 25 * 3600; self.no("expired", "start", "EB-003", who=A); b.now = t0
-        self.ok("start", "EB-003", who=A); self.sh(f"git update-ref refs/mac/heads/work {forged}"); self.no("approval has expired", "run", "EB-003", "1", who=A); self.sh(f"git update-ref refs/mac/heads/work {sent}")
-        self.put("out/a", "1"); self.sh("git add out && git commit -qm w"); self.ok("run", "EB-003", "1", who=A); self.ok("finish", "EB-003", who=A); self.no("only", "review", "EB-003", "PASS", who=A)
-        os.chdir(here); as_("mac"); self.no("git rev-parse", "adopt", "EB-003", who=C); go(asus, "+refs/heads/asus/*:refs/asus/*", here)
-        self.no("not in review", "review", "EB-003", "PASS", who=C); tip = self.sh("git rev-parse refs/asus/eb-003"); log = self.sh("git rev-parse refs/asus/evidence-EB-003")
+        os.chdir(asus); as_("asus"); self.sh("git switch -qc asus/eb-003 refs/mac/heads/work"); self.no("only through the gate", "start", "EB-003", who=A)
+        p = "engineering-bridge/approvals/EB-003.json"; good = open(p).read(); t = b.load("EB-003"); self.put("out/a", "1"); self.sh("git add out && git commit -qm w"); head = self.sh("git rev-parse HEAD")
+        def proof(late=0, name="evidence-EB-003"):  # what the gate gives out, see runner/test_gate.py
+            b.now = lambda: time.time() + late; shutil.rmtree(b.state_dir())
+            with b.lock("audit.lock"):
+                b.record("started", t, A, deadline=0, head=head); b.record("run", t, A, command="python3 ok.py"); b.record("ran", t, A, command="python3 ok.py", code=0, stopped=None, seconds=1, peak_mb=5); b.record("review", t, A, head=head)
+            b.now = time.time; lines = open(os.path.join(b.state_dir(), "audit.jsonl")).read(); blob = subprocess.run("git hash-object -w --stdin", shell=True, input=lines, capture_output=True, text=True).stdout.strip()
+            self.sh(f"git update-ref refs/heads/asus/{name} $(git commit-tree -m e $(printf '100644 blob {blob}\taudit.jsonl\n' | git mktree))")
+        proof(); proof(25 * 3600, "late")
+        os.chdir(here); as_("mac"); self.no("git rev-parse", "adopt", "EB-003", who=C); go(asus, "+refs/heads/asus/*:refs/gate/*", here)
+        self.no("not in review", "review", "EB-003", "PASS", who=C); tip = self.sh("git rev-parse refs/gate/eb-003"); log = self.sh("git rev-parse refs/gate/evidence-EB-003")
         for swap, why in ((("print", "x"), None), (('"code": 0', '"code": 1'), "broken"), (('"event": "review"', '"event": "ran"'), "broken")):
             if why:
                 blob = subprocess.run("git hash-object -w --stdin", shell=True, input=self.sh(f"git show {log}:audit.jsonl").replace(*swap) + "\n", capture_output=True, text=True).stdout.strip()
-                self.sh(f"git update-ref refs/asus/evidence-EB-003 $(git commit-tree -m e $(printf '100644 blob {blob}\taudit.jsonl\n' | git mktree))"); self.no(why, "adopt", "EB-003", who=C)
-        self.sh(f"git update-ref refs/asus/evidence-EB-003 {log}"); self.sh(f"git switch -qc x {tip} && echo 2 > ok.py && git commit -qam out && git update-ref refs/asus/eb-003 x && git switch -q work"); self.no("outside", "adopt", "EB-003", who=C)
-        self.sh(f"git update-ref refs/asus/eb-003 {tip}"); self.ok("adopt", "EB-003", who=C); self.no("already review", "adopt", "EB-003", who=C)
+                self.sh(f"git update-ref refs/gate/evidence-EB-003 $(git commit-tree -m e $(printf '100644 blob {blob}\taudit.jsonl\n' | git mktree))"); self.no(why, "adopt", "EB-003", who=C)
+        self.sh("git update-ref refs/gate/evidence-EB-003 refs/gate/late"); self.no("outside the validity", "adopt", "EB-003", who=C)
+        self.sh(f"git update-ref refs/gate/evidence-EB-003 {log}"); self.sh(f"git switch -qc x {tip} && echo 2 > ok.py && git commit -qam out && git update-ref refs/gate/eb-003 x && git switch -q work"); self.no("outside", "adopt", "EB-003", who=C)
+        self.sh(f"git update-ref refs/gate/eb-003 {tip}"); pub = open(b.KEY + ".pub").read(); shutil.copy(os.path.dirname(b.KEY) + "/thief.pub", b.KEY + ".pub"); self.no("not signed by the Director", "adopt", "EB-003", who=C)
+        self.put(b.KEY + ".pub", pub); self.ok("adopt", "EB-003", who=C); self.no("already review", "adopt", "EB-003", who=C)
         code = self.ok("brief", "EB-003", who=C); self.assertIn("out/a", code); self.ok("review", "EB-003", "PASS", "--brief", code.split()[-1], who=C)
         r = self.ok("result", "EB-003", who=""); self.assertTrue(all(x in r for x in ("`done`", "review PASS", self.SRC, tip[:12], "çıkış 0", "İnsan onayı: var")), r); self.assertEqual(open(p).read(), good)
+
+    def keys(self):
+        """A throwaway approval key with a passphrase, and another one."""
+        d = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, d, True); self.addCleanup(setattr, b, "KEY", b.KEY); b.KEY = f"{d}/key"
+        self.sh(f"ssh-keygen -q -t ed25519 -N 'right words' -C '' -f {d}/key && ssh-keygen -q -t ed25519 -N '' -C '' -f {d}/thief")
+        return d
+
+    SLIP = "engineering-bridge/approvals/EB-001.json"
+
+    def test_signing_needs_the_director(self):
+        d = self.keys(); self.task(owner="asus/claude", reviewer="mac/codex"); self.sh("git add engineering-bridge && git commit -qm task")
+        r = subprocess.run([b.KEYGEN, "-Y", "sign", "-f", b.KEY, "-n", b.NAMESPACE], input=b"x", capture_output=True, start_new_session=True, env={"PATH": "/usr/bin:/bin"}); self.assertNotEqual(r.returncode, 0)  # no terminal, no passphrase
+        self.assertEqual(self.approve("onay EB-001", pw="wrong"), 1); self.assertFalse(os.path.exists(self.SLIP)); self.assertEqual(self.kinds(), [])
+        self.sh(f"ssh-keygen -q -p -P 'right words' -N '' -f {d}/key"); self.assertEqual(self.approve("onay EB-001"), 1); self.assertFalse(os.path.exists(self.SLIP))
 
     def test_contract_refusals(self):
         for why, over in [("never main", {"branch": "main"}), ("other agent", {"reviewer": ME}), ("minutes", {"minutes": 241}),
@@ -187,14 +211,14 @@ class Bridge(unittest.TestCase):
         self.ok("cancel", "EB-001"); self.ok("start", "EB-003")
 
     def test_parallel_start_has_one_winner(self):
-        self.task(commands=["git diff --check"]); cmd = [sys.executable, b.__file__, "start", "EB-001", "--as", ME]
+        self.task(commands=["git diff --check"]); cmd = boot("start", "EB-001", "--as", ME)
         ps = [subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(8)]
         self.assertEqual(sorted(p.wait() for p in ps), [0] + [1] * 7); self.assertEqual(self.kinds(), ["started"])
 
     def test_human_approval(self):
         self.task(commands=["python3 -c 1"], needs_approval=["python3 -c 1"])
         self.no("approval is missing", "start", "EB-001")
-        r = subprocess.run([sys.executable, b.__file__, "approve", "EB-001"], stdin=subprocess.DEVNULL, capture_output=True, text=True, start_new_session=True)
+        r = subprocess.run(boot("approve", "EB-001"), stdin=subprocess.DEVNULL, capture_output=True, text=True, start_new_session=True)
         self.assertEqual(r.returncode, 1); self.assertIn("person at a terminal", r.stderr)
         self.assertEqual(self.approve("yes"), 1); self.no("approval is missing", "start", "EB-001")
         self.assertEqual(self.approve("onay EB-001"), 0)
@@ -234,8 +258,7 @@ class Bridge(unittest.TestCase):
 
     def test_cancel_stops_a_running_command_and_only_one_runs(self):
         self.task(commands=["python3 slow.py"]); self.ok("start", "EB-001")
-        p = subprocess.Popen([sys.executable, "-c", f"import importlib.util as u;s=u.spec_from_file_location('b',{b.__file__!r});m=u.module_from_spec(s);s.loader.exec_module(m);m.SAFE=('python3 slow.py',);raise SystemExit(m.main(['run','EB-001','1','--as',{ME!r}]))"],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        p = subprocess.Popen(boot("run", "EB-001", "1", "--as", ME), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
         for _ in range(100):
             if os.path.exists("pid") and os.path.getsize("pid"):
                 break
