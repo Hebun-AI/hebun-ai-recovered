@@ -275,7 +275,10 @@ def sign(t, commit):
                        "expires": at + APPROVAL_SECONDS}, ensure_ascii=False, sort_keys=True)
     r = subprocess.run([KEYGEN, "-Y", "sign", "-f", KEY, "-n", NAMESPACE], input=text.encode(), stdout=subprocess.PIPE, env=env)
     need(r.returncode == 0, "not signed")
-    return {"statement": text, "signature": r.stdout.decode()}
+    a = {"statement": text, "signature": r.stdout.decode()}
+    with open(KEY + ".pub", "rb") as f:  # a cancelled Touch ID still exits 0, with an empty signature: only the check proves it
+        verified(t, json.dumps(a), b"director " + f.read())
+    return a
 
 
 def verified(t, raw, approver):
