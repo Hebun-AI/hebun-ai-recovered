@@ -44,6 +44,12 @@ import {
   recordExternalAiDisclosureDecision,
   type RecordExternalAiDisclosureDecision,
 } from "@/features/governance-audit/external-ai-disclosure-audit.server";
+import {
+  checkTenantIdentityAddresses,
+  identityAddressRefusalLogLine,
+  type CheckIdentityAddresses,
+} from "@/features/auth-runtime/identity-address-guard.server";
+import { textOf } from "@/features/auth-runtime/identity-address-match";
 
 export interface HebyModelGenerationDeps {
   /** Config source. Defaults to process.env (server-only). */
@@ -77,6 +83,8 @@ export interface HebyModelGenerationDeps {
    * it the authority's answer.
    */
   readonly projectAuthorizedEvidence?: (authorizedDataClasses: readonly DataClass[]) => readonly string[];
+  /** P0. Injectable for tests only; defaults to Identity's tenant-scoped, fail-closed address check. */
+  readonly checkIdentityAddresses?: CheckIdentityAddresses;
 }
 
 export type HebyModelOutcome =
@@ -199,6 +207,23 @@ export async function generateHebyModelAnswer(
     if (request.webSearch && !decision.authorizedDataClasses.includes("web-search")) {
       return unavailable("DATA_USE_NOT_AUTHORIZED");
     }
+    if (declaration!.optionalDataClasses?.length && deps.projectAuthorizedEvidence) {
+      authorizedEvidence = deps.projectAuthorizedEvidence(decision.authorizedDataClasses);
+    }
+    /*
+     * P0 — NO IDENTITY ADDRESS LEAVES. The exact content the client is about to be handed is checked
+     * for the e-mail addresses of this organization's people, BEFORE admission: a refusal charges no
+     * cap, writes no disclosure evidence and never reaches the network. No exemption for text the
+     * user typed. A check that cannot run refuses. The log line carries a count, never an address.
+     */
+    const identity = await (deps.checkIdentityAddresses ?? checkTenantIdentityAddresses)(
+      evidence.tenantId,
+      textOf({ ...request, ...(authorizedEvidence ? { evidence: authorizedEvidence } : {}) }),
+    );
+    if (identity.status !== "clear") {
+      console.warn(identityAddressRefusalLogLine(identity));
+      return unavailable("DATA_USE_NOT_AUTHORIZED");
+    }
     /*
      * AP-3 — DECISION → CAP + PROCESS BUDGET → EVIDENCE → TRANSPORT, as ONE admission.
      *
@@ -227,9 +252,6 @@ export async function generateHebyModelAnswer(
       if (admission.reason === "process-budget-exhausted") throw liveBudgetExhaustedError();
       /* The authorized decision could not be recorded: not sent, exactly as APF-5 released. */
       return unavailable("DATA_USE_NOT_AUTHORIZED");
-    }
-    if (declaration!.optionalDataClasses?.length && deps.projectAuthorizedEvidence) {
-      authorizedEvidence = deps.projectAuthorizedEvidence(decision.authorizedDataClasses);
     }
   }
 
