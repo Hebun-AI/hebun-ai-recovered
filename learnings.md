@@ -4624,3 +4624,11 @@ birincil ağaç artık bilgi kaybı riski olmadan Phase B2'de uzlaştırılabili
 - 2026-11-24 · P5-5: a new cron route needs its path in `MACHINE_INGRESS_PATHS` (src/middleware.ts) or the scheduler gets 307 -> /login; only the trh25/rung2 ingress census caught it. Census lists are `.sort()`ed: insert a new entry where it sorts (`standing-agent-task` before `standing-issuance`), not next to its sibling.
 - 2026-12-20 · ENGINEERING-BRIDGE: with `set -o pipefail`, `cmd | grep -q x` turns a match into a failure (SIGPIPE), so a "must be refused" check passes for nothing — count with `grep -c` or test `$(…)`, and prove every such check can say OPEN. An SSH forced command still runs `.bashrc` and the systemd user manager of the account: make the door the login shell and mask `user@UID`.
 - 2026-12-21 · P0 IDENTITY ADDRESS GUARD: a runtime address check is never complete against deliberate spelling — match the whole canonical address (fixed-point fold) with a stated scope, refuse on anything unresolvable, and keep the no-`@` fast path: removing it to close a gap broke eight released suites that build requests without a database.
+
+## PUBLIC-GUARD-BRIDGE-REVIEWER-1 — yayın koruması ve ayrı inceleyici (2026-12-22)
+
+- Negatif test "bir uyarı var mı" diye sorarsa, başka bir uyarı açıkken boşuna geçer. Beklenen türde **yeni** bir mesaj istemeli.
+- Repo görünürlüğü hatırlanmaz, ölçülür. "Private" sanılan repo public çıktı; aktarım son anda durdu.
+- Public repoda commit commit bakılır: sonraki commit'in sildiği satır da yayımlanmıştır.
+- Skill ölçümünde önce skill'siz modeli ölç. Zaten tam puan alıyorsa deney skill'i değil soruların kolaylığını gösterir.
+- `git update-ref --stdin` ile sembolik `origin/HEAD` silinirse hedefi `origin/main` de silinir.

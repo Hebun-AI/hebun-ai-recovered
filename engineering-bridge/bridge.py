@@ -7,7 +7,9 @@ The state of a task is derived from its audit events; there is no second copy of
 import argparse, contextlib, fcntl, hashlib, json, os, platform, re, shlex, signal, subprocess, sys, tempfile, time
 
 KEYS = {"id", "owner", "reviewer", "branch", "base", "paths", "cwd", "commands", "minutes", "memory_mb", "needs_approval"}
-MACHINES, AGENTS = {"mac", "asus"}, {"claude", "codex"}
+MACHINES, OWNERS = {"mac", "asus"}, {"claude", "codex"}
+REVIEWERS = OWNERS | {"claude-reviewer"}  # a separate Claude with a fresh context; it reviews and never owns a task
+ROLE = re.compile(r"(mac|asus)/(claude|codex|claude-reviewer)")
 # Commands that run without a human. Anything else must be repeated in needs_approval.
 SAFE = ("git diff --check", "npx --no-install tsc --noEmit", "npx --no-install eslint ", "node --import tsx tests/",
         "python3 engineering-bridge/test_bridge.py")
@@ -22,7 +24,7 @@ HEADS = ("Hedef", "Kabul", "Kapsam dışı")
 # The signed approval of a task on ASUS. The private key is the Director's alone; on ASUS the gate checks it, see runner/gate.py.
 KEYGEN, NAMESPACE = "/usr/bin/ssh-keygen", "hebun-bridge-approval"
 KEY = os.path.expanduser("~/.ssh/hebun_approval")       # Mac
-APPROVAL_SECONDS, MAX_FAILS, MAX_LOG = 24 * 3600, 3, 20 * 1024 * 1024
+APPROVAL_SECONDS, MAX_FAILS, MAX_LOG, MAX_REPORT = 24 * 3600, 3, 20 * 1024 * 1024, 200_000
 OPEN = {"started", "review"}
 
 
@@ -120,10 +122,12 @@ def parse(task_id, text):
             raise Refused(f"field {k} is not valid JSON")
     need(set(t) - {"source"} == KEYS, f"missing fields: {sorted(KEYS - set(t))}")
     need(t["id"] == task_id, "id does not match the file name")
-    for k in ("owner", "reviewer"):
+    for k, allowed in (("owner", OWNERS), ("reviewer", REVIEWERS)):
         mach, _, agent = str(t[k]).partition("/")
-        need(mach in MACHINES and agent in AGENTS, f"{k} must be <mac|asus>/<claude|codex>")
+        need(mach in MACHINES and agent in allowed, f"{k} must be <mac|asus>/<{'|'.join(sorted(allowed))}>")
     need(t["owner"].split("/")[1] != t["reviewer"].split("/")[1], "the reviewer must be the other agent")
+    # The tool installed on ASUS does not know this role; it goes once that tool is updated.
+    need(not str(t["reviewer"]).endswith("/claude-reviewer") or (t["owner"].startswith("mac/") and t["reviewer"].startswith("mac/")), "claude-reviewer is for tasks of the Mac; ASUS needs mac/codex")
     need(re.fullmatch(r"[\w./-]+", str(t["branch"])) and t["branch"] != "main", "branch must be named and never main")
     need(re.fullmatch(r"[0-9a-f]{40}", str(t["base"])), "base must be a full commit id")
     need(type(t["minutes"]) is int and 1 <= t["minutes"] <= 240, "minutes must be 1..240")
@@ -510,7 +514,44 @@ def brief(t, who):
     return f"{text}\n=== BRIEF CODE {hashlib.sha256(text.encode()).hexdigest()[:12]}"
 
 
-def review(t, who, verdict, code):
+def read_report(path, head, code, verdict):
+    """The written review: which commit, which brief, what was found. It proves what was reported, not who wrote it."""
+    need(path, "a review needs its written report: --report FILE")
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read(MAX_REPORT + 1)
+    except (OSError, UnicodeDecodeError):
+        raise Refused("the report cannot be read")
+    need(len(text) <= MAX_REPORT, "the report is too long")
+    need(not SECRET.search(text), "the report contains something that looks like a secret")
+    said = {}
+    for k in ("Commit", "Brief", "Verdict", "Open P0", "Open P1"):
+        found = re.findall(rf"^{k}: *(\S+) *$", text, re.M)
+        # The same words again in any dress: `**Open P1**: 2`, `1. Total open P1s: 2`, `- Verdict: FAIL`.
+        like = re.findall(k.replace(" ", r"[^\w\n]{1,5}") if k.startswith("Open") else rf"^[^\w\n]{{0,20}}(?:\d{{1,3}}[.)] ?)?[^\w\n]{{0,5}}{k}[^\w\n]{{0,5}}:", text, re.M | re.I)
+        need(len(found) == len(like) == 1, f"the report must say `{k}: ...` on exactly one line, in this form and nowhere else")
+        said[k] = found[0]
+    need(said["Commit"] == head, "the report is about another commit")
+    need(said["Brief"] == code, "the report was written for another brief")
+    need(said["Verdict"] == verdict, "the report and the command disagree on the verdict")
+    need(all(re.fullmatch(r"\d{1,3}", said[k]) for k in ("Open P0", "Open P1")), "open findings must be numbers")
+    need(verdict == "FAIL" or int(said["Open P0"]) == int(said["Open P1"]) == 0, "no PASS while a P0 or P1 is open")
+    return text
+
+
+def reports(ev):
+    """Every report the log names must still be there, unchanged."""
+    for e in ev:
+        if e.get("report"):
+            try:
+                with open(os.path.join(state_dir(), "reports", f"{e['report']}.md"), encoding="utf-8") as f:
+                    same = text_sha(f.read()) == e["report"]
+            except (OSError, UnicodeDecodeError):
+                same = False
+            need(same, f"the review report of {e['task']} is missing or was changed")
+
+
+def review(t, who, verdict, code, report):
     need(who == t["reviewer"], f"only {t['reviewer']} may review")
     need(machine() == who.split("/")[0], f"this machine is {machine()}")
     with lock("audit.lock"):
@@ -521,7 +562,13 @@ def review(t, who, verdict, code):
         need(last["digest"] == t["digest"], "the contract changed after the review was asked")
         need(last["head"] == tip(t), "HEAD moved after the review was asked")
         need(code and code == brief(t, who).rsplit(" ", 1)[1], "read `brief` first and pass its code with --brief")
-        record("done" if verdict == "PASS" else "blocked", t, who, head=last["head"], reason=f"review {verdict}")
+        text = read_report(report, last["head"], code, verdict)
+        os.makedirs(os.path.join(state_dir(), "reports"), exist_ok=True)  # beside the log: in the branch it would move HEAD
+        with open(os.path.join(state_dir(), "reports", f"{text_sha(text)}.md"), "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        record("done" if verdict == "PASS" else "blocked", t, who, head=last["head"], reason=f"review {verdict}", report=text_sha(text))
     return f"review {verdict}; this allows no push, merge or deploy"
 
 
@@ -538,14 +585,17 @@ def main(argv=None):
     ap.add_argument("action", choices=["check", "approve", "start", "run", "finish", "import", "adopt", "result", "brief", "review", "cancel", "status", "audit"])
     ap.add_argument("task", nargs="?")
     ap.add_argument("arg", nargs="?", help="run: command number; review: PASS or FAIL; import: reference from Hebun")
-    ap.add_argument("--as", dest="who", default="", help="mac/claude, mac/codex, asus/claude or asus/codex; human may cancel")
+    ap.add_argument("--as", dest="who", default="", help="<mac|asus>/<claude|codex>, or claude-reviewer to review; human may cancel")
     ap.add_argument("--brief", default="", help="review: the code printed by `brief`")
+    ap.add_argument("--report", default="", help="review: the written review, see TASK-CONTRACT.md")
     a = ap.parse_args(argv)
     try:
         if a.action == "audit":
-            for e in events():
+            ev = events()
+            reports(ev)
+            for e in ev:
                 print(time.strftime("%F %T", time.localtime(e["at"])), e["task"], e["event"], e["by"],
-                      *(f"{k}={e[k]}" for k in ("command", "code", "stopped", "peak_mb", "seconds", "reason") if e.get(k) is not None))
+                      *(f"{k}={e[k]}" for k in ("command", "code", "stopped", "peak_mb", "seconds", "reason", "report") if e.get(k) is not None))
             print("audit log intact")
             return 0
         if a.action == "import":
@@ -559,7 +609,7 @@ def main(argv=None):
             need(a.action in ("cancel", "status") and seen, str(sys.exc_info()[1]))
             t = {**seen[-1], "id": a.task}
         if a.action in ("start", "run", "finish", "review", "cancel"):
-            need(re.fullmatch(r"(mac|asus)/(claude|codex)", a.who) or (a.action == "cancel" and a.who == "human"), "--as is missing or unknown")
+            need(ROLE.fullmatch(a.who) or (a.action == "cancel" and a.who == "human"), "--as is missing or unknown")
         if a.action == "status":
             print(status(t["id"], events())[0])
         elif a.action == "run":
@@ -567,7 +617,7 @@ def main(argv=None):
             print(run(t, a.who, int(a.arg)))
         elif a.action == "review":
             need(a.arg in ("PASS", "FAIL"), "review needs PASS or FAIL")
-            print(review(t, a.who, a.arg, a.brief))
+            print(review(t, a.who, a.arg, a.brief, a.report))
         else:
             print({"check": check, "approve": approve, "start": start, "finish": finish, "adopt": adopt, "result": result, "brief": brief, "cancel": cancel}[a.action](t, a.who))
         return 0

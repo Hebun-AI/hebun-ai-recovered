@@ -1,6 +1,6 @@
 # Engineering Bridge — görev sözleşmesi
 
-Bir görev tek dosyadır: `engineering-bridge/tasks/EB-001.md`. Claude Code ve Codex aynı dosyayı okur, aynı
+Bir görev tek dosyadır: `engineering-bridge/tasks/EB-001.md`. Sahip ve inceleyici aynı dosyayı okur, aynı
 aracı kullanır: `python3 engineering-bridge/bridge.py`. Görev yetki vermez, yalnız daraltır; `CLAUDE.md`
 gate'leri aynen geçerlidir. Aşağıdaki kuralları araç uygular; "yalnız kural" yazanlar araçla denetlenmez.
 
@@ -12,7 +12,7 @@ gate'leri aynen geçerlidir. Aşağıdaki kuralları araç uygular; "yalnız kur
     bridge.py run     EB-001 1 --as mac/claude    1 numaralı komutu sınırlarla çalıştırır
     bridge.py finish  EB-001 --as mac/claude      commit edilmiş işi incelemeye verir
     bridge.py brief   EB-001                      sözleşme, görev, izinli ve değişen yollar, kod
-    bridge.py review  EB-001 PASS --as mac/codex --brief KOD   diğer agent; PASS veya FAIL
+    bridge.py review  EB-001 PASS --as mac/claude-reviewer --brief KOD --report DOSYA   inceleyici; PASS veya FAIL
     bridge.py cancel  EB-001 --as human           herkes iptal edebilir
     bridge.py status  EB-001  /  bridge.py audit
 
@@ -22,8 +22,9 @@ kaydından türetilir. `blocked`, `cancelled` ve `done` kesindir; devam için ye
 
 ## Kurallar
 
-- **Yetki.** Yalnız `owner` başlatır ve çalıştırır, yalnız `reviewer` inceler; ikisi farklı agent'tır. Makine adı
-  doğrulanır. Agent adı beyandır (yalnız kural). Branch `main` olamaz; `base`, HEAD'in atası olmalıdır.
+- **Yetki.** Yalnız `owner` başlatır ve çalıştırır, yalnız `reviewer` inceler; ikisi farklı roldür. Sahip `claude` veya
+  `codex`, inceleyici ayrıca `claude-reviewer` olabilir; `claude-reviewer` hiçbir zaman sahip olamaz. Codex isteğe bağlıdır.
+  Makine adı doğrulanır. Agent adı beyandır (yalnız kural). Branch `main` olamaz; `base`, HEAD'in atası olmalıdır.
 - **Kapsam.** `base`'ten beri değişen her dosya `paths` içinde veya görev dosyası olmalıdır. Korunan yollar
   (`.github/`, `CLAUDE.md`, `AGENTS.md`, bu sözleşme ve araç, `apps/dashboard/src/db/`) `protected-paths` onayı ister.
   `.gitignore` kapsamındaki dosyalar denetlenmez; güvenli listedeki komutlar seçenek (`-o`, `--fix`) alamaz.
@@ -50,12 +51,30 @@ kaydından türetilir. `blocked`, `cancelled` ve `done` kesindir; devam için ye
   altında yalnız yerelde kalır; sır yazdıran komut göreve konmaz (yalnız kural).
 - **Belirsizlik.** Kapsam belirsizse tahmin edilmez; soru `Devir` bölümüne yazılır ve durulur (yalnız kural).
 
+## İnceleme
+
+İnceleyici işi yapan oturum değildir: yeni, temiz bağlamlı ve salt okunur başlatılır; ona `brief`, görev ve commit verilir, sahibin
+sonucu veya gerekçesi verilmez (yalnız kural). Yazdığı rapor şu satırların her birini bir kez taşır, gerisi serbesttir:
+
+    Commit: <40 karakter>
+    Brief: <brief kodu>
+    Verdict: PASS | FAIL
+    Open P0: 0
+    Open P1: 0
+
+Açık P0 veya P1 varken PASS kabul edilmez. Rapor denetim kaydının yanına kopyalanır, özeti kayda girer; `audit` sonradan değişen veya
+silinen raporu bildirir. Bu, neyin raporlandığını kanıtlar; **kimin yazdığını kanıtlamaz**. Bu yüzden `done` bir yetki değildir:
+`main`'e giden yol Director onaylı PR'dır.
+
+ASUS görevleri `mac/codex` yazmayı sürdürür: oradaki kurulu araç `claude-reviewer`'ı tanımaz. Araç onaylı bir güncellemeyle
+yenilenene kadar ASUS görevi Codex'siz tamamlanamaz.
+
 ## Görev dosyası
 
     ---
     id: EB-000
     owner: mac/claude
-    reviewer: mac/codex
+    reviewer: mac/claude-reviewer
     branch: feat/ornek
     base: <40 karakter commit>
     paths: ["ornek/klasor/"]
@@ -85,7 +104,7 @@ kaydından türetilir. `blocked`, `cancelled` ve `done` kesindir; devam için ye
    görev olur. Taslak yetki taşımaz: yol, komut, süre ve belleği insan doldurur.
 3. Görev dosyası commit edilir, sonra `approve` (Mac, terminal, imza), sonra yalnız `approvals/EB-003.json` commit edilir, `sync.py send`.
 4. ASUS: commit, sonra `hebun-task EB-003 start`, `run 1`, `finish`.
-5. Mac: `sync.py result`, `bridge.py adopt EB-003 --as mac/codex`, `brief`, `review`. `bridge.py result EB-003` Brain için özet basar.
+5. Mac: `sync.py result`, `bridge.py adopt EB-003 --as mac/codex`, `brief`, `review` (raporla). `bridge.py result EB-003` Brain için özet basar.
 
 Araç Hebun'a bağlanmaz: taslağın orada onaylandığını insan beyan eder. Kayıt hakemin beyanıdır; Mac kapsamı, sözleşmeyi
 ve commit'i kendisi denetler.

@@ -7,7 +7,7 @@ spec = importlib.util.spec_from_file_location("bridge", os.environ.get("BRIDGE")
 b = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(b)
 b.machine = lambda: "mac"  # the rules of a local task, also when this file runs on ASUS
-ME, PEER, OTHER = "mac/claude", "mac/codex", "asus"
+ME, PEER, SECOND, OTHER = "mac/claude", "mac/claude-reviewer", "mac/codex", "asus"
 
 
 def boot(*a):
@@ -83,7 +83,50 @@ class Bridge(unittest.TestCase):
 
     def judge(self, verdict):
         code = self.ok("brief", "EB-001", who=PEER).split()[-1]
-        return self.ok("review", "EB-001", verdict, "--brief", code, who=PEER)
+        return self.ok("review", "EB-001", verdict, "--brief", code, "--report", self.report(code, verdict), who=PEER)
+
+    def report(self, code, verdict="PASS", p0=0, p1=0, head=None, more="Read it all.", i="EB-001"):
+        """A review as TASK-CONTRACT.md asks for it, kept outside the work tree."""
+        d = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, d, True)
+        with open(os.path.join(d, "r.md"), "w") as f:
+            f.write(f"Commit: {head or b.tip(b.load(i))}\nBrief: {code}\nVerdict: {verdict}\nOpen P0: {p0}\nOpen P1: {p1}\n\n{more}\n")
+        return f.name
+
+    def in_review(self):
+        self.task(); self.ok("start", "EB-001"); self.commit(); self.ok("run", "EB-001", "1"); self.ok("finish", "EB-001")
+        return self.ok("brief", "EB-001", who=PEER).split()[-1]
+
+    def test_a_pass_needs_a_report_without_open_findings(self):
+        code = self.in_review(); go = lambda why, path, verdict="PASS": self.no(why, "review", "EB-001", verdict, "--brief", code, *(("--report", path) if path else ()), who=PEER)
+        go("needs its written report", ""); go("cannot be read", "/nonexistent"); go("P0 or P1 is open", self.report(code, p1=1)); go("P0 or P1 is open", self.report(code, p0=1))
+        go("another commit", self.report(code, head=self.base)); go("another brief", self.report("0" * 12)); go("disagree", self.report(code, "FAIL", p1=2)); go("disagree", self.report(code), "FAIL")
+        go("must be numbers", self.report(code, p1="none")); [go("exactly one line", self.report(code, more=m)) for m in ("Open P1: 0", "Open P1: 2 remaining", "- Open P1: 2", "**Open P1**: 2", "open p1 = 2", "1. Open P1: 2", "Total Open P1: 2", "Open P1s: 2", "Verdict: FAIL, see below", "> Verdict: FAIL", "2) Verdict: FAIL")]; t0 = time.time(); go("too long", self.report(code, more="- \n" * 100000)); go("another commit", self.report(code, more="- \n" * 60000, head=self.base)); self.assertLess(time.time() - t0, 5); go("looks like a secret", self.report(code, more="sk-" + "ant-x"))
+        self.assertEqual(b.status("EB-001", b.events())[0], "review"); self.assertFalse(os.path.exists(os.path.join(b.state_dir(), "reports")))
+        self.ok("review", "EB-001", "FAIL", "--brief", code, "--report", self.report(code, "FAIL", p1=2), who=PEER); self.assertEqual(self.kinds()[-1], "blocked")
+
+    def test_the_log_notices_a_changed_or_missing_report(self):
+        code = self.in_review(); self.ok("review", "EB-001", "PASS", "--brief", code, "--report", self.report(code), who=PEER)
+        kept = os.path.join(b.state_dir(), "reports", b.events()[-1]["report"] + ".md"); self.assertIn("log intact", self.ok("audit")); self.assertIn("report=", self.ok("audit"))
+        self.assertEqual(self.sh("git status --porcelain"), "")  # the report is not in the branch
+        with open(kept, "a") as f:
+            f.write("later")
+        self.no("missing or was changed", "audit"); os.remove(kept); self.no("missing or was changed", "audit")
+
+    def test_the_reviewer_role_never_owns_and_codex_stays_possible(self):
+        self.task(owner="mac/claude-reviewer", reviewer="mac/claude"); self.no("owner must be", "check", "EB-001")
+        self.task(owner="mac/claude-reviewer", reviewer="mac/claude-reviewer"); self.no("owner must be", "check", "EB-001")
+        self.task(reviewer="mac/claude-reviewer2"); self.no("reviewer must be", "check", "EB-001")
+        for o, r in (("asus/claude", "mac/claude-reviewer"), ("mac/claude", "asus/claude-reviewer")):
+            self.task(owner=o, reviewer=r); self.no("ASUS needs mac/codex", "check", "EB-001")
+        self.in_review(); self.no("only mac/claude-reviewer may", "review", "EB-001", "PASS", who=SECOND); self.no("--as", "cancel", "EB-001", who="mac/claude-reviewer2"); self.no("--as", "cancel", "EB-001", who="x" + PEER)
+        self.ok("cancel", "EB-001", who="human"); self.sh("git add -A && git commit -q --allow-empty -m x")
+        self.task("EB-002", base=self.sh("git rev-parse HEAD"), reviewer=SECOND); self.ok("start", "EB-002"); self.put("out/b", "2"); self.sh("git add -A && git commit -qm w2"); self.ok("run", "EB-002", "1"); self.ok("finish", "EB-002")
+        code = self.ok("brief", "EB-002", who=SECOND).split()[-1]; self.no("only mac/codex may", "review", "EB-002", "PASS", "--brief", code, who=PEER)
+        self.ok("review", "EB-002", "PASS", "--brief", code, "--report", self.report(code, i="EB-002"), who=SECOND); self.assertEqual(self.kinds()[-1], "done")
+
+    def test_a_draft_for_asus_still_names_a_reviewer_the_installed_tool_knows(self):
+        with open(b.__file__) as f:
+            self.assertIn("owner: asus/claude\\nreviewer: mac/codex", f.read())
 
     def test_review_needs_the_contract(self):
         self.task(); self.ok("start", "EB-001"); self.commit(); self.ok("run", "EB-001", "1"); self.ok("finish", "EB-001")
@@ -158,7 +201,7 @@ class Bridge(unittest.TestCase):
         self.sh(f"git update-ref refs/gate/evidence-EB-003 {log}"); self.sh(f"git switch -qc x {tip} && echo 2 > ok.py && git commit -qam out && git update-ref refs/gate/eb-003 x && git switch -q work"); self.no("outside", "adopt", "EB-003", who=C)
         self.sh(f"git update-ref refs/gate/eb-003 {tip}"); pub = open(b.KEY + ".pub").read(); shutil.copy(os.path.dirname(b.KEY) + "/thief.pub", b.KEY + ".pub"); self.no("not signed by the Director", "adopt", "EB-003", who=C)
         self.put(b.KEY + ".pub", pub); self.ok("adopt", "EB-003", who=C); self.no("already review", "adopt", "EB-003", who=C)
-        code = self.ok("brief", "EB-003", who=C); self.assertIn("out/a", code); self.ok("review", "EB-003", "PASS", "--brief", code.split()[-1], who=C)
+        code = self.ok("brief", "EB-003", who=C); self.assertIn("out/a", code); self.ok("review", "EB-003", "PASS", "--brief", code.split()[-1], "--report", self.report(code.split()[-1], i="EB-003"), who=C)
         r = self.ok("result", "EB-003", who=""); self.assertTrue(all(x in r for x in ("`done`", "review PASS", self.SRC, tip[:12], "çıkış 0", "İnsan onayı: var")), r); self.assertEqual(open(p).read(), good)
 
     def keys(self):
@@ -200,7 +243,7 @@ class Bridge(unittest.TestCase):
 
     def test_authorization(self):
         self.task(); self.no("only", "start", "EB-001", who=PEER); self.no("--as", "start", "EB-001", who="root"); self.no("--as", "start", "EB-001", who="human")
-        self.task(owner=OTHER + "/claude"); self.no("this machine", "start", "EB-001", who=OTHER + "/claude")
+        self.task(owner=OTHER + "/claude", reviewer=SECOND); self.no("this machine", "start", "EB-001", who=OTHER + "/claude")
         self.task(); self.ok("start", "EB-001")
         self.no("belongs to", "run", "EB-001", "1", who=PEER); self.no("not in review", "review", "EB-001", "PASS", who=PEER)
         self.no("command number", "run", "EB-001", "2"); self.commit(); self.ok("run", "EB-001", "1"); self.ok("finish", "EB-001")

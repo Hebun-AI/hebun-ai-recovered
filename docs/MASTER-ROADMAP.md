@@ -5736,6 +5736,18 @@ is not created, no mandate is changed and no ceremony is selected
 
 ---
 
+### 20.6 Review and publication rules — Director, 2026-12-22
+
+- **Codex is an optional second opinion, not an acceptance gate.** The deciding review is a separate, fresh-context,
+  read-only Claude reviewer; whoever implemented a change never accepts it. Acceptance = automated checks + no open
+  P0/P1 in that review + the Director. Earlier Codex P0/P1 findings stay binding.
+- **GitHub Team is not a step of any plan.** This repository stays public on the free plan; what is pushed here is
+  published. Security detail, production identifiers and personal data belong in a private place.
+- Lessons, evaluation sets and skill drafts of the Knowledge & Learning Engine live in a private repository and are
+  never copied here.
+
+---
+
 ## 21. Phase Closure Index — Closure Contract v1
 
 Navigation only (§9: `ROADMAP NAVIGATION != RELEASE LEDGER`). One row per closure record that carries
@@ -5840,6 +5852,7 @@ re-graded here.
 | P5-5-SCHEDULED-AGENT-TASK | DEPLOYED | `docs/product-vision/runtime/hebun-p5-5-scheduled-agent-task-closure.md` |
 | ENGINEERING-BRIDGE-INFRASTRUCTURE-1 | VERIFIED | `docs/product-vision/runtime/hebun-engineering-bridge-infrastructure-closure.md` |
 | P0-IDENTITY-ADDRESS-GUARD | VERIFIED | `docs/product-vision/runtime/hebun-p0-identity-address-guard-closure.md` |
+| PUBLIC-GUARD-BRIDGE-REVIEWER-1 | VERIFIED | `docs/product-vision/runtime/hebun-public-guard-bridge-reviewer-1-closure.md` |
 
 ---
 
@@ -6099,8 +6112,11 @@ before §16.1 are not yet indexed (Phase B).
 | EB-SEC-1 | ENGINEERING-BRIDGE-INFRASTRUCTURE-1 | `docs/product-vision/runtime/hebun-engineering-bridge-infrastructure-closure.md` | Security | DEFERRED | Director approval for a change in Python Projects: door as login shell, `user@1005.service` masked |
 | EB-REBOOT-1 | ENGINEERING-BRIDGE-INFRASTRUCTURE-1 | `docs/product-vision/runtime/hebun-engineering-bridge-infrastructure-closure.md` | Acceptance gap | DEFERRED | A planned reboot of ASUS, then the service reconnects by itself |
 | EB-LINUX-MEMORY-1 | ENGINEERING-BRIDGE-INFRASTRUCTURE-1 | `docs/product-vision/runtime/hebun-engineering-bridge-infrastructure-closure.md` | Acceptance gap | DEFERRED | A task on ASUS that measures `tsc` and `eslint` under the 4 GB limit |
-| EB-PUBLIC-REPO-1 | ENGINEERING-BRIDGE-INFRASTRUCTURE-1 | `docs/product-vision/runtime/hebun-engineering-bridge-infrastructure-closure.md` | Security | DEFERRED | Director decision on the visibility of the GitHub repository |
+| EB-PUBLIC-REPO-1 | ENGINEERING-BRIDGE-INFRASTRUCTURE-1 | `docs/product-vision/runtime/hebun-public-guard-bridge-reviewer-1-closure.md` | Security | CLOSED | Director decision 2026-12-22: the repository stays public on the free plan, with the public-content guard |
 | P0-ADDRESS-GUARD-UNDERSCORE-FP-1 | P0-IDENTITY-ADDRESS-GUARD | `docs/product-vision/runtime/hebun-p0-identity-address-guard-closure.md` | False positive (safe direction) | DEFERRED | Whole formatting-run scan with a 16+ run regression test |
 | P0-ADDRESS-GUARD-WEB-SEARCH-1 | P0-IDENTITY-ADDRESS-GUARD | `docs/product-vision/runtime/hebun-p0-identity-address-guard-closure.md` | External AI disclosure | DEFERRED | Director product decision on native web search |
 | P0-ADDRESS-GUARD-MEDIA-EGRESS-1 | P0-IDENTITY-ADDRESS-GUARD | `docs/product-vision/runtime/hebun-p0-identity-address-guard-closure.md` | External AI disclosure | DEFERRED | A phase applying the check at the media transports |
 | P0-ADDRESS-GUARD-MALFORMED-IDENTITY-1 | P0-IDENTITY-ADDRESS-GUARD | `docs/product-vision/runtime/hebun-p0-identity-address-guard-closure.md` | Availability | DEFERRED | Read-only production census of member addresses before release |
+| PUBLIC-GUARD-LIMITS-1 | PUBLIC-GUARD-BRIDGE-REVIEWER-1 | `docs/product-vision/runtime/hebun-public-guard-bridge-reviewer-1-closure.md` | Security | DEFERRED | Director decision on a private place for security detail and production records |
+| EB-ASUS-REVIEWER-ROLE-1 | PUBLIC-GUARD-BRIDGE-REVIEWER-1 | `docs/product-vision/runtime/hebun-public-guard-bridge-reviewer-1-closure.md` | Operational dependency | DEFERRED | An approved ASUS update, then one task reviewed by `mac/claude-reviewer` |
+| EB-REVIEWER-IDENTITY-1 | PUBLIC-GUARD-BRIDGE-REVIEWER-1 | `docs/product-vision/runtime/hebun-public-guard-bridge-reviewer-1-closure.md` | Review integrity | DEFERRED | Checkable evidence of a separate reviewer session, or explicit Director acceptance |
