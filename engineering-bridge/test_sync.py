@@ -21,7 +21,7 @@ class Sync(unittest.TestCase):
         os.chmod(f.name, 0o755)
         self.tool = f"{self.d}/Developer/.hebun-tools/public-guard/outgoing.mjs"; os.makedirs(os.path.dirname(self.tool)); open(self.tool, "w").close()
         with open(os.path.join(self.d, "bin/node"), "w") as f:  # a stand-in: the real guard exists only on the Mac and has its own test
-            f.write(f'#!/bin/bash\necho "$*" >> {self.d}/asked; [ ! -e {self.d}/broken ] || exit 2; shift\nfor c in $(git rev-list "$@"); do ! git grep -q WALRUS $c || {{ echo "found" >&2; exit 1; }}; done\n')
+            f.write(f'#!/bin/bash\necho "$*" >> {self.d}/asked; [ ! -e {self.d}/broken ] || exit 2; [ ! -e {self.d}/silent ] || exit 0; [ ! -e {self.d}/move ] || git commit -q --allow-empty -m moved; shift 2\nfor c in $(git rev-list "$@"); do ! git grep -q WALRUS $c || {{ echo "found" >&2; exit 1; }}; done; echo "outgoing: 1 new commit(s) clean" >&2\n')
         os.chmod(f.name, 0o755)
         self.env = {**os.environ, "PATH": os.path.join(self.d, "bin") + ":" + os.environ["PATH"], "HOME": self.d, "BRIDGE_BOX": self.box, "GIT_CONFIG_GLOBAL": "/dev/null",
                     "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "maintenance.auto", "GIT_CONFIG_VALUE_0": "false",  # its background work outlives the test folder
@@ -113,11 +113,13 @@ class Sync(unittest.TestCase):
         was = self.sh(self.d, "cat box/mac.head; shasum box/mac.bundle")
         self.sh(self.mac, "echo WALRUS > p && git add p && git commit -qm p && git rm -q p && git commit -qm removed"); self.run_("send", "nothing was sent")
         self.sh(self.mac, "git reset -q --hard HEAD~2 && git commit -q --allow-empty -m three")
-        open(f"{self.d}/broken", "w").close(); self.run_("send", "could not check"); os.remove(f"{self.d}/broken")
+        for x in ("broken", "silent"):
+            open(f"{self.d}/{x}", "w").close(); self.run_("send", "could not check"); os.remove(f"{self.d}/{x}")
+        open(f"{self.d}/move", "w").close(); self.run_("send", "moved during the check"); os.remove(f"{self.d}/move")
         os.rename(self.tool, self.tool + "x"); self.run_("send", "not available"); os.rename(self.tool + "x", self.tool)
         self.assertEqual(self.sh(self.d, "cat box/mac.head; shasum box/mac.bundle"), was); self.run_("send")
         with open(f"{self.d}/asked") as f:
-            self.assertIn(f"outgoing.mjs {self.sh(self.mac, 'git rev-parse HEAD')} --not refs/remotes/origin/main", f.read())
+            self.assertIn(f"outgoing.mjs --name=feat/x {self.sh(self.mac, 'git rev-parse HEAD')} --not refs/remotes/origin/main", f.read())
 
     def test_every_new_branch_from_asus_is_judged(self):
         self.work(); self.run_("fetch"); was = self.sh(self.mac, "git for-each-ref refs/asus")
@@ -128,7 +130,11 @@ class Sync(unittest.TestCase):
         self.assertIn("refs/asus/ok", self.sh(self.mac, "git for-each-ref refs/asus"))
         self.sh(self.asus, "git branch -D asus/zz && git branch -f asus/job refs/heads/asus/job~1 && git switch -q asus/ok"); self.work("ok2", "fine", "asus/ok"); was = self.sh(self.mac, "git for-each-ref refs/asus")
         open(f"{self.d}/broken", "w").close(); self.run_("fetch", "could not check"); self.assertEqual(self.sh(self.mac, "git for-each-ref refs/asus"), was)
-        os.remove(f"{self.d}/broken"); self.run_("fetch"); self.assertNotEqual(self.sh(self.mac, "git for-each-ref refs/asus"), was)
+        self.assertEqual(self.sh(self.mac, "git for-each-ref refs/incoming"), ""); os.remove(f"{self.d}/broken")
+        self.sh(self.mac, f"git fetch -q {self.asus} refs/heads/asus/ok:refs/incoming/ok"); open(f"{self.d}/asked", "w").close()  # as a killed run leaves it
+        self.run_("fetch"); self.assertNotEqual(self.sh(self.mac, "git for-each-ref refs/asus"), was); self.assertEqual(self.sh(self.mac, "git for-each-ref refs/incoming"), "")
+        with open(f"{self.d}/asked") as f:
+            self.assertIn("--name=refs/asus/ok", f.read())
 
     def test_send_stops(self):
         self.sh(self.mac, "git commit -q --allow-empty -m three && echo 2 > a"); self.run_("send", "uncommitted"); self.sh(self.mac, "git checkout -q a")

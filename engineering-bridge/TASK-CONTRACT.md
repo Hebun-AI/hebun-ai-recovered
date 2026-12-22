@@ -112,7 +112,7 @@ ve commit'i kendisi denetler.
 ## Hassas veri ve iki yönlü aktarım
 
 - `sync.py send`, `origin/main`'de olmayan commit'leri push kancasının kullandığı Mac korumasından geçirir. Koruma yoksa ya da
-  denetleyemezse gönderim olmaz. `fetch` ve `result` gelen her dalı aynı korumayla tarar; bulgulu dalların hepsi geri alınır.
+  denetleyemezse gönderim olmaz. `fetch` ve `result` gelen her dalı önce ayrı bir yerde aynı korumayla tarar; bulgulu dal adını almaz.
 - Koruma desen ve metin karşılaştırmasıdır. Oturuma veya telefondan yazılan metni görmez: private kayıt içeriği hiçbir ASUS
   görevine veya mesajına yazılmaz.
 - Heby taslağından gelen görev kayıt kimliği (UUID) taşır ve korumaya takılır; nasıl taşınacağı ayrı Director kararıdır.
