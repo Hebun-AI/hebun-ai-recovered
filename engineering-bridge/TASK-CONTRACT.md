@@ -66,8 +66,8 @@ Açık P0 veya P1 varken PASS kabul edilmez. Rapor denetim kaydının yanına ko
 silinen raporu bildirir. Bu, neyin raporlandığını kanıtlar; **kimin yazdığını kanıtlamaz**. Bu yüzden `done` bir yetki değildir:
 `main`'e giden yol Director onaylı PR'dır.
 
-ASUS görevleri `mac/codex` yazmayı sürdürür: oradaki kurulu araç `claude-reviewer`'ı tanımaz. Araç onaylı bir güncellemeyle
-yenilenene kadar ASUS görevi Codex'siz tamamlanamaz.
+ASUS görevinde inceleyici `mac/claude-reviewer` (varsayılan) veya `mac/codex` olur; inceleme Mac'te yapılır, `claude-reviewer`
+ASUS'ta çalışamaz. ASUS'taki kurulu araç ve yürütücü bu sürüme onaylı bir adımla geçene kadar orada yeni görev açılmaz.
 
 ## Görev dosyası
 
@@ -104,10 +104,20 @@ yenilenene kadar ASUS görevi Codex'siz tamamlanamaz.
    görev olur. Taslak yetki taşımaz: yol, komut, süre ve belleği insan doldurur.
 3. Görev dosyası commit edilir, sonra `approve` (Mac, terminal, imza), sonra yalnız `approvals/EB-003.json` commit edilir, `sync.py send`.
 4. ASUS: commit, sonra `hebun-task EB-003 start`, `run 1`, `finish`.
-5. Mac: `sync.py result`, `bridge.py adopt EB-003 --as mac/codex`, `brief`, `review` (raporla). `bridge.py result EB-003` Brain için özet basar.
+5. Mac: `sync.py result`, `bridge.py adopt EB-003 --as mac/claude-reviewer`, `brief`, `review` (raporla). `bridge.py result EB-003` Brain için özet basar.
 
 Araç Hebun'a bağlanmaz: taslağın orada onaylandığını insan beyan eder. Kayıt hakemin beyanıdır; Mac kapsamı, sözleşmeyi
 ve commit'i kendisi denetler.
+
+## Hassas veri ve iki yönlü aktarım
+
+- `sync.py send`, `origin/main`'de olmayan commit'leri push kancasının kullandığı Mac korumasından geçirir. Koruma yoksa ya da
+  denetleyemezse gönderim olmaz. `fetch` ve `result` gelen her dalı aynı korumayla tarar; bulgulu dalların hepsi geri alınır.
+- Koruma desen ve metin karşılaştırmasıdır. Oturuma veya telefondan yazılan metni görmez: private kayıt içeriği hiçbir ASUS
+  görevine veya mesajına yazılmaz.
+- Heby taslağından gelen görev kayıt kimliği (UUID) taşır ve korumaya takılır; nasıl taşınacağı ayrı Director kararıdır.
+- ASUS'un Mac'e önerisi `asus/oneri-*` dalında `engineering-bridge/proposals/` altında düz metindir, `tasks/` altına konmaz ve
+  yetki vermez. İnsan ondan yeni numarayla `owner: mac/claude` görevi yazar. Görev numarasını yalnız Mac verir.
 
 ## İmzalı onay ve yürütücü
 
@@ -121,7 +131,7 @@ commit, veriliş ve bitiş zamanı (en çok 24 saat). ASUS'ta görevi agent değ
   tam o commit için geçmiş olmasını ister.
 - `memory_mb` kopyayı da kapsar (repo yaklaşık 200 MB); ASUS görevinde 512'den az yazılmaz.
 - Agent'ın kendi kabuğunda çalıştırdığı komut kanıt sayılmaz.
-- Mac: `sync.py result`, `bridge.py adopt EB-005 --as mac/codex`. `adopt` yalnız hakemin verdiğini okur ve imzayı, commit'i, yolları, zamanı yeniden denetler.
+- Mac: `sync.py result`, `bridge.py adopt EB-005 --as mac/claude-reviewer`. `adopt` yalnız hakemin verdiğini okur ve imzayı, commit'i, yolları, zamanı yeniden denetler.
 
 **Anahtar.** Yalnız kullanıcı, kendi terminalinde, bir kez. Gizli kısım Secure Enclave'den çıkmaz, her imza Touch ID ister. PIN sorusunda Enter'a basılır:
 

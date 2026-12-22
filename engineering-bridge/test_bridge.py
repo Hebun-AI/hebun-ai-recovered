@@ -116,17 +116,21 @@ class Bridge(unittest.TestCase):
         self.task(owner="mac/claude-reviewer", reviewer="mac/claude"); self.no("owner must be", "check", "EB-001")
         self.task(owner="mac/claude-reviewer", reviewer="mac/claude-reviewer"); self.no("owner must be", "check", "EB-001")
         self.task(reviewer="mac/claude-reviewer2"); self.no("reviewer must be", "check", "EB-001")
-        for o, r in (("asus/claude", "mac/claude-reviewer"), ("mac/claude", "asus/claude-reviewer")):
-            self.task(owner=o, reviewer=r); self.no("ASUS needs mac/codex", "check", "EB-001")
+        for o in ("mac/claude", "asus/claude"):
+            self.task(owner=o, reviewer="asus/claude-reviewer"); self.no("works on the Mac only", "check", "EB-001")
+            self.task(owner=o, reviewer="mac/claude"); self.no("other agent", "check", "EB-001")
+            for r in ("mac/claude-reviewer", "mac/codex"):
+                self.task(owner=o, reviewer=r); self.ok("check", "EB-001")
+        self.task()
         self.in_review(); self.no("only mac/claude-reviewer may", "review", "EB-001", "PASS", who=SECOND); self.no("--as", "cancel", "EB-001", who="mac/claude-reviewer2"); self.no("--as", "cancel", "EB-001", who="x" + PEER)
         self.ok("cancel", "EB-001", who="human"); self.sh("git add -A && git commit -q --allow-empty -m x")
         self.task("EB-002", base=self.sh("git rev-parse HEAD"), reviewer=SECOND); self.ok("start", "EB-002"); self.put("out/b", "2"); self.sh("git add -A && git commit -qm w2"); self.ok("run", "EB-002", "1"); self.ok("finish", "EB-002")
         code = self.ok("brief", "EB-002", who=SECOND).split()[-1]; self.no("only mac/codex may", "review", "EB-002", "PASS", "--brief", code, who=PEER)
         self.ok("review", "EB-002", "PASS", "--brief", code, "--report", self.report(code, i="EB-002"), who=SECOND); self.assertEqual(self.kinds()[-1], "done")
 
-    def test_a_draft_for_asus_still_names_a_reviewer_the_installed_tool_knows(self):
+    def test_a_draft_for_asus_names_the_separate_claude_reviewer(self):
         with open(b.__file__) as f:
-            self.assertIn("owner: asus/claude\\nreviewer: mac/codex", f.read())
+            self.assertIn("owner: asus/claude\\nreviewer: mac/claude-reviewer", f.read())
 
     def test_review_needs_the_contract(self):
         self.task(); self.ok("start", "EB-001"); self.commit(); self.ok("run", "EB-001", "1"); self.ok("finish", "EB-001")
@@ -175,7 +179,7 @@ class Bridge(unittest.TestCase):
             self.take(ref=ref, why="reference")
 
     def test_from_draft_to_asus_and_back(self):
-        here = os.getcwd(); real = b.machine; self.addCleanup(setattr, b, "machine", real); as_ = lambda m: setattr(b, "machine", lambda: m); A, C = "asus/claude", "mac/codex"
+        here = os.getcwd(); real = b.machine; self.addCleanup(setattr, b, "machine", real); as_ = lambda m: setattr(b, "machine", lambda: m); A, C = "asus/claude", PEER
         as_("mac"); self.take(); self.fill(); self.keys(); self.assertEqual(self.approve("onay EB-003", "EB-003"), 1); self.sh("git add engineering-bridge && git commit -qm task")
         self.assertEqual(self.approve("onay EB-003", "EB-003"), 0); [self.assertIn(x, self.shown) for x in (self.sh("git rev-parse HEAD"), "klasor .", "dal asus/eb-003", "out/", "python3 ok.py", self.SRC)]
         self.sh("git add engineering-bridge && git commit -qm approval"); self.no("this machine", "start", "EB-003", who=A)

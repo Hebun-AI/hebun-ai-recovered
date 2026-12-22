@@ -9,7 +9,7 @@
 
 Nothing is merged, pushed or checked out, so no work tree changes. A rewritten branch is refused: forward only.
 """
-import contextlib, fcntl, os, re, subprocess, sys, tempfile
+import contextlib, fcntl, glob, os, re, shutil, subprocess, sys, tempfile
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -20,8 +20,8 @@ PLAIN = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]
 DOOR = [*PLAIN, "-i", os.path.expanduser("~/.ssh/hebun_git"), "-o", "IdentitiesOnly=yes", "-o", "ControlPath=none"]
 
 
-def git(*a, env=None):
-    r = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *a], capture_output=True, text=True, env={**os.environ, **(env or {})})
+def git(*a, env=None, text=None):
+    r = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *a], capture_output=True, text=True, input=text, env={**os.environ, **(env or {})})
     if r.returncode:
         sys.exit(f"refused: git {a[-2] if a[0] == '-c' else a[0]}: {r.stderr.strip()[-400:]}")
     return r.stdout.strip()
@@ -45,14 +45,31 @@ def pack():
     return p
 
 
+def guard(*revs):
+    """The check of the pre-push hook of this Mac, on other commits: True when clean, False with findings. Cannot check = stop."""
+    tool = os.path.expanduser("~/Developer/.hebun-tools/public-guard/outgoing.mjs")
+    node = shutil.which("node") or next(iter(sorted(glob.glob(os.path.expanduser("~/.nvm/versions/node/*/bin/node")), reverse=True)), None)
+    if not node or not os.path.isfile(tool):
+        sys.exit("refused: the content guard of this Mac is not available")
+    r = subprocess.run([node, tool, *revs], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    print(r.stderr.strip(), file=sys.stderr)  # names of files and rules, never a value
+    if r.returncode not in (0, 1):
+        sys.exit("refused: the content guard could not check")
+    return r.returncode == 0
+
+
 def send():
     if git("rev-parse", "--abbrev-ref", "HEAD").startswith("asus/"):
         sys.exit("refused: asus/ branches belong to ASUS")
     head = git("rev-parse", "HEAD")
     if subprocess.run([*PLAIN, HOST, f"cat {BOX}/mac.head"], capture_output=True, text=True).stdout.strip() == head:
         return print(f"already sent {head[:8]}")
+    if not guard(head, "--not", "refs/remotes/origin/main"):
+        sys.exit("refused: nothing was sent; the commits named above hold content that must not leave this Mac")
     with tempfile.TemporaryDirectory() as d:
         pack().main(d)
+        if git("bundle", "list-heads", os.path.join(d, "hebun.bundle")).split()[0] != head:
+            sys.exit("refused: the branch moved during the check")
         with open(os.path.join(d, "hebun.bundle"), "rb") as f:
             subprocess.run([*PLAIN, HOST, f"set -e; umask 027; cat > {BOX}/.part; mv {BOX}/.part {BOX}/mac.bundle; echo {head} > {BOX}/mac.head"], stdin=f, check=True)
     print("sent; on ASUS: python3 engineering-bridge/sync.py take")
@@ -77,11 +94,23 @@ def result():
 
 
 def clean(before, new):
-    for ref, oid in new.items():
-        found, _ = pack().secrets(ref, "--not", "HEAD")
-        if found:
-            git("update-ref", *([ref, before[ref]] if ref in before else ["-d", ref]))
-            sys.exit(f"refused: {ref} at {oid[:8]} looks like it holds a secret in {sorted(found)[:5]}")
+    """Every new ref is judged before anything ends: one left behind would be "nothing new" the next time."""
+    def back(some):
+        git("update-ref", "--stdin", text="".join(f"update {r} {before[r]} {new[r]}\n" if r in before else f"delete {r} {new[r]}\n" for r in some))
+    bad = {}
+    try:
+        for ref, oid in new.items():
+            found, _ = pack().secrets(oid, "--not", "HEAD")
+            if found:
+                bad[ref] = f"looks like it holds a secret in {sorted(found)[:5]}"
+            elif not guard(oid, "--not", "HEAD"):
+                bad[ref] = "holds content that must not be kept here"
+    except BaseException:
+        back(new)
+        raise
+    if bad:
+        back(bad)
+        sys.exit("\n".join(f"refused: {ref} at {new[ref][:8]} {why}" for ref, why in bad.items()))
 
 
 def door():

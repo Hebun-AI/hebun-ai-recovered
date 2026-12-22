@@ -126,8 +126,8 @@ def parse(task_id, text):
         mach, _, agent = str(t[k]).partition("/")
         need(mach in MACHINES and agent in allowed, f"{k} must be <mac|asus>/<{'|'.join(sorted(allowed))}>")
     need(t["owner"].split("/")[1] != t["reviewer"].split("/")[1], "the reviewer must be the other agent")
-    # The tool installed on ASUS does not know this role; it goes once that tool is updated.
-    need(not str(t["reviewer"]).endswith("/claude-reviewer") or (t["owner"].startswith("mac/") and t["reviewer"].startswith("mac/")), "claude-reviewer is for tasks of the Mac; ASUS needs mac/codex")
+    # Its report is read and kept on the Mac, whichever machine did the work.
+    need(t["reviewer"] != "asus/claude-reviewer", "claude-reviewer works on the Mac only: mac/claude-reviewer")
     need(re.fullmatch(r"[\w./-]+", str(t["branch"])) and t["branch"] != "main", "branch must be named and never main")
     need(re.fullmatch(r"[0-9a-f]{40}", str(t["base"])), "base must be a full commit id")
     need(type(t["minutes"]) is int and 1 <= t["minutes"] <= 240, "minutes must be 1..240")
@@ -498,7 +498,7 @@ def take_draft(task_id, ref):
         with open(os.path.join(os.path.dirname(path), f), encoding="utf-8") as g:
             need(ref + " " not in g.read(), f"{ref} is already {f}")
     with open(path, "x", encoding="utf-8") as f:
-        f.write(f"---\nid: {task_id}\nowner: asus/claude\nreviewer: mac/codex\nbranch: asus/{task_id.lower()}\nbase: {git('rev-parse', 'HEAD')}\npaths: []\ncwd: .\n"
+        f.write(f"---\nid: {task_id}\nowner: asus/claude\nreviewer: mac/claude-reviewer\nbranch: asus/{task_id.lower()}\nbase: {git('rev-parse', 'HEAD')}\npaths: []\ncwd: .\n"
                 f"commands: []\nminutes: 0\nmemory_mb: 0\nneeds_approval: []\nsource: {ref} sha256:{text_sha(text)}\n---\n{text}\n\n## Devir\n\n## İnceleme\n")
     return f"{path}\na person fills in paths, commands, minutes and memory_mb; then check, commit, approve, commit the approval, sync.py send"
 
