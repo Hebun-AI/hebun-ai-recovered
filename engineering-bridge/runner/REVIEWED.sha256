@@ -1,7 +1,7 @@
-# Hebun runner: files reviewed by Codex (synthetic ASUS trial TRIAL OK, hebun-runner-trial.MZLXaR). setup.sh since then: REAL_SHA256 gate, TRIAL PATHS line, ExecPaths for the package unit (2026-12-21; Codex READY). test_runner.py: unused task id per test (2026-12-21; Codex READY; ASUS real trial #3 TRIAL OK). bridge.py: sign() verifies its own signature (2026-12-21; Codex PASS).
+# Hebun runner: files reviewed by Codex (synthetic ASUS trial TRIAL OK, hebun-runner-trial.MZLXaR). setup.sh since then: REAL_SHA256 gate, TRIAL PATHS line, ExecPaths for the package unit (2026-12-21; Codex READY). test_runner.py: unused task id per test (2026-12-21; Codex READY; ASUS real trial #3 TRIAL OK). bridge.py: sign() verifies its own signature (2026-12-21; Codex PASS). bridge.py: roles, claude-reviewer and written review report (2026-12-22; separate Claude reviewer). This bridge.py is NOT the one installed on ASUS.
 # Verify from the repository root: shasum -a 256 -c engineering-bridge/runner/REVIEWED.sha256  (Linux: sha256sum -c)
 # real.bundle is not listed: setup.sh trial checks it against REAL_SHA256 = e70a5025984c2d12a2fd50caef207e9db2ca0044a7c80a6328357dc5eb67da7b
-5424b9dbb9dd32246d501cd8644e31a0eff5dae35cf4e6e5f80fb7daeba5c069  engineering-bridge/bridge.py
+4d3c4dee22216e20cf10e9663245e0ca8a069c0b8e5cf9945c3ffda6927d7d42  engineering-bridge/bridge.py
 54daa7308281dad4b1f4b481ee28a19f8d779b8c87a9f758680d540a1e8f94cb  engineering-bridge/runner/gate.py
 21805d8ccc36d538ba75c5ffca357909aac9b6ed00368d107b5cefad0c695eab  engineering-bridge/runner/launch.py
 acc07b357fb4fa642aa665232361c0f6f9c7656d67901197d566a83a82d162fb  engineering-bridge/runner/job.py

@@ -94,6 +94,14 @@ export function workflowViolations(text: string): string[] {
   return v;
 }
 
+/** The public-content guard must run, on the full history, with nothing around it that could swallow its exit code. */
+export function guardViolations(quick: string): string[] {
+  const v: string[] = [];
+  if ((quick.match(/^ {8}run: node scripts\/ci\/public-content-guard\.mjs --ci$/gm) ?? []).length !== 1) v.push("guard step missing or altered");
+  if (!/^ {10}fetch-depth: 0(?:\s+#.*)?$/m.test(quick)) v.push("guard needs the full history");
+  return v;
+}
+
 function workflowChecks(): void {
   assert.ok(existsSync(WORKFLOWS), ".github/workflows exists");
   const files = readdirSync(WORKFLOWS).filter((f) => /\.ya?ml$/.test(f));
@@ -123,6 +131,7 @@ function workflowChecks(): void {
   for (const step of ["npx tsc --noEmit", "npx eslint .", "npx next build", "tests/development-continuity/closure-contract.ts", "tests/ci-quality-gates-1/workflow-firewall.ts", "tests/ci-quality-gates-1/defended-suite-run.ts"]) {
     assert.ok(quick.includes(`run: ${step}`) || quick.includes(`run: node --import tsx ${step}`), `quick runs ${step}`);
   }
+  assert.deepEqual(guardViolations(quick), [], "quick runs the public-content guard on every commit of the pull request");
   const targeted = job(ci, "ci.yml", "targeted");
   assert.match(targeted, /^ {4}name: targeted \(scope-composition, live-map, TB1\)$/m, "targeted keeps its check name");
   for (const test of ["tests/google-capability-scope-repair-1/scope-composition.ts", "tests/live-map-experience/bite-proofs.ts", "tests/tb1-trust-boundary/bite-proofs.ts"]) {
@@ -178,7 +187,15 @@ function negativeControls(): void {
     const violations = workflowViolations(text);
     assert.ok(violations.some((x) => expected.test(x)), `${label}: rejected by its own rule, got ${JSON.stringify(violations)}`);
   }
-  console.log(`PASS negative controls: ${Object.keys(mutants).length} mutated workflows rejected`);
+  const guard = "run: node scripts/ci/public-content-guard.mjs --ci";
+  for (const [label, text] of Object.entries({
+    "guard removed": real.replace(guard, "run: true"), "guard masked": real.replace(guard, `${guard} || true`),
+    "guard commented out": real.replace(guard, `# ${guard}`), "shallow history": real.replace(/^ {10}fetch-depth: 0 # the guard.*\n/m, ""),
+  })) {
+    assert.notEqual(text, real, `${label}: the mutation applies`);
+    assert.notDeepEqual(guardViolations(text.slice(text.indexOf("  quick:"), text.indexOf("  targeted:"))), [], `${label}: rejected`);
+  }
+  console.log(`PASS negative controls: ${Object.keys(mutants).length} mutated workflows and 4 guard mutants rejected`);
 }
 
 interface Exclusion { readonly file: string; readonly class: string; readonly risk: string; readonly reason: string; readonly reassess: string }

@@ -88,7 +88,7 @@ gönderimleri silinir, kullanım kaydı kalır. Paketler (yaklaşık 620 MB) roo
 
 ## Kalan sınırlar
 
-- Testi agent yazar; geçen test işin doğruluğunu kanıtlamaz. Codex incelemesi ve insan kararı bunun içindir.
+- Testi agent yazar; geçen test işin doğruluğunu kanıtlamaz. Ayrı inceleyici ve insan kararı bunun içindir.
 - İş içindeki kod kendi çıkış kodunu yanıltabilir; kayda, deponun geri kalanına veya başka göreve ulaşamaz.
 - Agent hesabı Anthropic'e veri gönderebilir; hakem bunu engellemez.
 - Root, çekirdek ve systemd açığı kapsam dışıdır. Mac'teki araç değiştirilmişse imza ekranı yanıltabilir (bkz. `TASK-CONTRACT.md`).

@@ -11,7 +11,8 @@
 # Runs on every pull request update. Neither job may be skipped or masked: no job-level `if`, no
 # continue-on-error (both refused by the firewall), so a red step is a red check.
 #
-# quick    — typecheck, lint, production build, continuity, workflow checks, bite-proof watchdog self-test.
+# quick    — public-content guard, typecheck, lint, production build, continuity, workflow checks,
+#            bite-proof watchdog self-test.
 # targeted — the regressions Package 3 repaired, on a disposable PostgreSQL: scope-composition and the
 #            live-map and TB1 bite-proofs. Fails the run.
 #
@@ -48,6 +49,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0 # the guard reads every commit of the pull request
           persist-credentials: false
 
       - name: Set up Node
@@ -56,6 +58,10 @@ jobs:
           node-version: 24.16.0
           cache: npm
           cache-dependency-path: apps/dashboard/package-lock.json
+
+      # First, and without dependencies: new keys, addresses and record ids stop the merge.
+      - name: Public content guard
+        run: node scripts/ci/public-content-guard.mjs --ci
 
       - name: Install dependencies (no install scripts)
         run: npm ci --ignore-scripts --no-audit --no-fund
