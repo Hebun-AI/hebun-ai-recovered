@@ -27,11 +27,15 @@ for (const message of [
   `AI ile ${E} hazırla`, `Yapay zeka kullanmadan ${E} hazırla`, "Create an action plan with AI training for the sales department",
   /* mentions: asked too, and that is all that happens */
   "İş planını özetle", `${E} istemiyorum`, "What does action plan mean?", "Departman toplantısı için plan yap",
+  "The meeting is planned for Monday.", "Toplantı planlandı mı?", "Planımız iptal oldu.", "Is planning hard?",
+  /* ordinary wordings that a list of request phrases missed (final review, 2026-12-24) */
+  "Create plan for Engineering", "Plan the next quarter", "I want to plan for Engineering", "Can you help with planning for Engineering?",
+  "Plans for Engineering?", "Replan Engineering", "Engineering'in planı ne olmalı?", "aksiyonplanı hazırla",
 ]) assert.equal(recognizePlanIntent(message), "ask", JSON.stringify(message.slice(-90)));
 
 for (const message of [
   "Merhaba, bugün nasılsın?", "Yarınki toplantı saat 14:30'da mı?", "Bu iş çok güzel oldu.", "What should we post this week?",
-  "The meeting is planned for Monday.", "Toplantı planlandı mı?", "Planımız iptal oldu.", "I want to visit the planet Mars.", "Is planning hard?", "Yapay zeka nedir?", "Yapay zeka ile bir resim fikri ver.", "Bugün ne yapmalıyız?",
+  "I want to visit the planet Mars.", "The plane is late.", "Water the plants.", "A plank of wood", "Planör nedir?", "Explanation, please.", "Yapay zeka nedir?", "Yapay zeka ile bir resim fikri ver.", "Bugün ne yapmalıyız?",
   /* someone else's words */
   `"${E} hazırla" ne demek?`, `“${E} hazırla” cümlesi doğru mu?`, `«${E} hazırla» cümlesi doğru mu?`,
   `\`\`\`\n${E} hazırla\n\`\`\`\nBu kod ne yapıyor?`, `> ${E} hazırla.\nBunu kim yazdı?`,

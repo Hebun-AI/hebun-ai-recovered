@@ -18,8 +18,9 @@
  * plan, or a plan with AI. Until the person answers, nothing is read and no model is called. `/plan`
  * is the way to plan without being asked.
  *
- * The phrases below only decide whether the question is worth asking. One too many costs a click; one
- * missing leaves the message in ordinary chat, where every message goes anyway. Quoted text, code and
+ * The test is therefore the word itself: any word built on "plan" raises the question, whatever the
+ * sentence does with it. A list of request wordings missed ordinary ones ("Plan the next quarter").
+ * One question too many costs a click. Quoted text, code and
  * `>` lines are someone else's words and do not raise it. Turkish typed without its letters
  * ("aksiyon plani") counts the same.
  *
@@ -39,14 +40,12 @@ const plain = (text: string) => fold(text).normalize("NFD").replace(/\p{M}/gu, "
 const phrase = (source: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${source})`, "u");
 
 const PLANNING = [
-  /* "is plan…" needs a Turkish ending: without its letters "iş" is the English "is". */
-  phrase("(?:aksiyon|eylem|calisma) ?plan|is ?plan[il]"),
-  phrase("plan\\p{L}*\\s+(?:(?:bana|bize|bir)\\s+)?(?:hazirla|olustur|cikar|yap(?!ay))"),
+  /* Every word built on "plan", in both languages; not plane, planet, plant, plank, planar or planör. */
+  phrase("(?:re)?plan(?![ekt]|ar|or)"),
+  /* Typed as one word: "aksiyonplanı". */
+  phrase("(?:aksiyon|eylem|calisma|is)plan"),
   phrase("oncelik\\p{L}*\\s+(?:\\p{L}+\\s+)?belirle|onceliklendir"),
-  phrase("plan\\p{L}*\\s+(?:ist[ei]|lazim|gerek|ihtiyac|oner)"),
-  phrase("planla(?:(?!\\p{L})|r mis|yal|yab|sana|mak iste|mam)"),
-  phrase("(?:make|prepare|create|build|write|draft|generate|develop|need|want|like|suggest|propose|(?:give|show) (?:me|us)|put together|come up with) (?:(?:me|us) )?(?:an?|the|our|my|some) (?:[\\p{L}'’-]+ ){0,3}plan(?!\\p{L})"),
-  phrase("(?:action|work)[ -]plan|set (?:the |our )?priorities|plan of action|plan (?:the |our )?(?:[\\p{L}'’-]+ )?work|plan (?:this|next|the|our) (?:week|month|quarter|sprint)|prioriti[sz]e"),
+  phrase("set (?:the |our )?priorities|prioriti[sz]e"),
 ];
 /** Open questions: about planning only beside an organizational-work word. */
 const OPEN_QUESTION = phrase("ne yapmaliyiz|ne yapmamiz gerek|what should we do");
