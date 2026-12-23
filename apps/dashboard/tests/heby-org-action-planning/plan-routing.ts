@@ -19,7 +19,7 @@ for (const message of [
   "satis departmani icin aksiyon plani hazirla", "ENGİNEERİNG İÇİN AKSİYON PLANI HAZIRLA", "isleri incele ve oncelikleri belirle",
   "Prepare the marketing department's action plan", "Show me an action plan for the marketing department",
   "Create a plan of action for the sales department", "Can you prioritize the marketing work?",
-  "Make a plan for Engineering", "I need a plan for Engineering", "Prepare the weekly marketing plan", "Can you plan this week?",
+  "Make a plan for Engineering", "I need a plan for Engineering", "I'd like a plan for Engineering", "Show me a plan for Engineering", "Prepare the weekly marketing plan", "Can you plan this week?",
   "Engineering işlerini planla", "engineering islerini planlar misin", "Bu haftayı planla", "İşleri önceliklendir", "Make an action  plan", "Set priorities for Engineering", "Engineering için bir plan istiyorum",
   /* a request beside something else */
   `${E} hazırla:\n- CI kırık\n- iki iş bekliyor`, `Şunu çevir: ${E} hazırla`, `${E} hazırla. Vazgeçtim, gerek yok.`, `${REPORT}${E} hazırla.`,

@@ -1016,10 +1016,10 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
       setPaletteIndex(0);
       setPaletteDismissed(false);
       /* Editing the message withdraws the choices about its earlier text: a click must never send the old one. */
-      const edited = session.routed !== null && session.composer.startsWith(session.routed.text) && !value.startsWith(session.routed.text);
+      const returned = session.routed !== null && session.composer.startsWith(session.routed.text);
       patch({
         composer: value,
-        ...(session.routed?.state === "ask" ? { routed: null, commandOutput: null } : edited ? { routed: null } : {}),
+        ...(session.routed?.state === "ask" ? { routed: null, commandOutput: null } : returned ? { routed: null } : {}),
       });
     },
     onSubmit: () => void submitInput(),

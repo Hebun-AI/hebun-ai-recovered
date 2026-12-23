@@ -163,8 +163,8 @@ async function behaviour(): Promise<void> {
     await pick(view, label);
     assert.deepEqual([view().commandOutput?.title, view().composerValue], ["Which department?", WITH_AI], label);
     /* Edited now: the old text can no longer be sent by a click. The refusal stays readable. */
-    view().onComposerChange("Prepare an action plan for Sales");
-    assert.deepEqual([view().outputChoices, view().commandOutput?.title], [[], "Which department?"]);
+    view().onComposerChange(`${WITH_AI} For Sales.`);
+    assert.deepEqual([view().outputChoices, view().commandOutput?.title], [[], "Which department?"], "adding to it counts as an edit");
     if (before) answers[action] = before; else delete answers[action];
   }
   calls.length = 0;

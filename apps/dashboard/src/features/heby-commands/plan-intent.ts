@@ -45,7 +45,7 @@ const PLANNING = [
   phrase("oncelik\\p{L}*\\s+(?:\\p{L}+\\s+)?belirle|onceliklendir"),
   phrase("plan\\p{L}*\\s+(?:ist[ei]|lazim|gerek|ihtiyac|oner)"),
   phrase("planla(?:(?!\\p{L})|r mis|yal|yab|sana|mak iste|mam)"),
-  phrase("(?:make|prepare|create|build|write|draft|generate|develop|need|want|suggest|propose|give (?:me|us)|put together|come up with) (?:(?:me|us) )?(?:an?|the|our|my|some) (?:[\\p{L}'’-]+ ){0,3}plan(?!\\p{L})"),
+  phrase("(?:make|prepare|create|build|write|draft|generate|develop|need|want|like|suggest|propose|(?:give|show) (?:me|us)|put together|come up with) (?:(?:me|us) )?(?:an?|the|our|my|some) (?:[\\p{L}'’-]+ ){0,3}plan(?!\\p{L})"),
   phrase("(?:action|work)[ -]plan|set (?:the |our )?priorities|plan of action|plan (?:the |our )?(?:[\\p{L}'’-]+ )?work|plan (?:this|next|the|our) (?:week|month|quarter|sprint)|prioriti[sz]e"),
 ];
 /** Open questions: about planning only beside an organizational-work word. */
