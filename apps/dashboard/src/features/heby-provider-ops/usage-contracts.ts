@@ -6,17 +6,18 @@
  *   RECORDED PROVIDER USAGE = durably persisted, provider-REPORTED token counts,
  *   belonging to the requesting tenant, written from a REAL provider transport.
  *
- * It is NOT spend, not cost, not money, not a bill, not "what the provider charged",
- * and not "everything that ever happened". R2F.1 adds no pricing, no currency and no
- * budget, so no field here carries any of those and none may be derived from these.
+ * It is NOT spend, not money, not a bill, not "what the provider charged", and not
+ * "everything that ever happened". No field here is an amount. TD-11 (Director-approved)
+ * lets a surface show an ESTIMATE beside these counts; it is computed in `model-cost.ts`
+ * from list prices and is always labelled an estimate.
  *
  * ── WHY EVERY TOTAL IS A LOWER BOUND ─────────────────────────────────────────
  *
- * A provider call and its local record are two separate things. `persistExchange`
- * runs AFTER the HTTP call returns, in its own transaction, and swallows failure into
- * an honest `durable: false`. So a provider request can succeed — money leaves the
+ * A provider call and its local record are two separate things. The usage row is written
+ * AFTER the HTTP call returns. So a provider request can succeed — money leaves the
  * account — while no row is ever written: a timeout after the provider already
- * charged, a crash between the response and the commit, a persistence error.
+ * charged, a crash between the response and the commit, a persistence error. TD-11 counts
+ * those as `unrecordedCalls`, from the authorization written before every call.
  *
  * Nothing downstream can recover those. An aggregation over what WAS recorded can
  * therefore only ever be a floor, never the true total, and every surface built on
@@ -66,11 +67,18 @@ export interface RecordedUsageTotals {
   readonly fullyMeasuredCalls: number;
   /** Of those, rows missing at least one count. Never folded into a zero. */
   readonly unknownTokenRows: number;
-  /** Sum of input tokens over fully measured rows. */
+  /** Of `unknownTokenRows`, calls that ended before any answer came back. */
+  readonly failedCalls: number;
+  /** Sum of uncached input tokens over fully measured rows. */
   readonly inputTokens: number;
   /** Sum of output tokens over fully measured rows. */
   readonly outputTokens: number;
-  /** `inputTokens + outputTokens`. A LOWER BOUND — see the header. */
+  /** Prompt-cache tokens, which the provider reports beside the input count, never inside it. */
+  readonly cacheWriteTokens: number;
+  readonly cacheReadTokens: number;
+  /** Provider-run web searches, billed per search. Unknown for calls older than TD-11. */
+  readonly webSearches: number;
+  /** Input, cache and output tokens together. A LOWER BOUND — see the header. */
   readonly totalTokens: number;
 }
 
@@ -83,7 +91,7 @@ export interface RecordedUsageGroup extends RecordedUsageTotals {
  * The tenant's recorded provider usage.
  *
  * Dimensions are limited to the ones the approved surfaces actually consume
- * (`/director/provider-matrix` and Heby `/usage`). Per-user, per-conversation and
+ * (`/director/provider-matrix`, Plan & Usage and Heby `/usage`). Per-user, per-conversation and
  * per-hour are deliberately absent: the columns would support them, but a dimension
  * with no reader is analytics infrastructure, not a capability.
  */
@@ -93,6 +101,20 @@ export interface RecordedProviderUsage {
   readonly byModel: readonly RecordedUsageGroup[];
   /** UTC calendar days (`YYYY-MM-DD`), newest first. See the aggregation module. */
   readonly byDay: readonly RecordedUsageGroup[];
+  /** What the call was for: conversation, planning, research, agent work. */
+  readonly byPurpose: readonly RecordedUsageGroup[];
+  /** Calls allowed out that left no usage record at all. Their tokens are unknown, never zero. */
+  readonly unrecordedCalls: number;
+  /** Live image and video generations. Kept apart: other providers, other prices, no estimate. */
+  readonly media: RecordedMediaUsage;
+}
+
+export interface RecordedMediaUsage {
+  readonly calls: number;
+  /** Of those, calls whose provider reported token counts. Video providers report none. */
+  readonly measuredCalls: number;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
 }
 
 export type RecordedProviderUsageUnavailableReason =
@@ -111,8 +133,12 @@ export function emptyRecordedUsageTotals(): RecordedUsageTotals {
     recordedCalls: 0,
     fullyMeasuredCalls: 0,
     unknownTokenRows: 0,
+    failedCalls: 0,
     inputTokens: 0,
     outputTokens: 0,
+    cacheWriteTokens: 0,
+    cacheReadTokens: 0,
+    webSearches: 0,
     totalTokens: 0,
   };
 }
@@ -124,5 +150,5 @@ export function emptyRecordedUsageTotals(): RecordedUsageTotals {
  * row of zeroes, which reads as "measured, and it was zero" — a different claim.
  */
 export function hasNoRecordedUsage(usage: RecordedProviderUsage): boolean {
-  return usage.totals.recordedCalls === 0;
+  return usage.totals.recordedCalls === 0 && usage.unrecordedCalls === 0 && usage.media.calls === 0;
 }

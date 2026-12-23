@@ -3,15 +3,14 @@
  *
  * A READ-ONLY presentation of `readRecordedProviderUsage`. It holds no state, calls no action,
  * and offers no control: there is nothing here to turn on, no budget to set, and no limit to
- * raise, because R2F.1 ships none of those.
+ * raise.
  *
  * ── WHAT IT IS CAREFUL NOT TO SAY ────────────────────────────────────────────
  *
- * No currency, no price, no cost, no budget, no quota, no percentage-of-anything. Hebun holds
- * no pricing for any model, so a money figure here could only be invented. Every label says
- * RECORDED, and the footer states the two ways the number is a floor rather than a fact — a
- * provider call whose local record never landed is invisible to this surface, and a call the
- * provider did not fully report is counted apart instead of summed as zero.
+ * The one money figure (TD-11, Director-approved) is an ESTIMATE from list prices and says so with
+ * its date. It is never called a bill, a charge or a balance, and a model without a known price is
+ * named as not estimated. Calls without a usage record and calls the provider did not fully report
+ * are counted apart instead of summed as zero.
  *
  * A server component on purpose: the numbers are derived server-side from durable rows, so
  * there is no reason for any of this to reach the client as behaviour.
@@ -29,6 +28,16 @@ import {
   hasNoRecordedUsage,
   type RecordedProviderUsageRead,
 } from "@/features/heby-provider-ops/usage-contracts";
+import { MODEL_PRICES_CHECKED_ON } from "@/features/heby-provider-ops/model-cost";
+import { estimateRecordedCost, formatEstimatedUsd } from "@/features/heby-provider-ops/usage-cost";
+
+const PURPOSE_LABEL: Readonly<Record<string, string>> = {
+  assistance: "Conversation",
+  "work-planning": "AI plans",
+  "agent-origination": "Agent proposals",
+  "relevance-selection": "Relevance selection",
+  research: "Research",
+};
 
 /**
  * How many recent UTC days the card shows. The aggregation seam returns every day it found;
@@ -75,7 +84,9 @@ export function RecordedUsageCard({ read }: { read: RecordedProviderUsageRead })
     );
   }
 
-  const { totals, byModel, byDay } = read.usage;
+  const { totals, byModel, byDay, byPurpose, unrecordedCalls, media } = read.usage;
+  const cost = estimateRecordedCost(byModel);
+  const costLeavesOut = cost.unpricedCalls + totals.unknownTokenRows + unrecordedCalls;
   const recentDays = byDay.slice(0, RECENT_DAYS_SHOWN);
 
   return (
@@ -111,15 +122,57 @@ export function RecordedUsageCard({ read }: { read: RecordedProviderUsageRead })
               />
             </div>
 
-            <Metric
-              label="Calls the provider did not fully report"
-              value={n(totals.unknownTokenRows)}
-              hint={
-                totals.unknownTokenRows === 0
-                  ? "Every recorded call carries both an input and an output count."
-                  : "Counted here and deliberately left out of the token sums — an unreported count is not a zero."
-              }
-            />
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+              <Metric
+                label="Estimated cost"
+                value={formatEstimatedUsd(cost.usd)}
+                hint={
+                  `List prices checked ${MODEL_PRICES_CHECKED_ON}. Not a bill.` +
+                  (costLeavesOut > 0 ? ` Leaves out ${n(costLeavesOut)} calls that were not measured or have no known price.` : "")
+                }
+              />
+              <Metric
+                label="Prompt cache tokens"
+                value={n(totals.cacheReadTokens + totals.cacheWriteTokens)}
+                hint={`${n(totals.cacheReadTokens)} read · ${n(totals.cacheWriteTokens)} written`}
+              />
+              <Metric label="Web searches" value={n(totals.webSearches)} hint="Counted since usage records began." />
+              <Metric
+                label="Not measured"
+                value={n(totals.unknownTokenRows + unrecordedCalls)}
+                hint={`${n(totals.failedCalls)} failed before an answer · ${n(totals.unknownTokenRows - totals.failedCalls)} not fully reported · ${n(unrecordedCalls)} with no usage record. Left out of the token sums, never counted as zero.`}
+              />
+            </div>
+
+            <div className="flex min-w-0 flex-col gap-2">
+              <span className="text-[0.7rem] font-semibold uppercase tracking-wide text-fg-muted">
+                By purpose ({byPurpose.length})
+              </span>
+              <ul className="flex flex-col gap-1">
+                {byPurpose.map((group) => (
+                  <li
+                    key={group.key}
+                    className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-lg border border-border bg-surface-raised/40 px-3 py-2"
+                  >
+                    <span className="min-w-0 break-words text-xs font-medium text-fg">
+                      {PURPOSE_LABEL[group.key] ?? group.key}
+                    </span>
+                    <span className="text-xs tabular-nums text-fg-secondary">
+                      {n(group.recordedCalls)} call{group.recordedCalls === 1 ? "" : "s"} ·{" "}
+                      {n(group.totalTokens)} recorded token{group.totalTokens === 1 ? "" : "s"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {media.calls > 0 ? (
+              <Metric
+                label="Image and video generations"
+                value={n(media.calls)}
+                hint={`${n(media.measuredCalls)} reported tokens: ${n(media.inputTokens)} input · ${n(media.outputTokens)} output. Not in the totals or the estimate above.`}
+              />
+            ) : null}
 
             <div className="flex min-w-0 flex-col gap-2">
               <span className="text-[0.7rem] font-semibold uppercase tracking-wide text-fg-muted">
@@ -175,13 +228,13 @@ export function RecordedUsageCard({ read }: { read: RecordedProviderUsageRead })
 
       <CardFooter className="flex flex-col items-start gap-1 text-[0.7rem] leading-4 text-fg-muted">
         <p>
-          These totals are a lower bound. A provider request that succeeded while its local record
-          failed to persist consumed real resources and left no row, and nothing here can recover
-          it.
+          These totals are a lower bound. Tokens of a call that was not measured are unknown, and
+          nothing here can recover them.
         </p>
         <p>
-          Hebun holds no pricing for any model, so no monetary cost is shown or derivable from
-          these numbers. No budget or limit is attached to them.
+          The cost is an estimate from the provider&apos;s public list prices, including calls made on
+          your organization&apos;s own provider key. Only the provider can say what it
+          charged. No budget or limit is attached to these numbers.
         </p>
       </CardFooter>
     </Card>

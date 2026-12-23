@@ -73,6 +73,8 @@ import {
   hasNoRecordedUsage,
   type RecordedProviderUsageRead,
 } from "@/features/heby-provider-ops/usage-contracts";
+import { MODEL_PRICES_CHECKED_ON } from "@/features/heby-provider-ops/model-cost";
+import { estimateRecordedCost, formatEstimatedUsd } from "@/features/heby-provider-ops/usage-cost";
 /*
  * `hasConnectedSecurityFeed` is deliberately NOT imported any more. It answers "is any class
  * connected", which this command was using to answer "is a live feed connected" — two different
@@ -104,7 +106,7 @@ import { readOriginationAvailability } from "@/features/origination-availability
 import { composeActionPlan, PLAN_PROVENANCE } from "./action-plan";
 import { readOrganizationAuthority } from "@/features/organization-authority/read-organization.server";
 import { ORGANIZATION_STRUCTURE_UNAVAILABLE, type OrganizationStructure } from "@/features/organization-authority/contracts";
-import { planClarificationLines, PLAN_NO_DEPARTMENT_NAMED, PLAN_INTENT_PROVENANCE, PLAN_INTENT_TITLE, resolvePlanDepartment } from "./plan-intent";
+import { planClarificationLines, PLAN_INTENT_PROVENANCE, PLAN_INTENT_TITLE, resolvePlanDepartment } from "./plan-intent";
 import {
   observeRecordedActHistory,
   observeSubjectActHistory,
@@ -134,7 +136,7 @@ export interface HebyReadCommandInput {
    * one argument. It only makes the read STRICTER: the department must be resolved against
    * Organization Authority before anything is planned. It grants nothing.
    */
-  readonly phrasing?: "natural-language" | "natural-language-if-department";
+  readonly phrasing?: "natural-language";
 }
 
 export interface HebyReadCommandDeps {
@@ -234,18 +236,17 @@ const KNOWLEDGE_CLOSING = [
  * R2F.1 — the honest closing note for a recorded-usage read.
  *
  * It states the three things an operator would otherwise have to infer: that these are counts
- * the provider reported and Hebun stored rather than an account balance, that a call whose
- * record never landed is invisible here, and that no money figure exists anywhere to convert
- * them into. Written as a floor, on purpose — see the aggregation module's header.
+ * the provider reported and Hebun stored rather than an account balance, that an unmeasured
+ * call's tokens are unknown, and that a cost is an estimate from list prices (TD-11). Written as a floor, on purpose — see the aggregation module's header.
  */
 const USAGE_CLOSING = [
   "These are RECORDED totals: token counts the provider reported and Hebun durably stored. They are not a bill, not a charge, and not an account balance.",
-  "They are a lower bound. A provider request that succeeded while its local record failed to persist spent real resources and left no row, and nothing here can recover it.",
-  "Hebun holds no pricing for any model, so no monetary cost is shown or derivable from this. There is no budget and no limit attached to these numbers.",
+  "They are a lower bound. Tokens of a call that was not measured are unknown, and nothing here can recover them.",
+  `Any cost shown is an estimate from the provider's public list prices, checked ${MODEL_PRICES_CHECKED_ON}. Only the provider can say what it charged. There is no budget and no limit attached to these numbers.`,
 ] as const;
 
 const USAGE_PROVENANCE =
-  "Durable conversation records, scoped to your tenant. Provider-reported token counts only — no price, no currency, no budget.";
+  "Durable model call records, scoped to your tenant. Provider-reported token counts; cost is an estimate, no budget.";
 
 /**
  * Render one Knowledge record with its own provenance and standing intact.
@@ -505,10 +506,6 @@ export async function runHebyReadCommand(
         // The message names the department; Organization Authority decides whether it is one.
         const structure = await (deps.readStructure ?? readStructureThroughAuthority)(tenant);
         const resolution = resolvePlanDepartment(scope, structure);
-        if (resolution.kind === "unnamed" && input.phrasing === "natural-language-if-department") {
-          // An explicit planning phrase about no department of this organization: not a plan request.
-          return { status: "rejected", reason: PLAN_NO_DEPARTMENT_NAMED };
-        }
         if (resolution.kind !== "resolved") {
           return unavailable(slash, PLAN_INTENT_TITLE, planClarificationLines(resolution), PLAN_INTENT_PROVENANCE);
         }
@@ -656,7 +653,7 @@ export async function runHebyReadCommand(
         ], USAGE_PROVENANCE);
       }
 
-      const { totals, byModel, byDay } = read.usage;
+      const { totals, byModel, byDay, unrecordedCalls } = read.usage;
       if (hasNoRecordedUsage(read.usage)) {
         return ok(slash, "Recorded provider usage", [
           "Your organization has no recorded provider usage.",
@@ -667,6 +664,8 @@ export async function runHebyReadCommand(
       }
 
       const n = (value: number) => value.toLocaleString("en-US");
+      const cost = estimateRecordedCost(byModel);
+      const costLeavesOut = cost.unpricedCalls + totals.unknownTokenRows + unrecordedCalls;
       return ok(
         slash,
         "Recorded provider usage",
@@ -678,6 +677,8 @@ export async function runHebyReadCommand(
           totals.unknownTokenRows === 0
             ? `Calls whose token counts the provider did not fully report: 0. Every recorded call carries both counts.`
             : `Calls whose token counts the provider did not fully report: ${n(totals.unknownTokenRows)}. They are counted here and deliberately left out of the token sums — an unreported count is not a zero.`,
+          `Calls allowed out that left no usage record: ${n(unrecordedCalls)}.`,
+          `Estimated cost at list prices: ${formatEstimatedUsd(cost.usd)}${costLeavesOut > 0 ? `, leaving out ${n(costLeavesOut)} calls that were not measured or have no known price` : ""}.`,
           "",
           `By model (${byModel.length}):`,
           ...byModel.map(

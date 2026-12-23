@@ -7,7 +7,7 @@
  *   dispatch → the AP-3 safety cap: today's ceiling and the admissions it counted (measured rows).
  *   tokens   → R2F.1 recorded provider usage (a lower bound, never a bill).
  *
- * No price, currency, invoice or total-due exists anywhere in Hebun, so none is derived here. Every
+ * No price, invoice or total-due is derived here; the usage card labels its own cost an estimate (TD-11). Every
  * read is keyed by the session, never by input; nothing is written.
  */
 import { and, eq } from "drizzle-orm";

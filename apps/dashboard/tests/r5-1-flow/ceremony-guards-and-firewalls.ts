@@ -347,11 +347,16 @@ function phaseFirewalls(): void {
 
   /* R2F.1 UNCHANGED — still tenant-scoped by SQL predicate, still read-only, still `live` only. */
   const usage = codeOf(read("src/features/heby-provider-ops/provider-usage-aggregation.server.ts"));
-  assert.ok(usage.includes('"messages"."tenant_id" = '), "the usage query keeps its tenant predicate");
+  /* TD-11 — the seam selects from the shared definition of a recorded call; both carry the tenant. */
+  assert.ok(usage.includes('"calls"."tenant_id" = '), "the usage query keeps its tenant predicate");
+  assert.ok(usage.includes("recordedModelCalls(tenant.tenantId)"), "and passes the session tenant to the shared read");
   for (const forbidden of ["insert", "update ", "delete "]) {
     assert.ok(!usage.toLowerCase().includes(forbidden), `usage aggregation must stay read-only (${forbidden})`);
   }
-  assert.ok(usage.includes("REAL_PROVIDER_TRANSPORT"), "the live-transport filter is intact");
+  assert.ok(
+    codeOf(read("src/features/governance-audit/model-call-usage-read.server.ts")).includes("REAL_PROVIDER_TRANSPORT"),
+    "the live-transport filter is intact",
+  );
 
   /* R3B UNCHANGED — the double read before dispatch, and no send. */
   const control = codeOf(read("src/features/action-execution/execution-control.server.ts"));

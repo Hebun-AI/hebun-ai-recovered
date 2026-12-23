@@ -30,7 +30,7 @@ import { HebyTurnList, type HebyTurnView } from "./heby-turns";
 import { HebyVisualizer, type HebyPresenceState } from "./heby-visualizer";
 import { HebyComposer } from "./heby-composer";
 import type { HebyVoiceView } from "./heby-voice-control";
-import type { HebyCommandOutput, HebyConversationFacts } from "./use-heby-conversation";
+import type { HebyCommandOutput, HebyConversationFacts, HebyOutputChoice } from "./use-heby-conversation";
 
 export interface HebyQuickPanelProps {
   /** The workspace the operator is on. Resolved through the closed registry, never scraped. */
@@ -53,6 +53,7 @@ export interface HebyQuickPanelProps {
   readonly voice?: HebyVoiceView;
   readonly notice: { readonly tone: "warn"; readonly text: string } | null;
   readonly commandOutput: HebyCommandOutput | null;
+  readonly outputChoices?: readonly HebyOutputChoice[];
   readonly facts: HebyConversationFacts;
   readonly composerValue: string;
   readonly suggestions: readonly string[];
@@ -252,6 +253,7 @@ export function HebyQuickPanel(props: HebyQuickPanelProps) {
           asking={props.busy}
           notice={props.notice}
           commandOutput={props.commandOutput}
+          outputChoices={props.outputChoices}
           facts={props.facts}
           paletteItems={props.paletteItems}
           paletteIndex={props.paletteIndex}

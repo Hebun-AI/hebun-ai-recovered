@@ -295,11 +295,10 @@ async function main(): Promise<void> {
   assert.match(action, /runAiOperationalPlan\(\{ message \}, \{ resolveTenant: resolveTenantContext \}\)/, "the action passes the message and the session tenant resolver — nothing else");
 
   /* ── 15 · 16 · /plan AND NATURAL-LANGUAGE PLANNING UNCHANGED; the AI path is explicit only. ──── */
-  assert.equal(recognizePlanIntent("Engineering için aksiyon planı hazırla."), "plan-if-department");
-  assert.equal(recognizePlanIntent("Engineering departmanı için aksiyon planı hazırla."), "plan");
-  assert.equal(recognizePlanIntent(MESSAGE), "ai-plan");
-  assert.equal(recognizePlanIntent("AI ile konuşalım"), "none", "AI without a planning request is ordinary conversation");
-  assert.equal(recognizePlanIntent("detail ile aksiyon planı"), "plan-if-department", "'ai' inside a word is not a request for AI");
+  /* TD-10 — naming AI starts nothing: every message that mentions a plan is asked about, and a plan with AI is a choice. */
+  assert.equal(recognizePlanIntent(MESSAGE), "ask");
+  assert.equal(recognizePlanIntent("Engineering departmanı için aksiyon planı hazırla."), "ask");
+  assert.equal(recognizePlanIntent("AI ile konuşalım"), "none", "AI without a plan is ordinary conversation");
   const read_server = codeOf(read("src/features/heby-commands/read-commands.server.ts"));
   assert.ok(!read_server.includes("ai-operational-plan"), "the /plan read never reaches the AI runtime");
 

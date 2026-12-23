@@ -22,7 +22,7 @@ import {
 export const metadata = { title: "AI Usage — Platform Admin" };
 
 /*
- * Recorded provider usage only: live calls on assistant messages and the token counts the provider
+ * Recorded provider usage only: every live model call on record and the token counts the provider
  * itself reported. No estimate, no cost (no billing source exists), no prompt or output text.
  */
 export default async function AdminUsagePage() {

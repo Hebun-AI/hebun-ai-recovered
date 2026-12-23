@@ -178,7 +178,7 @@ export default async function PlanUsagePage({ searchParams }: { searchParams?: P
         </h2>
         <p className="text-xs text-fg-muted">
           Period: all recorded history for your organization, with recent UTC days below. Token counts are what the
-          provider reported and Hebun recorded — a lower bound, never an estimate and never a bill.
+          provider reported and Hebun recorded — a lower bound. The cost is an estimate, never a bill.
         </p>
         <RecordedUsageCard read={recorded} />
       </section>

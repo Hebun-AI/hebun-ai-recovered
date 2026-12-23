@@ -84,8 +84,9 @@ test("admin readers are new modules, not modes of released tenant-scoped readers
     imports.filter((i) => !["drizzle-orm", "@/db/client.server", "@/db/schema", "@/features/auth/types/authentication-result"].includes(i!)).sort(),
     [
       "@/features/agent-identity/in-service",
+      /* TD-11 — the shared definition of a recorded model call replaced the bare transport predicate. */
+      "@/features/governance-audit/model-call-usage-read.server",
       "@/features/governance-audit/operator-authority-audit.server",
-      "@/features/heby-provider-ops/usage-contracts",
       "@/features/operator-authority/admin-access.server",
     ],
     "only pure rules, contracts, the access decision and the audit writer",

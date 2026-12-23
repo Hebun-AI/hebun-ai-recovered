@@ -1,75 +1,71 @@
 /*
  * heby-commands/plan-intent.ts — NATURAL-LANGUAGE ACTION PLANNING: reaching `/plan` without the slash.
  *
- * PURE. No I/O, no model. Two deterministic decisions, made in two places:
+ * PURE. No I/O, no model. Three deterministic decisions:
  *
- *   recognizePlanIntent      on the client, BEFORE the conversation path: is this ordinary message
- *                            plainly a request for an organizational action plan?
+ *   recognizePlanIntent      on the client, BEFORE the conversation path: does the message MENTION
+ *                            planning? If so the person is asked what they want.
+ *   planRouteOf              once they have chosen a plan: can it be made, or is it about a work domain?
  *   resolvePlanDepartment    on the server, inside the `/plan` read: which of THIS organization's
  *                            recorded departments does the message name? Answered by Organization
  *                            Authority's structure, never by guessing from the words.
  *
- * ── WHY NO MODEL ─────────────────────────────────────────────────────────────
+ * ── HEBY ASKS, IT DOES NOT GUESS (Director decision, 2026-12-23) ─────────────
  *
- * EAI-B2 withholds work records from the external model, so a model cannot plan over them. A
- * recognized message never reaches the model at all: it runs the released `/plan` read, the same
- * handler, the same two reads and the same composer. Recognition is routing, not authority — the
- * read re-resolves the tenant from the session and is refused without one.
+ * Whether a sentence asks for a plan, talks about one or only quotes one cannot be read reliably
+ * from its words: three review rounds each found ordinary sentences that a rule sent to the wrong
+ * place. So nothing here decides that. A message that mentions planning gets one question: chat, a
+ * plan, or a plan with AI. Until the person answers, nothing is read and no model is called. `/plan`
+ * is the way to plan without being asked.
  *
- * ── WHAT IS NOT A PLANNING REQUEST ───────────────────────────────────────────
+ * The phrases below only decide whether the question is worth asking. One too many costs a click; one
+ * missing leaves the message in ordinary chat, where every message goes anyway. Quoted text, code and
+ * `>` lines are someone else's words and do not raise it. Turkish typed without its letters
+ * ("aksiyon plani") counts the same.
  *
- * A planning phrase plus an organizational-work word ("departman", "işler", "work") is a planning
- * request. An explicit planning phrase alone ("aksiyon planı hazırla", "prepare an action plan") is
- * one only IF the message names one of this organization's departments: the server checks, and when
- * none is named the message goes to the conversation exactly as before — so "an action plan for my
- * Instagram campaign" is still answered as a conversation. A department name alone is never a
- * planning request. A message about a WORK DOMAIN is refused with the reason: `/plan` filters by
- * department only, and a domain is not a department.
+ * ── A WORK DOMAIN IS NOT A DEPARTMENT ────────────────────────────────────────
+ *
+ * A plan about a WORK DOMAIN is refused with the reason: `/plan` filters by department only.
  */
 import type { OrganizationStructure } from "@/features/organization-authority/contracts";
 
-/**
- * `ai-plan` — the same planning request with an EXPLICIT request for AI ("AI ile", "yapay zeka",
- * "with AI"). It never comes from a planning phrase alone, so `/plan` and every message that reached
- * it before are untouched. It goes to its own server action, never to the `/plan` read.
- */
-export type PlanIntent = "none" | "plan" | "plan-if-department" | "work-domain" | "ai-plan";
-
-/** The read's answer when an explicit planning phrase names no department: hand the message back to the conversation. */
-export const PLAN_NO_DEPARTMENT_NAMED = "no-department-named";
+export type PlanIntent = "none" | "ask";
 
 /** Lowercase without the Turkish dotted-İ artefact ("İ".toLowerCase() is "i" + a combining dot). */
 const fold = (text: string) => text.replace(/İ/g, "i").toLowerCase();
-/** A phrase that starts at a word boundary. `\b` is ASCII-only, so Turkish letters need a lookbehind. */
+/** Folded further to plain letters, so "aksiyon planı" and "aksiyon plani" read the same. */
+const plain = (text: string) => fold(text).normalize("NFD").replace(/\p{M}/gu, "").replace(/ı/g, "i");
+/** A phrase that starts at a word edge. */
 const phrase = (source: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${source})`, "u");
 
-/** Explicit planning phrases: enough on their own when the message also names a department. */
-const EXPLICIT_PLANNING = [
-  phrase("(?:aksiyon|eylem|çalışma|iş) ?plan"),
-  phrase("plan\\p{L}*\\s+(?:hazırla|oluştur|çıkar|yap)"),
-  phrase("öncelik\\p{L}*\\s+belirle"),
-  phrase("action plan|work plan|plan (?:the |our )?work|prioriti[sz]e"),
+const PLANNING = [
+  /* "is plan…" needs a Turkish ending: without its letters "iş" is the English "is". */
+  phrase("(?:aksiyon|eylem|calisma) ?plan|is ?plan[il]"),
+  phrase("plan\\p{L}*\\s+(?:(?:bana|bize|bir)\\s+)?(?:hazirla|olustur|cikar|yap(?!ay))"),
+  phrase("oncelik\\p{L}*\\s+(?:\\p{L}+\\s+)?belirle|onceliklendir"),
+  phrase("plan\\p{L}*\\s+(?:ist[ei]|lazim|gerek|ihtiyac|oner)"),
+  phrase("planla(?:(?!\\p{L})|r mis|yal|yab|sana|mak iste|mam)"),
+  phrase("(?:make|prepare|create|build|write|draft|generate|develop|need|want|suggest|propose|give (?:me|us)|put together|come up with) (?:(?:me|us) )?(?:an?|the|our|my|some) (?:[\\p{L}'’-]+ ){0,3}plan(?!\\p{L})"),
+  phrase("(?:action|work)[ -]plan|set (?:the |our )?priorities|plan of action|plan (?:the |our )?(?:[\\p{L}'’-]+ )?work|plan (?:this|next|the|our) (?:week|month|quarter|sprint)|prioriti[sz]e"),
 ];
-/** Open questions: a planning request only beside an organizational-work word. */
-const OPEN_PLANNING = [phrase("ne yapmalıyız|ne yapmamız gerek|what should we do")];
-const ORGANIZATIONAL_WORK = [
-  phrase("departman|department"),
-  phrase("iş(?:ler|leri|lerini|lerin|lerinin|lerimiz)?(?![\\p{L}])"),
-  phrase("çalışma ?plan"),
-  phrase("work(?![\\p{L}])"),
-];
-const WORK_DOMAIN = phrase("work ?domain|iş alan|domain");
-/** An explicit request that a model take part. "ai" alone is matched only as a whole word. */
-const EXPLICIT_AI = phrase("ai(?![\\p{L}\\p{N}])(?:\\s+ile|\\s+destekli|-assisted|-powered)|yapay zek[aâ]\\p{L}*|(?:with|using|use) ai(?![\\p{L}\\p{N}])");
+/** Open questions: about planning only beside an organizational-work word. */
+const OPEN_QUESTION = phrase("ne yapmaliyiz|ne yapmamiz gerek|what should we do");
+const ORGANIZATIONAL_WORK = phrase("departman|department|is(?:ler\\p{L}*)?(?!\\p{L})|work(?!\\p{L})");
+const WORK_DOMAIN = phrase("work ?domain|is alan|domain");
 
+/* Each pattern stops at its own opening mark, so a long run of unclosed quotes stays linear. */
+const QUOTED = [/```(?:(?!```)[\s\S])*(?:```|$)/g, /"[^"]*"/g, /“[^“”]*”/g, /„[^„“”]*[“”]/g, /«[^«»]*»/g, /^\s*>.*$/gm];
+const ownWords = (message: string) => plain(QUOTED.reduce((text, pattern) => text.replace(pattern, " "), message)).replace(/\s+/g, " ");
+
+/** Does the message mention planning, so that the person is asked what they want? */
 export function recognizePlanIntent(message: string): PlanIntent {
-  const text = fold(message);
-  const explicit = EXPLICIT_PLANNING.some((p) => p.test(text));
-  const work = ORGANIZATIONAL_WORK.some((p) => p.test(text));
-  if (!(explicit || (work && OPEN_PLANNING.some((p) => p.test(text))))) return "none";
-  if (WORK_DOMAIN.test(text)) return "work-domain";
-  if (EXPLICIT_AI.test(text)) return "ai-plan";
-  return work ? "plan" : "plan-if-department";
+  const own = ownWords(message);
+  return PLANNING.some((p) => p.test(own)) || (OPEN_QUESTION.test(own) && ORGANIZATIONAL_WORK.test(own)) ? "ask" : "none";
+}
+
+/** Once the person has chosen a plan, with or without AI: a work domain cannot be planned for. */
+export function planRouteOf(message: string): "plan" | "work-domain" {
+  return WORK_DOMAIN.test(ownWords(message)) ? "work-domain" : "plan";
 }
 
 export const PLAN_INTENT_TITLE = "Action plan · which department?";

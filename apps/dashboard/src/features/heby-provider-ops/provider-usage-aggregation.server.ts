@@ -4,18 +4,15 @@
  *
  * ── WHAT CHANGED AND WHAT DID NOT ────────────────────────────────────────────
  *
- * The measurement already existed. Since R2D, `persistExchange` has written the
- * provider-reported token counts onto the assistant `messages` row along with the
- * tenant, provider, model, transport, correlation id and provider request id. Every
- * one of those columns was written correctly and then never read by anything.
- *
- * This module adds the missing link and only that link: it reads what is already
- * there. It does not measure, does not re-measure, does not estimate, does not
- * reconcile, and does not price. Persistence is untouched.
+ * This module reads what is already recorded. It does not measure, does not estimate
+ * and does not price. Until TD-11 it read assistant `messages` only, so planning,
+ * research, agent work and rejected answers were missing. It now selects from the one
+ * definition of a recorded call (`recordedModelCalls`), which counts each call once
+ * whichever records it left.
  *
  * ── TENANT-SCOPED BY PREDICATE, NOT BY CALLER DISCIPLINE ─────────────────────
  *
- * The single query carries `tenant_id = <session tenant>`. There is no unscoped read,
+ * Every query carries `tenant_id = <session tenant>`. There is no unscoped read,
  * no "all tenants" mode, and no parameter through which a caller could ask about
  * another tenant. `tenantId` reaches this module only as a server-internal argument
  * derived from an authenticated `TenantContext`; it is never part of a client contract.
@@ -25,17 +22,18 @@
  * No insert, update, delete or mutating transaction appears here. No transport is
  * imported, no provider is contacted, no network is touched, and nothing is written —
  * including no audit row: reading a total is not a governed state transition, and the
- * `messages` rows are already the evidence.
+ * call records are already the evidence.
  *
  * Server-only.
  */
 import { sql } from "drizzle-orm";
 import { getControlPlaneDb, type ControlPlaneDatabase } from "@/db/client.server";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
+import { recordedModelCalls, unrecordedModelCalls } from "@/features/governance-audit/model-call-usage-read.server";
 import {
-  REAL_PROVIDER_TRANSPORT,
   UNLABELLED_USAGE_KEY,
   emptyRecordedUsageTotals,
+  type RecordedMediaUsage,
   type RecordedProviderUsage,
   type RecordedProviderUsageRead,
   type RecordedUsageGroup,
@@ -71,7 +69,7 @@ function resolveUsageDbOrNull(): ControlPlaneDatabase | null {
 }
 
 /**
- * One (provider, model, UTC day) bucket as PostgreSQL returns it.
+ * One (provider, model, purpose, UTC day) bucket as PostgreSQL returns it.
  *
  * Every numeric arrives as a string: `count()` and `sum()` are `bigint`/`numeric`, and
  * the node-postgres driver hands those back as strings rather than lossy JS numbers.
@@ -82,10 +80,15 @@ interface UsageBucketRow {
   readonly provider: string | null;
   readonly model: string | null;
   readonly day: string | null;
+  readonly purpose: string | null;
   readonly recordedCalls: string | number;
   readonly fullyMeasuredCalls: string | number;
+  readonly failedCalls: string | number;
   readonly inputTokens: string | number;
   readonly outputTokens: string | number;
+  readonly cacheWriteTokens: string | number;
+  readonly cacheReadTokens: string | number;
+  readonly webSearches: string | number;
 }
 
 /** A driver string/number into a safe non-negative integer. Anything unusable → 0. */
@@ -105,36 +108,24 @@ function addTotals(into: MutableTotals, bucket: UsageBucketRow): void {
    * and cannot drift from two independently-computed aggregates.
    */
   into.unknownTokenRows += Math.max(0, recorded - measured);
+  into.failedCalls += toCount(bucket.failedCalls);
   into.inputTokens += toCount(bucket.inputTokens);
   into.outputTokens += toCount(bucket.outputTokens);
+  into.cacheWriteTokens += toCount(bucket.cacheWriteTokens);
+  into.cacheReadTokens += toCount(bucket.cacheReadTokens);
+  into.webSearches += toCount(bucket.webSearches);
 }
 
-interface MutableTotals {
-  recordedCalls: number;
-  fullyMeasuredCalls: number;
-  unknownTokenRows: number;
-  inputTokens: number;
-  outputTokens: number;
-}
+type MutableTotals = { -readonly [K in keyof RecordedUsageTotals]: number };
 
 function newMutableTotals(): MutableTotals {
-  return {
-    recordedCalls: 0,
-    fullyMeasuredCalls: 0,
-    unknownTokenRows: 0,
-    inputTokens: 0,
-    outputTokens: 0,
-  };
+  return { ...emptyRecordedUsageTotals() };
 }
 
 function sealTotals(t: MutableTotals): RecordedUsageTotals {
   return {
-    recordedCalls: t.recordedCalls,
-    fullyMeasuredCalls: t.fullyMeasuredCalls,
-    unknownTokenRows: t.unknownTokenRows,
-    inputTokens: t.inputTokens,
-    outputTokens: t.outputTokens,
-    totalTokens: t.inputTokens + t.outputTokens,
+    ...t,
+    totalTokens: t.inputTokens + t.cacheWriteTokens + t.cacheReadTokens + t.outputTokens,
   };
 }
 
@@ -175,12 +166,13 @@ function groupBy(
  * ── THE QUERY ────────────────────────────────────────────────────────────────
  *
  * One statement, grouped at the finest granularity any surface needs
- * (provider × model × UTC day). The result set is bounded by the CARDINALITY of those
+ * (provider × model × purpose × UTC day). The result set is bounded by the CARDINALITY of those
  * dimensions rather than by the number of messages, so this does not grow into a
  * "select every row and sum it in JavaScript" as history accumulates. The coarser
- * views are folded from those buckets in memory — one round trip, not four.
+ * views are folded from those buckets in memory. Two more bounded statements count the calls
+ * that left no record and the media generations.
  *
- * No index is proposed. At the present scale a sequential scan over `messages` is the
+ * No index is proposed. At the present scale a sequential scan over the recorded calls is the
  * honest answer, and an index added before any query had ever run would be a guess.
  *
  * ── WHY THE `filter` CLAUSES, AND WHY THE `coalesce` IS SAFE ─────────────────
@@ -213,26 +205,50 @@ export async function readRecordedProviderUsage(
   const db = (deps.getDb ?? resolveUsageDbOrNull)();
   if (!db) return { status: "unavailable", reason: "persistence-not-configured" };
 
-  const measured = sql`"messages"."input_tokens" is not null and "messages"."output_tokens" is not null`;
+  const measured = sql`"input_tokens" is not null and "output_tokens" is not null`;
+  const sumOf = (column: string) => sql`coalesce(sum(${sql.identifier(column)}) filter (where ${measured}), 0)`;
 
   const statement = sql`
     select
-      "messages"."provider"                                          as "provider",
-      "messages"."model"                                             as "model",
-      to_char("messages"."created_at" at time zone 'UTC', 'YYYY-MM-DD') as "day",
-      count(*)                                                       as "recordedCalls",
-      count(*) filter (where ${measured})                            as "fullyMeasuredCalls",
-      coalesce(sum("messages"."input_tokens")  filter (where ${measured}), 0) as "inputTokens",
-      coalesce(sum("messages"."output_tokens") filter (where ${measured}), 0) as "outputTokens"
-    from "messages"
-    where "messages"."tenant_id" = ${tenant.tenantId}
-      and "messages"."transport" = ${REAL_PROVIDER_TRANSPORT}
-    group by "provider", "model", "day"`;
+      "provider", "model", "purpose",
+      to_char("created_at" at time zone 'UTC', 'YYYY-MM-DD') as "day",
+      count(*)                                               as "recordedCalls",
+      count(*) filter (where ${measured})                    as "fullyMeasuredCalls",
+      count(*) filter (where "outcome" = 'failed')           as "failedCalls",
+      ${sumOf("input_tokens")}       as "inputTokens",
+      ${sumOf("output_tokens")}      as "outputTokens",
+      ${sumOf("cache_write_tokens")} as "cacheWriteTokens",
+      ${sumOf("cache_read_tokens")}  as "cacheReadTokens",
+      ${sumOf("searches")}       as "webSearches"
+    from ${recordedModelCalls(tenant.tenantId)}
+    where "calls"."tenant_id" = ${tenant.tenantId}
+    group by "provider", "model", "purpose", "day"`;
+
+  const mediaStatement = sql`
+    select count(*) as "calls", count("provider_input_tokens") as "measuredCalls",
+      coalesce(sum("provider_input_tokens"), 0) as "inputTokens",
+      coalesce(sum("provider_output_tokens"), 0) as "outputTokens"
+    from "media_generation_invocations"
+    where "tenant_id" = ${tenant.tenantId} and "transport" = 'live'`;
 
   let buckets: readonly UsageBucketRow[];
+  let unrecordedCalls: number;
+  let media: RecordedMediaUsage;
   try {
-    const executed = await db.execute(statement);
+    const [executed, unrecorded, generated] = await Promise.all([
+      db.execute(statement),
+      db.execute(unrecordedModelCalls(tenant.tenantId)),
+      db.execute(mediaStatement),
+    ]);
     buckets = executed.rows as unknown as readonly UsageBucketRow[];
+    const count = (row: unknown, key: string) => toCount((row as Record<string, string | number> | undefined)?.[key]);
+    unrecordedCalls = count(unrecorded.rows[0], "unrecordedCalls");
+    media = {
+      calls: count(generated.rows[0], "calls"),
+      measuredCalls: count(generated.rows[0], "measuredCalls"),
+      inputTokens: count(generated.rows[0], "inputTokens"),
+      outputTokens: count(generated.rows[0], "outputTokens"),
+    };
   } catch {
     return { status: "unavailable", reason: "read-failed" };
   }
@@ -245,6 +261,9 @@ export async function readRecordedProviderUsage(
     byProvider: groupBy(buckets, (b) => b.provider ?? UNLABELLED_USAGE_KEY, "by-volume"),
     byModel: groupBy(buckets, (b) => b.model ?? UNLABELLED_USAGE_KEY, "by-volume"),
     byDay: groupBy(buckets, (b) => b.day ?? UNLABELLED_USAGE_KEY, "newest-first"),
+    byPurpose: groupBy(buckets, (b) => b.purpose ?? UNLABELLED_USAGE_KEY, "by-volume"),
+    unrecordedCalls,
+    media,
   };
 
   return { status: "read", usage };
