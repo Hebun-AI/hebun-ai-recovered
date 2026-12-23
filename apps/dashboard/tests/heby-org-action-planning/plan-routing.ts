@@ -31,11 +31,12 @@ for (const message of [
   /* ordinary wordings that a list of request phrases missed (final review, 2026-12-24) */
   "Create plan for Engineering", "Plan the next quarter", "I want to plan for Engineering", "Can you help with planning for Engineering?",
   "Plans for Engineering?", "Replan Engineering", "Engineering'in planı ne olmalı?", "aksiyonplanı hazırla",
+  "workplan for Engineering", "masterplan hazırla", "Need a gameplan for Sales", "haftalıkplan yap", "aylıkplan lazım", "yolplanı çıkar", "Unplanned work today",
 ]) assert.equal(recognizePlanIntent(message), "ask", JSON.stringify(message.slice(-90)));
 
 for (const message of [
   "Merhaba, bugün nasılsın?", "Yarınki toplantı saat 14:30'da mı?", "Bu iş çok güzel oldu.", "What should we post this week?",
-  "I want to visit the planet Mars.", "The plane is late.", "Water the plants.", "A plank of wood", "Planör nedir?", "Explanation, please.", "Yapay zeka nedir?", "Yapay zeka ile bir resim fikri ver.", "Bugün ne yapmalıyız?",
+  "I want to visit the planet Mars.", "The plane is late.", "Water the plants.", "A plank of wood", "Planör nedir?", "Explanation, please.", "Ekip toplandı.", "Kaplan Bey aradı.", "Masraflar hesaplandı.", "Yapay zeka nedir?", "Yapay zeka ile bir resim fikri ver.", "Bugün ne yapmalıyız?",
   /* someone else's words */
   `"${E} hazırla" ne demek?`, `“${E} hazırla” cümlesi doğru mu?`, `«${E} hazırla» cümlesi doğru mu?`,
   `\`\`\`\n${E} hazırla\n\`\`\`\nBu kod ne yapıyor?`, `> ${E} hazırla.\nBunu kim yazdı?`,
@@ -47,7 +48,7 @@ for (const message of ["Engineering work domain için plan hazırla.", "Engineer
 assert.equal(planRouteOf(`${E} hazırla, notta "work domain" yazıyor`), "plan", "a quoted domain is not the person's");
 
 /* Linear on hostile input: it runs in the browser on every message. */
-for (const unit of ["„", "“", "«", '"', "```", "plan ", "oncelik ", "aksiyon ", "\n> "]) {
+for (const unit of ["„", "“", "«", '"', "```", "plan ", "oncelik ", "aksiyon ", "\n> ", "\n", " "]) {
   const began = performance.now();
   recognizePlanIntent(unit.repeat(Math.ceil(50_000 / unit.length)));
   assert.ok(performance.now() - began < 1_000, `50,000 characters of ${JSON.stringify(unit)} took ${Math.round(performance.now() - began)} ms`);

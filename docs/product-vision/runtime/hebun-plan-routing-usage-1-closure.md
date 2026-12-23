@@ -40,7 +40,8 @@ sentences, which showed that no wording rule would settle it. The Director then 
 - "Not measured" also counts a call that is still running, and older calls that were allowed and then refused before sending.
 - Image and video generations are counted separately and are not in the estimate.
 - A message that only talks about a plan is asked about too; that costs one click. The question is raised by any
-  word built on "plan"; a request that uses no such word and sets no priorities goes to ordinary chat.
+  word that starts with "plan" and by common compounds typed as one word ("workplan"); a request that uses neither
+  and sets no priorities goes to ordinary chat.
 - After a plan was shown, "Answer in chat instead" sends the original message; text typed since stays in the composer.
 - A plan request that fails after the person opened a new conversation returns its text and the refusal there.
 - A plan about a "domain" is refused as before, even when the message also names a department. The text returns to the person.

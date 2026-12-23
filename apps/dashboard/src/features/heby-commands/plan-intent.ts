@@ -18,7 +18,7 @@
  * plan, or a plan with AI. Until the person answers, nothing is read and no model is called. `/plan`
  * is the way to plan without being asked.
  *
- * The test is therefore the word itself: any word built on "plan" raises the question, whatever the
+ * The test is therefore the word itself: any word that starts with "plan" raises the question, whatever the
  * sentence does with it. A list of request wordings missed ordinary ones ("Plan the next quarter").
  * One question too many costs a click. Quoted text, code and
  * `>` lines are someone else's words and do not raise it. Turkish typed without its letters
@@ -40,10 +40,10 @@ const plain = (text: string) => fold(text).normalize("NFD").replace(/\p{M}/gu, "
 const phrase = (source: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${source})`, "u");
 
 const PLANNING = [
-  /* Every word built on "plan", in both languages; not plane, planet, plant, plank, planar or planör. */
-  phrase("(?:re)?plan(?![ekt]|ar|or)"),
-  /* Typed as one word: "aksiyonplanı". */
-  phrase("(?:aksiyon|eylem|calisma|is)plan"),
+  /* A word that starts with "plan", in both languages, or one of these compounds typed as one word
+     ("aksiyonplanı", "workplan"). Not plane, planet, plant, plank, planar or planör; and not every word
+     that contains "plan": "toplandı", "kaplan" and "explanation" have nothing to do with planning. */
+  phrase("(?:aksiyon|eylem|calisma|is|yol|ekip|proje|gunluk|haftalik|aylik|yillik|work|game|master|sprint|project|re|pre|un)?plan(?![ekt]|ar|or)"),
   phrase("oncelik\\p{L}*\\s+(?:\\p{L}+\\s+)?belirle|onceliklendir"),
   phrase("set (?:the |our )?priorities|prioriti[sz]e"),
 ];
@@ -53,7 +53,7 @@ const ORGANIZATIONAL_WORK = phrase("departman|department|is(?:ler\\p{L}*)?(?!\\p
 const WORK_DOMAIN = phrase("work ?domain|is alan|domain");
 
 /* Each pattern stops at its own opening mark, so a long run of unclosed quotes stays linear. */
-const QUOTED = [/```(?:(?!```)[\s\S])*(?:```|$)/g, /"[^"]*"/g, /“[^“”]*”/g, /„[^„“”]*[“”]/g, /«[^«»]*»/g, /^\s*>.*$/gm];
+const QUOTED = [/```(?:(?!```)[\s\S])*(?:```|$)/g, /"[^"]*"/g, /“[^“”]*”/g, /„[^„“”]*[“”]/g, /«[^«»]*»/g, /^[^\S\n]*>.*$/gm];
 const ownWords = (message: string) => plain(QUOTED.reduce((text, pattern) => text.replace(pattern, " "), message)).replace(/\s+/g, " ");
 
 /** Does the message mention planning, so that the person is asked what they want? */
