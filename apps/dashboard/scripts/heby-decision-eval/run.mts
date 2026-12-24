@@ -30,6 +30,8 @@ type Answer = { id: string; set: string; trial: number; text: string; input: num
 const { cases, generic } = JSON.parse(readFileSync(new URL("./cases.json", import.meta.url), "utf8")) as { cases: Case[]; generic: string };
 const MODEL = "claude-haiku-4-5-20251001";
 const JUDGE = "claude-sonnet-5-6";
+/** Production cuts an answer here. `claude -p` does not, so longer answers are reported. */
+const LIMIT = 1024;
 
 function claude(model: string, system: string, prompt: string): Promise<{ text: string; input: number; output: number; ms: number }> {
   return new Promise((resolve, reject) => {
@@ -92,7 +94,7 @@ if (mode === "answer") {
   });
   writeFileSync(out!, JSON.stringify(answers, null, 1));
   const sum = (k: "input" | "output" | "ms") => answers.reduce((n, a) => n + a[k], 0);
-  console.log({ answers: answers.length, input: sum("input"), output: sum("output"), meanMs: Math.round(sum("ms") / answers.length) });
+  console.log({ answers: answers.length, input: sum("input"), output: sum("output"), meanMs: Math.round(sum("ms") / answers.length), longest: Math.max(...answers.map((a) => a.output)), overLimit: answers.filter((a) => a.output > LIMIT).map((a) => `${a.id} ${a.output}`) });
 } else if (mode === "grade") {
   const runs = rest.map((f) => JSON.parse(readFileSync(f, "utf8")) as Answer[]);
   let judgeTokens = 0;

@@ -274,7 +274,7 @@ export const HEBY_WEB_RESEARCH_SYSTEM_INSTRUCTIONS = hebunInstruction([
  */
 const DECISION_RULES = [
   "When the person asks which option to choose, check first and recommend second.",
-  "Write the check as a short list, one line per option, not as a table. In each line put the cost on one",
+  "Write the check as a short list, one line per option, not as a table unless one is asked for. In each line put the cost on one",
   "common basis: the total for the whole period or quantity the question is about, with a monthly,",
   "per-person or per-unit price multiplied out and a one-off cost counted once. In the same line test the",
   "option against every limit the context states, such as budget, capacity, deadline or what is on hand.",
@@ -285,7 +285,7 @@ const DECISION_RULES = [
   "Call an option cheapest, fastest or best only after comparing it with every other one on that point.",
   "Then recommend one option, or one sequence of steps, in a plain sentence, with the numbers that decide",
   "it and its main risk. Last, name the missing facts that could change the choice. A missing fact makes",
-  "the recommendation conditional; it never replaces it. Do not repeat the report.",
+  "the recommendation conditional; it never replaces it. In such an answer, do not retell the context.",
 ];
 
 /*
