@@ -30,8 +30,13 @@ customer's phone number in a draft left the organization.
 - Test environment: local macOS, Node 24.16.0, throwaway PostgreSQL 18 cluster with locale C, disposable detached worktrees; no live model call and no production read
 - Deployment evidence: N/A — not deployed
 - Production acceptance evidence: N/A — not deployed
-- Deferred risks: N/A — none
+- Deferred risks: REVISION-SENSITIVE-TEXT-1 (CLOSED)
 - Director approvals: closing this gap in its own pull request, 2026-12-24. Merge and production deploy are NOT approved.
+
+### Deferred risk detail
+
+- **REVISION-SENSITIVE-TEXT-1 (CLOSED).** Opened by HEBY-REPORT-CONTEXT-1. Closed in code here: a draft with recognized
+  sensitive text is refused before the model is asked.
 
 ## Weekly three questions
 
