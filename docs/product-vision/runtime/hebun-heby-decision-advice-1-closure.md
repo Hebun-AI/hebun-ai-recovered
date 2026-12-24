@@ -16,32 +16,42 @@ back in a test set, with one more: it called an option that broke the stated bud
 
 ## Result
 
-Three answers for each case and instruction, model `claude-haiku-4-5`, graded without knowing which instruction wrote them.
+Three answers for each case and instruction, model `claude-haiku-4-5`. "Before" and "first wording" were graded together,
+shuffled and unlabelled. The review then narrowed two sentences; "released wording" is that text, graded on its own.
 
-| Holdout cases | Before | After |
-|---|---|---|
-| Checks passed | 26 of 54 | 44 of 54 |
-| Answers with one clear recommendation | 3 of 9 | 8 of 9 |
-| Answers with no wrong statement | 2 of 9 | 4 of 9 |
+| Holdout cases | Before | First wording | Released wording |
+|---|---|---|---|
+| Checks passed | 26 of 54 | 44 of 54 | 38 of 54 |
+| Venue, licence, oven (18 each) | 7, 5, 14 | 12, 16, 14 | 13, 12, 13 |
+| Answers with one clear recommendation | 3 of 9 | 8 of 9 | 7 of 9 |
+| Answers with no wrong statement | 2 of 9 | 4 of 9 | 3 of 9 |
 
-The development cases went from 30 to 38 of 54; answers with no wrong statement stayed at 1 of 9.
+The development cases went from 30 to 38 and then 43 of 54. Both wordings meet the rule. The gap between them is within
+what three answers for each case can swing.
 
 ## Scope and limits
 
 - Arithmetic is still often wrong. The instruction improves the order of the reasoning, not the calculation.
 - The set is small and the grader is a model; part of its failures were read and held. Read the result as a direction.
-- The holdout answers have now been read. A next round needs new holdout cases.
+- The holdout is weak evidence. One author wrote the cases and the instruction, so the author knew the holdout reports,
+  though not the answers to them, while writing. The answers were read before the released wording was measured. A next
+  round needs new holdout cases, best written by someone else.
+- No case covers an ordinary question that asks for no choice.
+- A limit is still broken at times: one of the three venue answers recommended a room that is too small. One oven answer asked back
+  instead of recommending.
+- Production cuts an answer at 1,024 output tokens and the evaluation does not. None of the 18 answers in the released
+  wording was longer; the longest had 901. A longer report could still reach the limit, and the recommendation comes last.
 - The test request holds the report alone; production adds other sources.
-- About 276 more input tokens for each general message, and answers about 13 percent longer on the holdout cases.
+- About 290 more input tokens for each general message. Holdout answers average 557 output tokens, 550 before.
 
 ## Closure Contract (v1)
 
 - Phase: HEBY-DECISION-ADVICE-1
 - Owner: `apps/dashboard/src/features/heby-answer/model-answer.server.ts` with `apps/dashboard/scripts/heby-decision-eval/run.mts`
 - Reached state: VERIFIED
-- Implementation commit: 1a1d8cf3
-- Verification level: V3 — the history rule decides what text crosses to an external provider, so the full suite runs on the pull request
-- Verification evidence: the 94 tests that touch this area pass, the database ones over a disposable cluster; tsc and eslint clean. The new history test turns red when the rule is removed. The evaluation above met its rule. Not run locally: the full suite and the bite-proof files, which run on the pull request. This change was not reviewed separately
+- Implementation commit: 707c3dda
+- Verification level: V3 — the history rule decides what text crosses to an external provider, so the full suite is started on the pull request by its label
+- Verification evidence: the 94 tests that touch this area pass, the database ones over a disposable cluster; tsc and eslint clean. The new history test turns red when the rule is removed. The evaluation above met its rule. A separate review on 2026-12-25 found no P0 and three P1: the output limit, the weight given to the holdout, and a full suite that had not been started. The first two are answered above; the third by the label. The corrections were not reviewed again. Not run locally: the full suite and the bite-proof files
 - Test environment: local macOS, Node 24, throwaway PostgreSQL 18 cluster with locale C; the evaluation used the local `claude` command with invented reports; no production call for this change
 - Deployment evidence: N/A — not deployed
 - Production acceptance evidence: N/A — not deployed
