@@ -5855,7 +5855,8 @@ re-graded here.
 | PUBLIC-GUARD-BRIDGE-REVIEWER-1 | VERIFIED | `docs/product-vision/runtime/hebun-public-guard-bridge-reviewer-1-closure.md` |
 | PLAN-ROUTING-USAGE-1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-plan-routing-usage-1-closure.md` |
 | GROUNDING-PROVENANCE-ONCE-1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-grounding-provenance-once-1-closure.md` |
-| HEBY-REPORT-CONTEXT-1 | VERIFIED | `docs/product-vision/runtime/hebun-heby-report-context-1-closure.md` |
+| HEBY-REPORT-CONTEXT-1 | DEPLOYED | `docs/product-vision/runtime/hebun-heby-report-context-1-closure.md` |
+| REVISION-SENSITIVE-TEXT-1 | VERIFIED | `docs/product-vision/runtime/hebun-revision-sensitive-text-1-closure.md` |
 
 ---
 
@@ -6126,4 +6127,4 @@ before §16.1 are not yet indexed (Phase B).
 | USAGE-ADMIN-UNRECORDED-1 | PLAN-ROUTING-USAGE-1 | `docs/product-vision/runtime/hebun-plan-routing-usage-1-closure.md` | Measurement completeness | DEFERRED | Director decision to extend the admin usage page |
 | USAGE-ACTIVITY-ROWS-1 | PLAN-ROUTING-USAGE-1 | `docs/product-vision/runtime/hebun-plan-routing-usage-1-closure.md` | Activity legibility | DEFERRED | Production numbers observed after release, then a decision |
 | REPORT-CONTEXT-PRODUCTION-1 | HEBY-REPORT-CONTEXT-1 | `docs/product-vision/runtime/hebun-heby-report-context-1-closure.md` | Production evidence | DEFERRED | A release, then one question about one report and its usage record |
-| REVISION-SENSITIVE-TEXT-1 | HEBY-REPORT-CONTEXT-1 | `docs/product-vision/runtime/hebun-heby-report-context-1-closure.md` | External AI disclosure | DEFERRED | Director decision to refuse a draft holding sensitive text, or to warn before revising it |
+| REVISION-SENSITIVE-TEXT-1 | HEBY-REPORT-CONTEXT-1 | `docs/product-vision/runtime/hebun-revision-sensitive-text-1-closure.md` | External AI disclosure | CLOSED | Closed in code by REVISION-SENSITIVE-TEXT-1: such a draft is refused before the model is asked |

@@ -77,6 +77,7 @@ export const HEBUN_PREPARATION_REFUSAL_WORDING: Record<PreparationRefusal, strin
   "model-connectivity-disabled": `Claude is switched off by the Director's provider control. ${NOT_ASKED}`,
   "invalid-input": `The request is incomplete — see the problems listed. ${NOT_ASKED}`,
   "artifact-not-found": `That draft could not be found for your organization. ${NOT_ASKED}`,
+  "sensitive-content": `This draft may hold contact details or a credential, so it was not sent to the model. Remove them or revise it by hand. ${NOT_ASKED}`,
   "artifact-retired": `That draft is retired and takes no further revisions. ${NOT_ASKED}`,
   "target-unavailable": `The draft could not be read, so it is unknown rather than missing. ${NOT_ASKED}`,
   "prompt-rejected": `The instruction was not accepted. ${NOT_ASKED}`,

@@ -151,6 +151,18 @@ const MUTATIONS: readonly Mutation[] = [
     because: "revision of a retired draft: artifact-retired",
   },
   {
+    label: "P4b a draft holding sensitive text is sent for revision",
+    file: SEAM,
+    suite: PG_SUITE,
+    edits: [
+      {
+        find: "    if (holdsSensitiveText(current.content)) return { status: \"refused\", reason: \"sensitive-content\" };",
+        replace: "",
+      },
+    ],
+    because: "revision of a draft holding a phone number: refused",
+  },
+  {
     label: "P5 the model is not shown the revision it is revising",
     file: SEAM,
     suite: PG_SUITE,

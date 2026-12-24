@@ -349,6 +349,12 @@ async function main(): Promise<void> {
     const afterLeak = JSON.stringify((await ask(HEBUN, "Again?", { conversationId: leaked, route: "/operations" })).payload!.messages);
     assert.ok(!afterLeak.includes("123 45 67") && afterLeak.includes(MARK), "an answer that repeats a sensitive value never travels again");
 
+    reply = `Call ${["0532", "123 45 67"].join(" ")}.`;
+    const uncited = conversationOf((await ask(HEBUN, "Write a draft.")).result);
+    reply = "Understood.";
+    const afterUncited = JSON.stringify((await ask(HEBUN, "Again?", { conversationId: uncited })).payload!.messages);
+    assert.ok(!afterUncited.includes("123 45 67") && afterUncited.includes(MARK), "nor does one that cites nothing");
+
     for (let i = 0; i < 104; i += 1) await report("alpha", `BULK-TITLE ${i}`, `BULK-TEXT ${i}`);
     const bulk = JSON.stringify((await ask(tenants["alpha"]!, "What is prepared?", { route: "/operations" })).payload);
     assert.equal(bulk.split("BULK-TEXT").length - 1, 20, "only the newest twenty carry text");

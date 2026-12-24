@@ -98,6 +98,7 @@ import type {
   WorkArtifactValidationProblem,
 } from "./contracts";
 import { preparationBriefFor } from "./preparation-brief";
+import { holdsSensitiveText } from "./sensitive-text";
 import { isReviewBasisCurrent, mayReviseFromReview } from "@/features/work-artifact-review/change-request.server";
 import { resolveReviewDbOrNull } from "@/features/work-artifact-review/review-revision.server";
 import {
@@ -275,6 +276,8 @@ export type PreparationRefusal =
   | "artifact-retired"
   /** CGO-9 preflight. The artifact authority could not be read, so the target is unknown, not absent. */
   | "target-unavailable"
+  /** REVISION-SENSITIVE-TEXT-1 preflight. The draft holds text that may not leave: contact details or a credential. */
+  | "sensitive-content"
   /** CONTENT-AGENT-2 preflight. The draft was revised since the human read it; Hebun was not asked. */
   | "revision-stale"
   /** CONTENT-AGENT-2 preflight. The change request revised from no longer stands; Hebun was not asked. */
@@ -460,6 +463,8 @@ export async function prepareWorkArtifact(
       });
       if (!stands) return { status: "refused", reason: "review-basis-stale" };
     }
+    /* REVISION-SENSITIVE-TEXT-1 — the whole revision travels, so it passes the same check as a selected report. */
+    if (holdsSensitiveText(current.content)) return { status: "refused", reason: "sensitive-content" };
 
     briefInput = {
       artifactType: target.artifactType,

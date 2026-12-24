@@ -157,7 +157,7 @@ import {
   toStoredSourceEvidence,
 } from "@/features/heby-conversation/answer-evidence";
 import { buildBoundedHistory, type HistoryTurn } from "./bounded-history";
-import { modelDisclosedDataClasses, modelFacingHistory, modelGroundingLines } from "./model-facing-projection";
+import { minimizeModelFacingText, modelDisclosedDataClasses, modelFacingHistory, modelGroundingLines } from "./model-facing-projection";
 import type { DataClass } from "@/features/external-ai-data-use/contracts";
 import type { ExternalAiDisclosureDeclaration } from "@/features/external-ai-data-use/authorize-external-ai-disclosure.server";
 import {
@@ -1782,22 +1782,22 @@ async function loadBoundedHistory(
      * projection withholds. If the citations cannot be read, no history travels at all.
      *
      * OPERATIONS-EXCERPT-GUARD-1 — the same for an answer written from the Operations excerpts, once a
-     * message no longer carries them. An answer that repeats a sensitive value never travels again.
+     * message no longer carries them. An answer that holds a sensitive value never travels
+     * again, cited or not: a first draft Hebun wrote cites nothing. Addresses are
+     * judged as they leave, already removed by the projection.
      */
     const modelAnswers = messages.filter((m) => m.role === "assistant" && m.origin === "model").map((m) => m.id);
     const cited = modelAnswers.length > 0 ? await repo.listAnswerSourceEvidence(scope, modelAnswers) : [];
-    const sensitive = new Set(
-      messages.filter((m) => modelAnswers.includes(m.id) && holdsSensitiveText(m.content)).map((m) => m.id),
-    );
-    const withheld = new Set(
-      cited
+    const withheld = new Set([
+      ...messages.filter((m) => modelAnswers.includes(m.id) && holdsSensitiveText(minimizeModelFacingText(m.content))).map((m) => m.id),
+      ...cited
         .filter((row) => {
           if (row.sourceClass !== "work-artifacts") return false;
           const ref = selectedReportOf(row);
-          return (ref === null ? preparedWork !== true : ref !== preparedWork) || sensitive.has(row.messageId);
+          return ref === null ? preparedWork !== true : ref !== preparedWork;
         })
         .map((row) => row.messageId),
-    );
+    ]);
     return buildBoundedHistory(
       messages.map((m) => ({ role: m.role, content: m.content, origin: withheld.has(m.id) ? null : (m.origin ?? null) })),
     );
