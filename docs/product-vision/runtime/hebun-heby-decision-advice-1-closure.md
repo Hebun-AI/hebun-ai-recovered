@@ -22,7 +22,7 @@ shuffled and unlabelled. The review then narrowed two sentences; "released wordi
 | Holdout cases | Before | First wording | Released wording |
 |---|---|---|---|
 | Checks passed | 26 of 54 | 44 of 54 | 38 of 54 |
-| Venue, licence, oven (18 each) | 7, 5, 14 | 12, 16, 14 | 13, 12, 13 |
+| Venue, licence, oven (18 each) | 7, 5, 14 | 12, 16, 16 | 13, 12, 13 |
 | Answers with one clear recommendation | 3 of 9 | 8 of 9 | 7 of 9 |
 | Answers with no wrong statement | 2 of 9 | 4 of 9 | 3 of 9 |
 
@@ -36,11 +36,15 @@ what three answers for each case can swing.
 - The holdout is weak evidence. One author wrote the cases and the instruction, so the author knew the holdout reports,
   though not the answers to them, while writing. The answers were read before the released wording was measured. A next
   round needs new holdout cases, best written by someone else.
-- No case covers an ordinary question that asks for no choice.
-- A limit is still broken at times: one of the three venue answers recommended a room that is too small. One oven answer asked back
+- Six ordinary questions (summary, fact, missing fact, table, explanation, message), three answers each with and without the
+  rule: correct 15 and 16 of 18, in the asked form 12 and 11 of 18, mean output 212 and 192 tokens, longest 417 and 366. No harm
+  is visible at this size; a small one would not show. The questions are not in the repository.
+- A limit is still broken at times: one of the three venue answers recommended a room that is too small, and all
+  three supplier answers chose the supplier that delivers after the stock runs out, with no plan for the gap. One oven answer asked back
   instead of recommending.
 - Production cuts an answer at 1,024 output tokens and the evaluation does not. None of the 18 answers in the released
   wording was longer; the longest had 901. A longer report could still reach the limit, and the recommendation comes last.
+  Production then adds a note that the answer was cut.
 - The test request holds the report alone; production adds other sources.
 - About 290 more input tokens for each general message. Holdout answers average 557 output tokens, 550 before.
 
@@ -51,7 +55,7 @@ what three answers for each case can swing.
 - Reached state: VERIFIED
 - Implementation commit: 707c3dda
 - Verification level: V3 — the history rule decides what text crosses to an external provider, so the full suite is started on the pull request by its label
-- Verification evidence: the 94 tests that touch this area pass, the database ones over a disposable cluster; tsc and eslint clean. The new history test turns red when the rule is removed. The evaluation above met its rule. A separate review on 2026-12-25 found no P0 and three P1: the output limit, the weight given to the holdout, and a full suite that had not been started. The first two are answered above; the third by the label. The corrections were not reviewed again. Not run locally: the full suite and the bite-proof files
+- Verification evidence: the 94 tests that touch this area pass, the database ones over a disposable cluster; tsc and eslint clean. The new history test turns red when the rule is removed. The evaluation above met its rule. A separate review on 2026-12-25 found no P0 and three P1: the output limit, the weight given to the holdout, and a full suite that had not been started. The first two are answered above; the third by the label. A second review on the same day passed the corrections with no P0 or P1; the changes to this record after it are text only. Not run locally: the full suite and the bite-proof files
 - Test environment: local macOS, Node 24, throwaway PostgreSQL 18 cluster with locale C; the evaluation used the local `claude` command with invented reports; no production call for this change
 - Deployment evidence: N/A — not deployed
 - Production acceptance evidence: N/A — not deployed
