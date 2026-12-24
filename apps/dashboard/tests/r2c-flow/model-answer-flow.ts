@@ -162,11 +162,14 @@ async function main(): Promise<void> {
     const req = cap.get();
     assert.ok(req, "a model request was built");
     assert.ok(req!.evidence.length > 0, "evidence lines reach the request");
-    // Provenance survives into every DISCLOSED grounding line (not flattened away). B2: a class the
+    // Provenance survives for every DISCLOSED source (not flattened away), once, before its records. B2: a class the
     // platform cannot ALLOW for assistance is withheld as one fixed line, and carries nothing at all.
     assert.ok(
-      req!.evidence.every((line) => line.includes("provenance:") || / (withheld — not disclosed to the external model|unavailable)/.test(line)),
-      "provenance preserved on every disclosed evidence line",
+      req!.evidence.every((line, at) => {
+        const cls = /^\[([^\]/]+)/.exec(line)?.[1];
+        return line.startsWith("[source ") || req!.evidence.slice(0, at).some((l) => l.startsWith(`[source ${cls}] provenance: `)) || / (withheld — not disclosed to the external model|unavailable)/.test(line);
+      }),
+      "provenance preserved for every disclosed evidence line",
     );
     // The system instruction is the trust-boundary text, not the user's prompt.
     /* HEBY-GENERAL-ADVISORY-1 (2026-10-23): a non-preparing question carries the advisory instruction. */

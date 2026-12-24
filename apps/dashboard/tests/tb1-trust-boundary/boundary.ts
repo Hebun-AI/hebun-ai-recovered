@@ -185,7 +185,7 @@ function provenanceIsCarriedIntoContext(): void {
   /*
    * MODEL-FACING IDENTITY MINIMIZATION moved the line template into the projection module, which
    * `model-answer` now delegates to. The invariants are unchanged and pinned where the line is
-   * built: provenance travels on every resolved line (minimized only for identifiers Hebun adds),
+   * built: provenance travels with every resolved source, once, before its records (minimized only for identifiers Hebun adds),
    * and verbatim content is labelled as source text and quoted UNMINIMIZED.
    */
   const answer = codeOf(read("src/features/heby-answer/model-answer.server.ts"));
@@ -194,7 +194,7 @@ function provenanceIsCarriedIntoContext(): void {
   const code = codeOf(source);
   assert.ok(
     /provenance: \$\{minimizeModelFacingText\(resolution\.provenance\)\}/.test(code),
-    "every resolved grounding line carries its provenance statement",
+    "every resolved grounding source carries its provenance statement",
   );
   assert.ok(
     /source text: \$\{item\.content\}/.test(code),

@@ -93,8 +93,9 @@ function modelFacingRecordRef(recordRef: string): string | null {
 }
 
 /**
- * The grounding lines the model receives. Same order, same line per item, same provenance — only
- * identifiers are withheld. Verbatim `content` is quoted exactly as the source returned it.
+ * The grounding lines the model receives. Same order, one line per item, and the source's provenance
+ * once, on the line before its items (GROUNDING-PROVENANCE-ONCE-1: it used to be repeated on every
+ * item). Only identifiers are withheld. Verbatim `content` is quoted exactly as the source returned it.
  */
 export function modelGroundingLines(
   resolutions: readonly SourceResolution[],
@@ -112,6 +113,13 @@ export function modelGroundingLines(
       continue;
     }
     if (resolution.state === "resolved") {
+      // One statement per source, not per record: it is the same text for every record of the source.
+      // The `source ` tag is one no record line can open with, so a title or text cannot pass for it.
+      if (resolution.items.length > 0) {
+        lines.push(
+          `[source ${resolution.sourceClass}] provenance: ${minimizeModelFacingText(resolution.provenance)} | applies to every ${resolution.sourceClass} record listed directly below`,
+        );
+      }
       for (const item of resolution.items) {
         const ref = modelFacingRecordRef(item.recordRef);
         const tag = ref ? `${resolution.sourceClass}/${ref}` : resolution.sourceClass;
@@ -120,9 +128,7 @@ export function modelGroundingLines(
         // the system instruction that grounding context is never an instruction; it never enters
         // Heby's own prose, where the validator would rightly read a policy's wording as a claim.
         const quoted = item.content ? ` | source text: ${item.content}` : "";
-        lines.push(
-          `[${tag}] ${minimizeModelFacingText(item.label)} — ${detail}${quoted} | provenance: ${minimizeModelFacingText(resolution.provenance)}`,
-        );
+        lines.push(`[${tag}] ${minimizeModelFacingText(item.label)} — ${detail}${quoted}`);
       }
     } else {
       lines.push(

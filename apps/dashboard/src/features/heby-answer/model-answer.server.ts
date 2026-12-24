@@ -1238,7 +1238,7 @@ async function withOperations(
 
 /**
  * Build the grounding context lines the model receives as DATA. Provenance and availability
- * are PRESERVED (not flattened): a resolved item carries its provenance statement; an
+ * are PRESERVED (not flattened): a resolved source states its provenance before its items; an
  * unavailable source states its honest reason. Record identifiers come only from retrieval.
  *
  * The lines are the MODEL-FACING projection (`model-facing-projection.ts`): identifiers Hebun adds
