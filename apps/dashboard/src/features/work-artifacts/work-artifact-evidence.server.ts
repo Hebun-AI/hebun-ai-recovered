@@ -32,12 +32,21 @@ import type { SourceResolution } from "@/features/heby-runtime";
 import { resolveGovernanceDbOrNull } from "@/features/governance-decision/persistence.server";
 import { formatWorkArtifactRef } from "./artifact-ref";
 import { CONTENT_DESTINATION_LABELS, type ContentDestination } from "./contracts";
+import { PREPARED_WORK_EXCERPT_CHARACTERS, PREPARED_WORK_EXCERPT_COUNT, PREPARED_WORK_TITLE_COUNT } from "./selected-report";
+import { holdsSensitiveText } from "./sensitive-text";
 
 export const WORK_ARTIFACT_PROVENANCE =
   "Work artifacts — prepared work held by your organization. Durable and tenant-scoped, and never authoritative (authoritative: false).";
 
 /** How much of a revision a grounding line may carry. Bounded so evidence never becomes storage. */
-const EXCERPT_LIMIT = 400;
+const EXCERPT_LIMIT = PREPARED_WORK_EXCERPT_CHARACTERS;
+
+/**
+ * OPERATIONS-EXCERPT-GUARD-1. Nobody chose these records, so what travels is bounded: the newest carry
+ * an excerpt, older ones a title only, and past the row limit a record is not offered at all.
+ */
+const ROW_LIMIT = PREPARED_WORK_TITLE_COUNT;
+const TITLE_WITHHELD = "Prepared work (title withheld)";
 
 export interface WorkArtifactEvidenceDeps {
   readonly getDb?: () => ControlPlaneDatabase | null;
@@ -153,7 +162,8 @@ export async function resolveWorkArtifactSource(
           eq(workArtifacts.artifactLifecycleStatus, "draft"),
         ),
       )
-      .orderBy(desc(workArtifacts.createdAt));
+      .orderBy(desc(workArtifacts.createdAt), desc(workArtifacts.id))
+      .limit(ROW_LIMIT + 1);
 
     if (rows.length === 0) {
       return unavailable(
@@ -161,18 +171,26 @@ export async function resolveWorkArtifactSource(
       );
     }
 
-    const items = rows.map((row) => {
-      const body = excerpt(row.content);
+    const items = rows.slice(0, ROW_LIMIT).map((row, index) => {
+      /* The whole revision is judged, as for a selected report: the excerpt of a refused one stays here too. */
+      const titleWithheld = holdsSensitiveText(row.title);
+      const older = index >= PREPARED_WORK_EXCERPT_COUNT;
+      const withheld = !older && (titleWithheld || holdsSensitiveText(row.content));
+      const body = older || withheld ? null : excerpt(row.content);
       return {
         recordRef: formatWorkArtifactRef(row.artifactId, row.currentRevision),
-        label: row.title,
+        label: titleWithheld ? TITLE_WITHHELD : row.title,
         detail: [
           `type: ${row.artifactType}`,
           `revision: ${row.currentRevision}`,
           ...destinationSegments(row.intendedDestination),
           `authored by: ${row.authoredByActorType}`,
           `digest: ${row.contentDigest.slice(0, 12)}…`,
-          body.truncated ? "excerpt: truncated" : "excerpt: complete",
+          body
+            ? body.truncated ? "excerpt: truncated" : "excerpt: complete"
+            : withheld
+              ? "excerpt: withheld, the text may hold contact details or a credential"
+              : "excerpt: not included, only the newest records carry one",
         ].join(" · "),
         /*
          * A current revision of a live artifact is `settled` in the evidence vocabulary: it is
@@ -180,14 +198,17 @@ export async function resolveWorkArtifactSource(
          * describes the record's standing, and `authoritative: false` below describes its weight.
          */
         lifecycle: "settled" as const,
-        content: body.text,
+        ...(body ? { content: body.text } : {}),
       };
     });
 
     return {
       sourceClass: "work-artifacts",
       state: "resolved",
-      provenance: WORK_ARTIFACT_PROVENANCE,
+      provenance:
+        rows.length > ROW_LIMIT
+          ? `${WORK_ARTIFACT_PROVENANCE} Only the newest ${ROW_LIMIT} records are listed; there are more.`
+          : WORK_ARTIFACT_PROVENANCE,
       /* Never true. Prepared work is not organizational truth, and no row can make it so. */
       authoritative: false,
       items,

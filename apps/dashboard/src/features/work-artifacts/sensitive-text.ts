@@ -15,9 +15,10 @@
 const KEYS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /\bsk-ant-[\w-]{20,}/, /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{32,}/,
   /\bgh[pousr]_[A-Za-z0-9]{30,}/, /\bgithub_pat_\w{40,}/, /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/, /\bAIza[\w-]{35}/,
-  /\bGOCSPX-[\w-]{20,}/, /\bya29\.[\w-]{30,}/, /\bxox[abprs]-[\w-]{20,}/, /\b[sr]k_live_[A-Za-z0-9]{16,}/,
+  /\bGOCSPX-[\w-]{20,}/, /\bya29\.[\w-]{30,}/, /\bxox[abprs]-[\w-]{20,}/, /\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}/,
   /\bwhsec_[A-Za-z0-9]{24,}/, /\bsbp_[A-Za-z0-9]{20,}/, /\bre_[A-Za-z0-9]{8,}_[A-Za-z0-9]{16,}/,
   /\b(?:EAA|IGAA)[A-Za-z0-9]{60,}/, /\beyJ[\w-]{15,1000}\.eyJ[\w-]{15}/,
+  /\bBearer\s{1,3}(?=\S{0,64}\d)[\w.~+/=-]{16}/i,
 ];
 const DB_PASSWORD = /\b(?:postgres(?:ql)?|mysql|rediss?|mongodb(?:\+srv)?):\/\/[^:\s/"'`$<{]{0,64}:[^@\s"'`$<{]{1,200}@/;
 /**
@@ -26,17 +27,18 @@ const DB_PASSWORD = /\b(?:postgres(?:ql)?|mysql|rediss?|mongodb(?:\+srv)?):\/\/[
  */
 const PHONE = [
   /(?:(?<![\w.])\+|(?<![\w.,:])00)(?!\d{1,3}(?:[.,]\d{3})+(?![.,]?\d))[ (]*[1-9](?:[ ./()-]{0,3}\d){8,13}(?!\d)/,
-  /(?<![\w.])(?:\+?90[ ./-]?|0[ ./-]?)\(?[2-5]\d{2}\)?[ ./-]?\d{3}[ ./-]?\d{2}[ ./-]?\d{2}(?!\w)/,
+  /(?<![\w.])(?:\+?90[ ./-]?|0[ ./-]?)\(?[2-58]\d{2}\)?[ ./-]?\d{3}[ ./-]?\d{2}[ ./-]?\d{2}(?!\w)/,
   /(?:tel|phone|gsm|cep|mobile|whatsapp|fax)[^\d\n]{0,15}[2-5]\d{2}\)?[ ./-]?\d{3}[ ./-]?\d{2}[ ./-]?\d{2}(?!\w)/i,
 ];
 /** The guard's own Turkish shape, whatever its check digits say; any other country's must check out. */
 const TURKISH_IBAN = /\bTR\d{2}(?: ?\d{4}){5} ?\d{2}\b/;
 const IBAN = /(?<![a-z\d])[a-z]{2}\d{2}(?:[ .-]?[a-z\d]){11,30}/gi;
-/** A named secret whose value mixes letters and digits: "password: hunter22". */
-const NAMED_SECRET = /(?:password|passwd|parola|şifre|sifre|api[ _-]?key|secret[ _-]key|client[ _-]secret)["']?\s{0,3}[:=]\s{0,3}(?=\S{0,64}\d)(?=\S{0,64}[a-z])\S{6}/i;
-const CARD = /(?<!\d)[3-6]\d{3}[ -]?\d{4}[ -]?\d{4}[ -]?\d{3,4}(?!\d)/g;
-const TURKISH_ID = /(?<!\d)[1-9]\d{10}(?!\d)/g;
+/** A named secret with a value that has a digit, also in Markdown bold or a table cell: "**Password:** hunter22". */
+const NAMED_SECRET = /(?:password|passwd|parola|[şs][iıİ]fre|api[ _-]?key|secret[ _-](?:access[ _-])?key|client[ _-]secret|(?:access|auth|refresh)[ _-]?token)["'*_`]{0,3}\s{0,3}[:=|]["'*_`\s]{0,6}(?!https?:|\d{1,3}(?:[.,]\d{3})+(?![\w.,]))(?=[^\s|]{0,64}\d)[^\s|]{6}/i;
+const CARD = /(?<!\d)(?:[3-6]\d{3}[ .-]?\d{4}[ .-]?\d{4}[ .-]?\d{3,4}|3[47]\d{2}[ .-]?\d{6}[ .-]?\d{5})(?!\d)/g;
+const TURKISH_ID = /(?<!\d)[1-9]\d{2} ?\d{3} ?\d{3} ?\d{2}(?!\d)/g;
 const AT = /\s?[[({]\s?at\s?[\])}]\s?/gi;
+const DOT = /\s?[[({]\s?dot\s?[\])}]\s?/gi;
 const MAIL_USER = /[\p{L}\p{N}._%+-]$/u;
 const MAIL_HOST = /^(?:[\p{L}\p{N}-]{1,63}\.){1,8}\p{L}{2,24}/u;
 /** Characters that show nothing and would split a value in two. */
@@ -79,9 +81,9 @@ function isIban(candidate: string): boolean {
 }
 
 export function holdsSensitiveText(text: string): boolean {
-  const plain = text.normalize("NFKC").replace(INVISIBLE, "");
+  const plain = text.normalize("NFKC").replace(INVISIBLE, "").replace(/[\u2010-\u2015\u2212]/g, "-");
   return (
-    hasAddress(plain.replace(AT, "@")) ||
+    hasAddress(plain.replace(AT, "@").replace(DOT, ".")) ||
     [...KEYS, DB_PASSWORD, ...PHONE, TURKISH_IBAN, NAMED_SECRET].some((rule) => rule.test(plain)) ||
     (plain.match(IBAN) ?? []).some(isIban) ||
     (plain.match(CARD) ?? []).some(isCard) ||

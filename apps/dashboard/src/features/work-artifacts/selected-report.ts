@@ -8,6 +8,11 @@
 /** The most one message carries of the selected report, in Unicode code points. */
 export const SELECTED_REPORT_CHARACTER_LIMIT = 12_000;
 
+/** What a chat in the Operations context sends of prepared work that nobody selected. */
+export const PREPARED_WORK_TITLE_COUNT = 100;
+export const PREPARED_WORK_EXCERPT_COUNT = 20;
+export const PREPARED_WORK_EXCERPT_CHARACTERS = 400;
+
 export type SelectedReportRefusal = "report-not-found" | "report-retired" | "report-sensitive";
 
 export interface SelectedReportView {

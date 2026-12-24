@@ -7,6 +7,7 @@ import {
   type GroundingDisposition,
   type OwnContentGrounding,
 } from "@/features/content-grounding/contracts";
+import { PreparedWorkNotice } from "@/components/layout/heby/prepared-work-notice";
 import { prepareWorkArtifactAction, readRevisionChangeRequestAction } from "@/app/(dashboard)/operations/actions";
 import type { CurrentRevisionChangeRequest } from "@/features/work-artifact-review/contracts";
 import {
@@ -294,6 +295,7 @@ export function PrepareDraftWithHebun({
         </ul>
       ) : null}
       {message ? <p className="text-xs text-fg-secondary">{message}</p> : null}
+      <PreparedWorkNotice />
     </form>
   );
 }
@@ -481,6 +483,7 @@ export function PrepareRevisionWithHebun({
         {pending ? "Hebun is preparing…" : "Prepare revision with Hebun"}
       </button>
       {message ? <p className="text-xs text-fg-secondary">{message}</p> : null}
+      <PreparedWorkNotice />
     </form>
   );
 }

@@ -87,6 +87,7 @@ import type { RetrievalEvidenceSet } from "@/features/knowledge-retrieval";
  * what makes "an ordinary Heby answer can never become a work artifact" structural rather than a
  * matter of discipline.
  */
+import { holdsSensitiveText } from "@/features/work-artifacts/sensitive-text";
 import { resolveWorkArtifactSource } from "@/features/work-artifacts/work-artifact-evidence.server";
 import { resolveSelectedReport, selectedReportOf } from "@/features/work-artifacts/selected-report.server";
 import type { SelectedReportRefusal } from "@/features/work-artifacts/selected-report";
@@ -1492,7 +1493,10 @@ export async function answerHebyModelRequest(
       ? deps.selectTransport(env)
       : await (deps.selectTenantTransport ?? selectTenantModelTransport)(tenant, env);
     const correlationId = (deps.newCorrelationId ?? defaultCorrelationId)();
-    const history = await loadBoundedHistory(repo, scope, input.conversationId, report?.view.ref ?? null);
+    const preparedWork = report
+      ? report.view.ref
+      : artifactResolutions.some((r) => r.sourceClass === "work-artifacts" && r.state === "resolved");
+    const history = await loadBoundedHistory(repo, scope, input.conversationId, preparedWork);
     /*
      * B2 — WHAT THIS REQUEST DISCLOSES, by owning authority: the conversation (the prompt and its
      * bounded history), the grounding classes the model-facing projection did not withhold, and
@@ -1766,7 +1770,8 @@ async function loadBoundedHistory(
   repo: DurableConversationRepository | null,
   scope: ConversationScope,
   conversationId: string | undefined,
-  selectedReportRef: string | null,
+  /** The selected report, or whether this message carries the Operations excerpts. */
+  preparedWork: string | boolean,
 ): Promise<readonly HistoryTurn[]> {
   if (!repo || !conversationId) return [];
   try {
@@ -1775,14 +1780,21 @@ async function loadBoundedHistory(
      * HEBY-REPORT-CONTEXT-1 — an answer written from a selected report can quote it. Once that report
      * is no longer the selected one, the answer travels without provenance, which the model-facing
      * projection withholds. If the citations cannot be read, no history travels at all.
+     *
+     * OPERATIONS-EXCERPT-GUARD-1 — the same for an answer written from the Operations excerpts, once a
+     * message no longer carries them. An answer that repeats a sensitive value never travels again.
      */
     const modelAnswers = messages.filter((m) => m.role === "assistant" && m.origin === "model").map((m) => m.id);
     const cited = modelAnswers.length > 0 ? await repo.listAnswerSourceEvidence(scope, modelAnswers) : [];
+    const sensitive = new Set(
+      messages.filter((m) => modelAnswers.includes(m.id) && holdsSensitiveText(m.content)).map((m) => m.id),
+    );
     const withheld = new Set(
       cited
         .filter((row) => {
+          if (row.sourceClass !== "work-artifacts") return false;
           const ref = selectedReportOf(row);
-          return ref !== null && ref !== selectedReportRef;
+          return (ref === null ? preparedWork !== true : ref !== preparedWork) || sensitive.has(row.messageId);
         })
         .map((row) => row.messageId),
     );

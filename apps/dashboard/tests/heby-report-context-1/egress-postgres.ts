@@ -326,7 +326,36 @@ async function main(): Promise<void> {
     assert.ok(close > lines.indexOf(line), "the real fence closes after it");
     assert.equal((await setup.query(`select count(*)::int n from audit_log where action like '%approv%'`)).rows[0].n, pendingBefore, "it approved nothing");
 
-    /* ═══ 9. WITHDRAWN: the next message with the same selection sends nothing ═════════════════ */
+    /* ═══ 9. OPERATIONS-EXCERPT-GUARD-1: what a chat in Operations sends without a selection ══ */
+    reply = "The excerpts say CANARY-OPS-DERIVED.";
+    const inOps = await ask(HEBUN, "What is prepared?", { route: "/operations" });
+    const opsBody = JSON.stringify(inOps.payload);
+    assert.equal(inOps.calls, 1);
+    assert.ok(opsBody.includes("CANARY-REPORT-ONE"), "a clean report still gives its opening");
+    for (const value of [BUYER, "hebun@hrc1.test", "123 45 67", "hunter2"]) assert.ok(!opsBody.includes(value), "a sensitive value never leaves");
+    assert.equal(opsBody.split("excerpt: withheld").length - 1, 6, "each refused report keeps its text, also when the value stands past the excerpt");
+    assert.equal(opsBody.split("title withheld").length - 1, 1);
+    const opsConversation = conversationOf(inOps.result);
+    reply = "Understood.";
+    const inside = await ask(HEBUN, "Go on.", { conversationId: opsConversation, route: "/operations" });
+    assert.ok(JSON.stringify(inside.payload!.messages).includes("CANARY-OPS-DERIVED"), "in Operations the conversation continues");
+    for (const options of [{}, { reportRef: main1.ref }]) {
+      const outside = JSON.stringify((await ask(HEBUN, "And here?", { conversationId: opsConversation, ...options })).payload!.messages);
+      assert.ok(!outside.includes("CANARY-OPS-DERIVED") && outside.includes(MARK), "an answer written from the excerpts stays in Operations");
+    }
+    reply = `The number is ${["0532", "123 45 67"].join(" ")}.`;
+    const leaked = conversationOf((await ask(HEBUN, "Which number?", { route: "/operations" })).result);
+    reply = "Understood.";
+    const afterLeak = JSON.stringify((await ask(HEBUN, "Again?", { conversationId: leaked, route: "/operations" })).payload!.messages);
+    assert.ok(!afterLeak.includes("123 45 67") && afterLeak.includes(MARK), "an answer that repeats a sensitive value never travels again");
+
+    for (let i = 0; i < 104; i += 1) await report("alpha", `BULK-TITLE ${i}`, `BULK-TEXT ${i}`);
+    const bulk = JSON.stringify((await ask(tenants["alpha"]!, "What is prepared?", { route: "/operations" })).payload);
+    assert.equal(bulk.split("BULK-TEXT").length - 1, 20, "only the newest twenty carry text");
+    assert.equal(bulk.split("BULK-TITLE").length - 1, 100, "and a hundred are listed");
+    assert.ok(bulk.includes("Only the newest 100 records are listed; there are more."), "which the model is told");
+
+    /* ═══ 10. WITHDRAWN: the next message with the same selection sends nothing ═════════════════ */
     const head = (await setup.query<{ account_ref: string; r: number }>(`select account_ref, max(authorization_revision)::int r from tenant_ai_data_use_authorizations where tenant_id = $1 group by 1`, [seeded["hebun"]!.tenantId])).rows[0]!;
     const withdrawn = await withdrawTenantExternalAiDataUse(
       HEBUN,

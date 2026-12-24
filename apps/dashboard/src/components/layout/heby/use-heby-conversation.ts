@@ -60,6 +60,7 @@ import {
   type HebySurfaceKind,
 } from "@/features/heby-commands";
 import { PLAN_INTENT_TITLE, PLAN_INTENT_WORK_DOMAIN_LINES, planRouteOf, recognizePlanIntent } from "@/features/heby-commands/plan-intent";
+import { resolveHebyWorkspace, resolveHebyWorkspaceContext } from "@/features/heby-integration";
 import { SELECTED_REPORT_REFUSAL, type SelectedReportRefusal } from "@/features/work-artifacts/selected-report";
 import { planWithAiAction } from "@/app/(dashboard)/heby/ai-plan-actions";
 import { buildConversationSuggestions, deriveLatestProvenance, type ProvenanceBadge } from "./heby-provenance";
@@ -95,6 +96,8 @@ export interface HebyConversationFacts {
   readonly evidenceCount?: number;
   /** Truthful provenance of the latest answer. Undefined until an answer exists. */
   readonly latestProvenance?: ProvenanceBadge;
+  /** OPERATIONS-EXCERPT-GUARD-1 — messages here also carry excerpts of prepared work nobody selected. */
+  readonly sendsPreparedWork?: boolean;
 }
 
 /**
@@ -986,12 +989,16 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
    */
   const facts: HebyConversationFacts = useMemo(() => {
     const latest = session.latest;
-    if (!latest) return {};
+    const sendsPreparedWork =
+      !reportRef &&
+      resolveHebyWorkspaceContext({ workspace: resolveHebyWorkspace(contextRoute) }).sources.some((source) => source.sourceClass === "work-artifacts");
+    if (!latest) return { sendsPreparedWork };
     return {
+      sendsPreparedWork,
       evidenceCount: latest.response.evidence.length,
       latestProvenance: deriveLatestProvenance(latest.response),
     };
-  }, [session.latest]);
+  }, [session.latest, contextRoute, reportRef]);
 
   /* TD-10 — every choice re-submits the person's own message; only their click starts a request. */
   const routed = session.commandOutput ? session.routed : null;

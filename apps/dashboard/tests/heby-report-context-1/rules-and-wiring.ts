@@ -8,6 +8,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import Module from "node:module";
 import * as React from "react";
+import { HebyComposer, type HebyComposerProps } from "../../src/components/layout/heby/heby-composer";
 import { renderToStaticMarkup } from "react-dom/server";
 import { HebySelectedReport } from "../../src/components/layout/heby/heby-selected-report";
 import { holdsSensitiveText } from "../../src/features/work-artifacts/sensitive-text";
@@ -73,6 +74,27 @@ async function surfaceBehaviour(): Promise<void> {
   delete (globalThis as { document?: unknown }).document;
 }
 
+/** What the REAL hook tells the composer for a route. */
+function sendsExcerpts(contextRoute: string): boolean | undefined {
+  const loader = Module as unknown as { _load: (request: string, ...rest: unknown[]) => unknown };
+  const load = loader._load;
+  loader._load = (request, ...rest) => (/actions$/.test(request) ? {} : load(request, ...rest));
+  const internals = (React as unknown as Record<string, { H: unknown }>).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE!;
+  const previous = internals.H;
+  internals.H = {
+    useState: (first: unknown) => [typeof first === "function" ? (first as () => unknown)() : first, () => {}],
+    useRef: (current: unknown) => ({ current }), useEffect() {}, useCallback: (fn: unknown) => fn, useMemo: (fn: () => unknown) => fn(),
+  };
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- must load after the action stubs are in place
+    const { useHebyConversation: runHook } = require("../../src/components/layout/heby/use-heby-conversation") as { useHebyConversation: (input: unknown) => { facts: { sendsPreparedWork?: boolean } } };
+    return runHook({ contextRoute, contextLabel: "c", surface: "full-workspace", capabilityView: {} }).facts.sendsPreparedWork;
+  } finally {
+    internals.H = previous;
+    loader._load = load;
+  }
+}
+
 async function main(): Promise<void> {
   const guard = (await import(pathToFileURL(path.join(root, "scripts/ci/public-content-guard.mjs")).href)) as {
     rulesBroken(line: string, where: string): string[];
@@ -89,7 +111,7 @@ async function main(): Promise<void> {
   ];
   const allowed = [
     "Sales rose 12.5% to 1.234.567 TL in 2026.", "Follow @hebun on Instagram.", "Order 5321234567 shipped.",
-    "a @ b", "Meet at 10:30, room 532.", "Growth was +12.5% and +1.234.567 TL.", "Budget 250 000 000 TL, 2024-2026.", "Password: change it often.", "Order 12345678901.", "FY26 1200 1350 1420 1500", "Invoice TR2026000123456", "SKU AB12 345678901", "Q4 250 300 45 60",
+    "a @ b", "Meet at 10:30, room 532.", "Growth was +12.5% and +1.234.567 TL.", "Budget 250 000 000 TL, 2024-2026.", "Password: change it often.", "| password | policy | 2026 |", "API key: https://docs.x.com/v2", "| API key | 12.500 TL |", "The bearer of this letter arrived in 2026.", "Token cost: 12345 units \u2013 see 2024\u20132026.", "Order 12345678901.", "FY26 1200 1350 1420 1500", "Invoice TR2026000123456", "SKU AB12 345678901", "Q4 250 300 45 60",
     "10:00 2026-12-24 10:30", "Total:+1.234.567.890 TL", "a,250,300,450,600", "Up +1.234.567.890 TL", "Secret: 12-knot weave", "Rugs 120 340 560 780 900 1100 1250 1400", "https://customer-firm.com/report?id=4", "",
   ];
   /* What a repository guard may let pass and a report may not. */
@@ -98,7 +120,10 @@ async function main(): Promise<void> {
     ["+49 151", "23456789"].join(" "), ["+1 212", "555 0199"].join(" "), ["0212 555", "01 99"].join(" "), ["0090 532", "555 01 99"].join(" "),
     ["Tel: 532 555", "01 99"].join(" "), ["0532/555", "01 99"].join(" "), ["DE89 3704 0044", "0532 0130 00"].join(" "), ["GB82 WEST 1234", "5698 7654 32"].join(" "),
     ["de89-3704-0044", "0532-0130-00"].join("-"), ["Pay NL91 ABNA 0417", "1643 00 by Friday"].join(" "), ["4111 1111", "1111 1111"].join(" "), ["10000", "000146"].join(""), "password: hunter22", "şifre = kedi2026",
-    ["name [at] firm", "com"].join("."),
+    ["name [at] firm", "com"].join("."), "ali[at]firma[dot]com", ["3782 822463", "10005"].join(" "), ["4111.1111", "1111.1111"].join("."),
+    ["0532\u2013555", "01\u201399"].join("\u2013"), ["0850 222", "33 44"].join(" "), ["100 000", "001 46"].join(" "), "**Password:** hunter22", "| password | hunter22 |",
+    "ŞİFRE: Abc12345", "Password: 48151623", ["aws_secret_access_key", "abcd1234efgh"].join("="), ["Bearer", "abcdef1234567890abcd"].join(" "),
+    "access_token: abc123def", ["sk_test", "abcdefgh12345678"].join("_"),
   ];
   for (const text of refused) assert.ok(guard.rulesBroken(text, "report.ts").some((rule) => RULES.has(rule)), `the guard's own: ${text.slice(0, 12)}`);
   for (const text of [...refused, ...stricter]) {
@@ -107,7 +132,7 @@ async function main(): Promise<void> {
   }
   for (const text of allowed) assert.ok(!holdsSensitiveText(text), text);
   /* No text of the largest allowed size may hold the server up. */
-  for (const seed of ["-eyJ", "eyJa", "a@", "@a.", "0 ", "+1 ", "tr12 ", "tr12", "a1", "tel ", "+1.2", "sk-", "re_a", "postgres://", "password:", "4111 ", "[at", "-----BEGIN ", "a.b-"]) {
+  for (const seed of ["-eyJ", "eyJa", "a@", "@a.", "0 ", "+1 ", "tr12 ", "tr12", "a1", "tel ", "+1.2", "sk-", "re_a", "postgres://", "password:", "4111 ", "[at", "password|", "password: * ", "bearer ", "-----BEGIN ", "a.b-"]) {
     const started = performance.now();
     holdsSensitiveText(seed.repeat(Math.floor(100_000 / seed.length)));
     assert.ok(performance.now() - started < 1_500, `fast on repeated ${seed}`);
@@ -134,6 +159,15 @@ async function main(): Promise<void> {
   assert.ok(shown({ status: "refused", reason: "report-retired" }).includes("retired, so it was not sent."));
 
   await surfaceBehaviour();
+  /* A chat that sends unselected excerpts says so before anything is sent, in both surfaces. */
+  const composer = (sendsPreparedWork: boolean) =>
+    renderToStaticMarkup(
+      React.createElement(HebyComposer, { density: "panel", composerValue: "", notice: null, facts: { sendsPreparedWork }, paletteItems: [], paletteIndex: 0 } as unknown as HebyComposerProps),
+    ).replace(/<!-- -->/g, "");
+  assert.ok(composer(true).includes("first 400 characters of the newest 20"));
+  assert.ok(!composer(false).includes("data-heby-prepared-work-notice"));
+  assert.deepEqual(["/operations", "/heby"].map(sendsExcerpts), [true, false]);
+  assert.equal(count(read("src/components/operations-preparation/prepare-with-hebun.tsx"), "<PreparedWorkNotice />"), 2, "both preparation forms say it too");
   const hook = read("src/components/layout/heby/use-heby-conversation.ts");
   assert.equal(count(hook, "askHebyAction({"), 1);
   assert.ok(hook.includes("conversationId: prior, reportRef })"));

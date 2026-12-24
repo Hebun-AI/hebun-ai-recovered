@@ -115,6 +115,8 @@ function theSurfaceAsksOnlyThroughTheReleasedAction(): void {
       'from "@/app/(dashboard)/operations/actions"',
       /* AP-5A: the shared agent chooser — a pure client control that reads nothing and imports nothing. */
       'from "@/components/agents/agent-choice-select"',
+      /* OPERATIONS-EXCERPT-GUARD-1: one fixed sentence about what is sent; it reads nothing and takes no input. */
+      'from "@/components/layout/heby/prepared-work-notice"',
       /*
        * CONTENT-GROUND-1: the grounding CONTRACTS only — the closed disposition vocabulary, the
        * sentence shown beside the checkbox, and the result type. The surface imports no reader and
@@ -128,7 +130,7 @@ function theSurfaceAsksOnlyThroughTheReleasedAction(): void {
       'from "@/features/work-artifacts/prepare-work-artifact.server"',
       'from "react"',
     ],
-    "the Hebun controls import the action, the contracts, the seam's TYPES, the agent chooser and React — nothing else",
+    "the Hebun controls import the action, the contracts, the seam's TYPES, the agent chooser, the disclosure sentence and React — nothing else",
   );
   assert.ok(
     /import type \{[^}]*\} from "@\/features\/work-artifacts\/prepare-work-artifact\.server"/.test(code),

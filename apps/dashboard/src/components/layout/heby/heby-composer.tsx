@@ -34,6 +34,7 @@ import {
 } from "@/features/heby-commands";
 import type { HebyCommandOutput, HebyConversationFacts, HebyOutputChoice } from "./use-heby-conversation";
 import { HebyOriginationAffordance } from "./heby-origination-affordance";
+import { PreparedWorkNotice } from "./prepared-work-notice";
 import { existingFollowUpAdvisory, type PlanFollowUp } from "@/features/heby-commands/plan-follow-up";
 
 /** How much room the composer gets. Same language, different density — never a different composer. */
@@ -369,6 +370,7 @@ export function HebyComposer(props: HebyComposerProps) {
         Heby advises and prepares; it never authorizes — the decision is yours. Recent
         conversation is context, not organizational fact.
       </p>
+      {props.facts.sendsPreparedWork ? <PreparedWorkNotice /> : null}
     </div>
   );
 }
