@@ -5854,6 +5854,7 @@ re-graded here.
 | P0-IDENTITY-ADDRESS-GUARD | VERIFIED | `docs/product-vision/runtime/hebun-p0-identity-address-guard-closure.md` |
 | PUBLIC-GUARD-BRIDGE-REVIEWER-1 | VERIFIED | `docs/product-vision/runtime/hebun-public-guard-bridge-reviewer-1-closure.md` |
 | PLAN-ROUTING-USAGE-1 | VERIFIED | `docs/product-vision/runtime/hebun-plan-routing-usage-1-closure.md` |
+| GROUNDING-PROVENANCE-ONCE-1 | VERIFIED | `docs/product-vision/runtime/hebun-grounding-provenance-once-1-closure.md` |
 
 ---
 

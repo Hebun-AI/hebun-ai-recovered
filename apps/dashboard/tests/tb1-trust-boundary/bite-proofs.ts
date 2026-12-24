@@ -102,10 +102,10 @@ const MUTATIONS: readonly Mutation[] = [
   },
   {
     /* Provenance dropped from the grounding line while tidying the template. */
-    label: "T5 provenance erased from the grounding context line",
+    label: "T5 provenance erased from the grounding context",
     file: PROJECTION,
-    find: "${quoted} | provenance: ${minimizeModelFacingText(resolution.provenance)}`,",
-    replace: "${quoted}`,",
+    find: "provenance: ${minimizeModelFacingText(resolution.provenance)} | applies",
+    replace: "applies",
     expect: "carries its provenance statement",
   },
   {

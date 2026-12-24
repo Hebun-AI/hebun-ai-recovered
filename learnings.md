@@ -4633,3 +4633,4 @@ birincil ağaç artık bilgi kaybı riski olmadan Phase B2'de uzlaştırılabili
 - Skill ölçümünde önce skill'siz modeli ölç. Zaten tam puan alıyorsa deney skill'i değil soruların kolaylığını gösterir.
 - `git update-ref --stdin` ile sembolik `origin/HEAD` silinirse hedefi `origin/main` de silinir.
 - Serbest metnin niyetini kelime kuralıyla tahmin etme: her inceleme yeni yanlış cümle bulur. Emin olunamıyorsa kullanıcıya sor.
+- Modele giden "sabit" yükü önce ölç: kayıt başına tekrarlanan kaynak cümlesi, kayıt sayısıyla büyür. Kaynağa ait cümle kaynak başına bir kez yazılır.
