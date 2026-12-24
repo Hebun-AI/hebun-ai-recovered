@@ -23,15 +23,15 @@ customer's phone number in a draft left the organization.
 
 - Phase: REVISION-SENSITIVE-TEXT-1
 - Owner: `apps/dashboard/src/features/work-artifacts/prepare-work-artifact.server.ts`
-- Reached state: VERIFIED
+- Reached state: DEPLOYED
 - Implementation commit: 051c7eca
 - Verification level: V3 — organization text crosses to an external provider, so the full suite runs on the pull request
-- Verification evidence: the 637 tests that touch this area ran; `r3w-flow/ambient-database-safety` BLOCKED (its canonical local database is off) and one bite-proof that timed out under load passes alone. Two released history tests showed that the first history rule was too wide, because e-mail addresses are already removed from history; the rule now judges the text as it leaves, those tests are unchanged, and the 248 tests on that path pass on the final source. tsc and eslint clean. The new test proves zero model calls, messages and writes for a refused draft, and its deliberate break turns it red. Independent review: the guard holds on every revision path; its two findings (a wrong expected message in the new bite-proof, and the uncited answer in history) are fixed and tested, not reviewed again. Not checked: the refusal sentence in a browser
+- Verification evidence: the 637 tests that touch this area ran; `r3w-flow/ambient-database-safety` BLOCKED (its canonical local database is off) and one bite-proof that timed out under load passes alone. Two released history tests showed that the first history rule was too wide, because e-mail addresses are already removed from history; the rule now judges the text as it leaves, those tests are unchanged, and the 248 tests on that path pass on the final source. tsc and eslint clean. The new test proves zero model calls, messages and writes for a refused draft, and its deliberate break turns it red. Independent review: the guard holds on every revision path; its two findings (a wrong expected message in the new bite-proof, and the uncited answer in history) are fixed and tested. A separate review of those two on 2026-12-24 passed them with no P0 or P1 and one P2, closed by HEBY-DECISION-ADVICE-1; detail is in the private record. The full suite passed on the pull request. Not checked: the refusal sentence in a browser
 - Test environment: local macOS, Node 24.16.0, throwaway PostgreSQL 18 cluster with locale C, disposable detached worktrees; no live model call and no production read
-- Deployment evidence: N/A — not deployed
-- Production acceptance evidence: N/A — not deployed
+- Deployment evidence: pull request 42 merged on 2026-12-24; the GitHub Production deployment succeeded; its number is in the private record
+- Production acceptance evidence: N/A — not accepted; the refusal was not tried on the live site
 - Deferred risks: REVISION-SENSITIVE-TEXT-1 (CLOSED)
-- Director approvals: closing this gap in its own pull request, 2026-12-24. Merge and production deploy are NOT approved.
+- Director approvals: closing this gap in its own pull request, 2026-12-24. Merge and production deploy, 2026-12-24.
 
 ### Deferred risk detail
 

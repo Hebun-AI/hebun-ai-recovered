@@ -4637,3 +4637,4 @@ birincil ağaç artık bilgi kaybı riski olmadan Phase B2'de uzlaştırılabili
 - Seçilen veriyi "kaldırmak" üç yeri kapsar: sonraki istek, o veriden türemiş eski cevaplar ve sayfa yenilenince açılan bağlam. Yalnız ilkini test etmek yetmez.
 - Yeni bir veri yoluna koruma koyarken aynı veriyi gönderen eski yolları da listele: sıkı yeni kapı, yanında açık duran eski kapıyı kapatmaz.
 - Dışarı gitmesi engellenen metin sohbet geçmişinden geri dönebilir: gönderim kuralı kaydın yanında eski cevaplara da uygulanır, kaynak göstermeyenlere de.
+- Modelin önerisini tek iyi cevapla değerlendirme: aynı küçük soru setini eski ve yeni talimatla birkaç kez sor, kabul kuralını ölçümden önce yaz.
