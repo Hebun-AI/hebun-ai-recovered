@@ -145,7 +145,7 @@ async function main(): Promise<void> {
     }
     /* And nothing model-facing reads the search command's output. */
     const HOOK = readFileSync("src/components/layout/heby/use-heby-conversation.ts", "utf8");
-    assert.ok(/askHebyAction\(\{ prompt, route: contextRoute, conversationId: prior \}\)/.test(HOOK), "the only model crossing carries no command output");
+    assert.ok(/askHebyAction\(\{ prompt, route: contextRoute, conversationId: prior, reportRef \}\)/.test(HOOK), "the only model crossing carries no command output");
   }
 
   /* ── D. wording ───────────────────────────────────────────────────────────────────────────── */

@@ -60,6 +60,8 @@ import {
   type HebySurfaceKind,
 } from "@/features/heby-commands";
 import { PLAN_INTENT_TITLE, PLAN_INTENT_WORK_DOMAIN_LINES, planRouteOf, recognizePlanIntent } from "@/features/heby-commands/plan-intent";
+import { resolveHebyWorkspace, resolveHebyWorkspaceContext } from "@/features/heby-integration";
+import { SELECTED_REPORT_REFUSAL, type SelectedReportRefusal } from "@/features/work-artifacts/selected-report";
 import { planWithAiAction } from "@/app/(dashboard)/heby/ai-plan-actions";
 import { buildConversationSuggestions, deriveLatestProvenance, type ProvenanceBadge } from "./heby-provenance";
 import { buildTurns, type LatestTurn } from "./heby-thread";
@@ -94,6 +96,8 @@ export interface HebyConversationFacts {
   readonly evidenceCount?: number;
   /** Truthful provenance of the latest answer. Undefined until an answer exists. */
   readonly latestProvenance?: ProvenanceBadge;
+  /** OPERATIONS-EXCERPT-GUARD-1 — messages here also carry excerpts of prepared work nobody selected. */
+  readonly sendsPreparedWork?: boolean;
 }
 
 /**
@@ -175,6 +179,12 @@ function emptySession(key: string): ConversationSession {
   };
 }
 
+function rejectionNotice(reason: string): string {
+  return reason in SELECTED_REPORT_REFUSAL
+    ? SELECTED_REPORT_REFUSAL[reason as SelectedReportRefusal]
+    : `That question can’t be sent (${reason}).`;
+}
+
 export interface UseHebyConversationInput {
   /** Context route, resolved through the workspace allow-list. The client never invents one. */
   readonly contextRoute: string;
@@ -196,6 +206,8 @@ export interface UseHebyConversationInput {
    * key and nothing more: the server re-checks tenant and owner before a single message is shown.
    */
   readonly requestedConversationId?: string;
+  /** HEBY-REPORT-CONTEXT-1 — the report on screen as selected. Absent means no report is sent. */
+  readonly reportRef?: string;
   /** Close the active Heby surface (`/close`). Presentation only — it ends no conversation. */
   readonly onCloseSurface?: () => void;
   /**
@@ -242,7 +254,7 @@ export interface HebyConversationModel {
 }
 
 export function useHebyConversation(input: UseHebyConversationInput): HebyConversationModel {
-  const { contextRoute, contextLabel, contextDetail, capabilityView, surface, onCloseSurface, onNavigate, requestedConversationId } =
+  const { contextRoute, contextLabel, contextDetail, capabilityView, surface, onCloseSurface, onNavigate, requestedConversationId, reportRef } =
     input;
   const workspace = surface === "full-workspace";
   // One guard for the life of this seam: the last selection wins, whatever resolves first.
@@ -903,8 +915,8 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
         (typeof window !== "undefined"
           ? window.localStorage.getItem(conversationKey(contextRoute)) ?? undefined
           : undefined);
-      // The ONLY client-crossing payload: prompt + allow-listed route + opaque conversation id.
-      const result = await askHebyAction({ prompt, route: contextRoute, conversationId: prior });
+      // The ONLY client-crossing payload: prompt + allow-listed route + two opaque lookup keys.
+      const result = await askHebyAction({ prompt, route: contextRoute, conversationId: prior, reportRef });
       // Durably recorded either way; it is simply no longer this view's to show.
       if (!selection.isCurrent(token)) return;
       if (result.status === "answered") {
@@ -928,7 +940,7 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
           });
         }
       } else if (result.status === "rejected") {
-        patch({ notice: { tone: "warn", text: `That question can’t be sent (${result.reason}).` }, pending: null, composer: unsent });
+        patch({ notice: { tone: "warn", text: rejectionNotice(result.reason) }, pending: null, composer: unsent });
       } else {
         patch({
           notice: { tone: "warn", text: "Sign in to ask Heby a question." },
@@ -977,12 +989,16 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
    */
   const facts: HebyConversationFacts = useMemo(() => {
     const latest = session.latest;
-    if (!latest) return {};
+    const sendsPreparedWork =
+      !reportRef &&
+      resolveHebyWorkspaceContext({ workspace: resolveHebyWorkspace(contextRoute) }).sources.some((source) => source.sourceClass === "work-artifacts");
+    if (!latest) return { sendsPreparedWork };
     return {
+      sendsPreparedWork,
       evidenceCount: latest.response.evidence.length,
       latestProvenance: deriveLatestProvenance(latest.response),
     };
-  }, [session.latest]);
+  }, [session.latest, contextRoute, reportRef]);
 
   /* TD-10 — every choice re-submits the person's own message; only their click starts a request. */
   const routed = session.commandOutput ? session.routed : null;

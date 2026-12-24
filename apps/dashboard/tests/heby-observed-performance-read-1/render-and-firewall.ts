@@ -238,7 +238,7 @@ async function main(): Promise<void> {
   const READS = readFileSync("src/features/heby-commands/read-commands.server.ts", "utf8");
   assert.ok(importsOf(READS).every((m) => !/heby-model|anthropic|transport|external-ai-data-use/.test(m)), "the read-command module still imports no model or EAI path");
   const HOOK = readFileSync("src/components/layout/heby/use-heby-conversation.ts", "utf8");
-  assert.ok(/askHebyAction\(\{ prompt, route: contextRoute, conversationId: prior \}\)/.test(HOOK), "the only model crossing carries no command output");
+  assert.ok(/askHebyAction\(\{ prompt, route: contextRoute, conversationId: prior, reportRef \}\)/.test(HOOK), "the only model crossing carries no command output");
 
   /* ── E. EAI policy unchanged ────────────────────────────────────────────────────────────── */
   const assistance = RECORDED_PLATFORM_DISCLOSURE_POLICY.allowedCells.filter((c) => c.purpose === "assistance").map((c) => c.dataClass).sort();

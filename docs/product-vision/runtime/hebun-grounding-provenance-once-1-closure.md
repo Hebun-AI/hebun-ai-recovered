@@ -26,7 +26,8 @@ and no tokens were counted.
 ## Scope and limits
 
 - No migration, no dependency, no change to the data-use gate or to what a person sees.
-- How the model answers with the new layout was not tested with a live model.
+- With the new layout two live answers were read. No comparison with the old layout was made. In the Knowledge answer the
+  model named the areas correctly but gave one wrong record range.
 - The numbered lines now include the source line, so record numbers shift. Nothing reads those numbers.
 - Agent origination and the AI plan build their own evidence and are not affected.
 
@@ -34,15 +35,15 @@ and no tokens were counted.
 
 - Phase: GROUNDING-PROVENANCE-ONCE-1
 - Owner: `apps/dashboard/src/features/heby-answer/model-facing-projection.ts`
-- Reached state: VERIFIED
+- Reached state: PRODUCTION-ACCEPTED
 - Implementation commit: 20e843dc
 - Verification level: V3 — the function decides the text every Heby answer sends to an external model, so the full suite ran
-- Verification evidence: full suite on base 645f2967 plus this change: 1196 run, 1193 pass, 3 red on the first run. `br1-restore-drill` and `br2-backup-vault` were refused because the shell's `pg_dump` was version 14; both pass with version 18. `r3w-flow/ambient-database-safety` BLOCKED (its canonical local database is off). tsc and eslint clean. TB1 bite-proofs 12 of 12. One independent review: no P0 or P1; its P2 (a draft title could imitate the source line) is fixed with a test, and that fix was not reviewed again
+- Verification evidence: full suite on base 645f2967 plus this change: 1195 run, 1192 pass, 3 red on the first run. `br1-restore-drill` and `br2-backup-vault` were refused because the shell's `pg_dump` was version 14; both pass with version 18. `r3w-flow/ambient-database-safety` BLOCKED (its canonical local database is off). tsc and eslint clean. TB1 bite-proofs 12 of 12. One independent review: no P0 or P1; its P2 (a draft title could imitate the source line) is fixed with a test, and that fix was not reviewed again. GitHub full suite at f1f2f930: 1193 pass, 0 fail, 2 listed exclusions
 - Test environment: local macOS, Node 24.16.0, throwaway PostgreSQL 18.6 cluster with locale C as in CI, three disposable detached worktrees; no live model call
-- Deployment evidence: N/A — not deployed
-- Production acceptance evidence: N/A — not deployed
+- Deployment evidence: pull request 40 merged as 732ee552 on 2026-12-24; GitHub Production deployment 8820688333 success; www.hebuntech.com served that deployment when it was checked
+- Production acceptance evidence: two live questions on 2026-12-24, one in `/heby` and one from the Knowledge page. Both were answered by the live model and named their sources; recorded calls went from 93 to 95. The text sent to the model was not read in production
 - Deferred risks: none
-- Director approvals: local implementation, 2026-12-24; commit, push and pull request, 2026-12-24. Merge and production deploy are NOT approved.
+- Director approvals: local implementation; commit, push and pull request; merge and production deploy, all 2026-12-24
 
 ## Weekly three questions
 

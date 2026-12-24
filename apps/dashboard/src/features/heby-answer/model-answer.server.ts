@@ -87,7 +87,10 @@ import type { RetrievalEvidenceSet } from "@/features/knowledge-retrieval";
  * what makes "an ordinary Heby answer can never become a work artifact" structural rather than a
  * matter of discipline.
  */
+import { holdsSensitiveText } from "@/features/work-artifacts/sensitive-text";
 import { resolveWorkArtifactSource } from "@/features/work-artifacts/work-artifact-evidence.server";
+import { resolveSelectedReport, selectedReportOf } from "@/features/work-artifacts/selected-report.server";
+import type { SelectedReportRefusal } from "@/features/work-artifacts/selected-report";
 /*
  * G6C — the SAME seam again, for Governance. `readGovernanceGroundingSource` is a read-only
  * adapter over the Governance read owners; this module imports no Governance writer, which a
@@ -308,6 +311,12 @@ export interface HebyModelAnswerInput {
    * server-owned conversation is created instead (fail-closed — it grants no access).
    */
   readonly conversationId?: string;
+  /**
+   * HEBY-REPORT-CONTEXT-1 — the one report the person has selected, as its exact revision
+   * reference. A lookup key and nothing more: it is read for the SESSION's organization, and any
+   * supplied value that does not resolve to a sendable report refuses the message.
+   */
+  readonly reportRef?: unknown;
 }
 
 /**
@@ -433,6 +442,8 @@ export interface HebyModelAnswerDeps {
    * contribute evidence and nothing else, and it cannot create, revise or retire anything.
    */
   readonly resolveWorkArtifacts?: (tenant: TenantContext) => Promise<SourceResolution>;
+  /** HEBY-REPORT-CONTEXT-1 — the selected report's reader. Defaults to the tenant-scoped one. */
+  readonly resolveSelectedReport?: typeof resolveSelectedReport;
   /** Explicit Governance resolution (G6C). Defaults to the real tenant-scoped read adapter. */
   readonly resolveGovernance?: (tenant: TenantContext) => Promise<SourceResolution>;
   /**
@@ -560,7 +571,7 @@ export type DurableUnavailableReason =
 
 export type HebyModelAnswerResult =
   | { readonly status: "unauthorized" }
-  | { readonly status: "rejected"; readonly reason: PromptRejectionReason }
+  | { readonly status: "rejected"; readonly reason: PromptRejectionReason | SelectedReportRefusal }
   | {
       readonly status: "answered";
       readonly outcome: HebyRuntimeOutcome;
@@ -1355,6 +1366,17 @@ export async function answerHebyModelRequest(
   const validation = validateHebyPrompt(input.prompt);
   if (!validation.ok) return { status: "rejected", reason: validation.reason };
 
+  /*
+   * HEBY-REPORT-CONTEXT-1 — the report the person selected, read before anything else is. A supplied
+   * reference that cannot be sent refuses the message: answering without it would answer a question
+   * the person did not ask.
+   */
+  const report =
+    input.reportRef === undefined
+      ? null
+      : await (deps.resolveSelectedReport ?? resolveSelectedReport)(tenant, input.reportRef);
+  if (report?.status === "refused") return { status: "rejected", reason: report.reason };
+
   // 3. Server-authoritative context + deterministic evidence.
   const overview = (deps.readOverview ?? readServerHebyOverview)();
   const context: HebyRuntimeContext = {
@@ -1381,7 +1403,10 @@ export async function answerHebyModelRequest(
     context.workspace === "command",
   );
   // R3W — prepared work joins the SAME deterministic evidence set, through the same server seam.
-  const artifactResolutions = await withWorkArtifacts(knowledgeResolutions, tenant, deps);
+  // HEBY-REPORT-CONTEXT-1 — a selected report REPLACES that set: the person chose one record.
+  const artifactResolutions = report
+    ? [...knowledgeResolutions.filter((r) => r.sourceClass !== "work-artifacts"), report.resolution]
+    : await withWorkArtifacts(knowledgeResolutions, tenant, deps);
   // G6C — this tenant's own Governance record joins the SAME deterministic evidence set.
   const governanceResolutions = await withGovernance(artifactResolutions, tenant, deps);
   // INT-5A — this tenant's integration capability state joins it too. Control-plane read only.
@@ -1468,7 +1493,10 @@ export async function answerHebyModelRequest(
       ? deps.selectTransport(env)
       : await (deps.selectTenantTransport ?? selectTenantModelTransport)(tenant, env);
     const correlationId = (deps.newCorrelationId ?? defaultCorrelationId)();
-    const history = await loadBoundedHistory(repo, scope, input.conversationId);
+    const preparedWork = report
+      ? report.view.ref
+      : artifactResolutions.some((r) => r.sourceClass === "work-artifacts" && r.state === "resolved");
+    const history = await loadBoundedHistory(repo, scope, input.conversationId, preparedWork);
     /*
      * B2 — WHAT THIS REQUEST DISCLOSES, by owning authority: the conversation (the prompt and its
      * bounded history), the grounding classes the model-facing projection did not withhold, and
@@ -1742,11 +1770,37 @@ async function loadBoundedHistory(
   repo: DurableConversationRepository | null,
   scope: ConversationScope,
   conversationId: string | undefined,
+  /** The selected report, or whether this message carries the Operations excerpts. */
+  preparedWork: string | boolean,
 ): Promise<readonly HistoryTurn[]> {
   if (!repo || !conversationId) return [];
   try {
     const messages = await repo.listConversationMessages(scope, conversationId);
-    return buildBoundedHistory(messages.map((m) => ({ role: m.role, content: m.content, origin: m.origin ?? null })));
+    /*
+     * HEBY-REPORT-CONTEXT-1 — an answer written from a selected report can quote it. Once that report
+     * is no longer the selected one, the answer travels without provenance, which the model-facing
+     * projection withholds. If the citations cannot be read, no history travels at all.
+     *
+     * OPERATIONS-EXCERPT-GUARD-1 — the same for an answer written from the Operations excerpts, once a
+     * message no longer carries them. An answer that repeats a sensitive value never travels again.
+     */
+    const modelAnswers = messages.filter((m) => m.role === "assistant" && m.origin === "model").map((m) => m.id);
+    const cited = modelAnswers.length > 0 ? await repo.listAnswerSourceEvidence(scope, modelAnswers) : [];
+    const sensitive = new Set(
+      messages.filter((m) => modelAnswers.includes(m.id) && holdsSensitiveText(m.content)).map((m) => m.id),
+    );
+    const withheld = new Set(
+      cited
+        .filter((row) => {
+          if (row.sourceClass !== "work-artifacts") return false;
+          const ref = selectedReportOf(row);
+          return (ref === null ? preparedWork !== true : ref !== preparedWork) || sensitive.has(row.messageId);
+        })
+        .map((row) => row.messageId),
+    );
+    return buildBoundedHistory(
+      messages.map((m) => ({ role: m.role, content: m.content, origin: withheld.has(m.id) ? null : (m.origin ?? null) })),
+    );
   } catch {
     return [];
   }

@@ -14,7 +14,7 @@
  * Back control agree, and so the return survives a direct load or a reload of /heby.
  */
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { HebyStreamState } from "@/features/heby-stream";
 import { useHebySurface } from "./heby-surface-context";
@@ -24,7 +24,9 @@ import { HebyWorkspace } from "./heby-workspace";
 import { HebyOriginationAffordance } from "./heby-origination-affordance";
 import { HebyMyRequests } from "./heby-my-requests";
 import { HebyConversations } from "./heby-conversations";
+import { HebySelectedReport } from "./heby-selected-report";
 import type { CommandCapabilityView } from "@/features/heby-commands/contracts";
+import type { ReportSelection } from "@/features/work-artifacts/selected-report";
 
 export interface HebyWorkspaceClientProps {
   /** Server-resolved context route. The client never invents or widens it. */
@@ -57,13 +59,21 @@ export interface HebyWorkspaceClientProps {
   readonly requestedConversationId?: string;
   /** WORK-UPDATE V1 — the server-rendered work item selection, when the person came from Work. */
   readonly selection?: React.ReactNode;
+  /** HEBY-REPORT-CONTEXT-1 — the report the person brought from Operations, resolved server-side. */
+  readonly report?: ReportSelection;
 }
+
+/** What a removal names. By value: the server hands over a new object on every render. */
+const reportKey = (report: ReportSelection) => (report.status === "selected" ? report.view.ref : report.reason);
 
 export function HebyWorkspaceClient(props: HebyWorkspaceClientProps) {
   const {
     contextRoute, contextLabel, contextDetail, authorityLabel, returnRoute, returnLabel, stream,
     capabilityView, selection, requestedConversationId,
   } = props;
+  /* What is shown as selected is what is sent: one value drives both, and removing it ends both. */
+  const [removedReport, setRemovedReport] = useState<string>();
+  const report = props.report && reportKey(props.report) === removedReport ? undefined : props.report;
   const { operate, registerWorkspaceReturn } = useHebySurface();
   const router = useRouter();
 
@@ -80,6 +90,7 @@ export function HebyWorkspaceClient(props: HebyWorkspaceClientProps) {
     surface: "full-workspace",
     returnLabel,
     requestedConversationId,
+    reportRef: report?.status === "selected" ? report.view.ref : undefined,
     /* `/close` in the workspace is the same safe return the rail control performs. */
     onCloseSurface: () => operate("rail"),
     /*
@@ -119,7 +130,30 @@ export function HebyWorkspaceClient(props: HebyWorkspaceClientProps) {
           <HebyMyRequests />
         </>
       }
-      selection={selection}
+      selection={
+        report ? (
+          <HebySelectedReport
+            report={report}
+            onRemove={() => {
+              setRemovedReport(reportKey(report));
+              /*
+               * The address stops naming it, so a reload does not select it again. `from` goes too: a
+               * reload in the Operations context would send excerpts of all prepared work, this one
+               * included. The state argument is null on purpose: with Next's own state the router keeps the
+               * old address and renders this page from it again.
+               */
+              const url = new URL(window.location.href);
+              url.search = new URLSearchParams(
+                [...url.searchParams].filter(([key]) => key !== "report" && key !== "from"),
+              ).toString();
+              window.history.replaceState(null, "", url);
+              document.querySelector<HTMLElement>('textarea[aria-label="Message Heby"]')?.focus();
+            }}
+          />
+        ) : (
+          selection
+        )
+      }
       {...conversation}
       /* Spread AFTER the conversation: the arbitrated presence and the operator's wrapped submit. */
       {...voice}
