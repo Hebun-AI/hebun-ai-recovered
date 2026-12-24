@@ -446,6 +446,19 @@ async function main(): Promise<void> {
       assert.equal(after.revisions, before.revisions, "and nothing was filed");
     }
 
+    /* ═══ 4b. REVISION-SENSITIVE-TEXT-1 — a draft holding a customer's number does not travel ═══ */
+    {
+      /* Past the opening on purpose: the whole revision is sent, so the whole revision is judged. */
+      const holdsNumber = `${CAPTION}\n${"More about the rug. ".repeat(40)}\nCall ${["0532", "123 45 67"].join(" ")}.`;
+      const filed = await prepareWorkArtifact({ ...newDraft, artifactId: preparedId }, depsFor(tenant, holdsNumber));
+      assert.equal(filed.status, "prepared", "a clean draft can still be revised");
+      await refusedInPreflight(
+        "revision of a draft holding a phone number",
+        () => prepareWorkArtifact({ ...newDraft, artifactId: preparedId }, depsFor(tenant, REVISED)),
+        "sensitive-content",
+      );
+    }
+
     /* ═══ 5. A RETIRED DRAFT TAKES NO HEBUN REVISION — refused in preflight ════ */
     {
       const retired = await retireWorkArtifact(tenant, { artifactId: preparedId }, dbDeps);
