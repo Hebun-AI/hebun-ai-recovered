@@ -4635,3 +4635,4 @@ birincil ağaç artık bilgi kaybı riski olmadan Phase B2'de uzlaştırılabili
 - Serbest metnin niyetini kelime kuralıyla tahmin etme: her inceleme yeni yanlış cümle bulur. Emin olunamıyorsa kullanıcıya sor.
 - Modele giden "sabit" yükü önce ölç: kayıt başına tekrarlanan kaynak cümlesi, kayıt sayısıyla büyür. Kaynağa ait cümle kaynak başına bir kez yazılır.
 - Seçilen veriyi "kaldırmak" üç yeri kapsar: sonraki istek, o veriden türemiş eski cevaplar ve sayfa yenilenince açılan bağlam. Yalnız ilkini test etmek yetmez.
+- Yeni bir veri yoluna koruma koyarken aynı veriyi gönderen eski yolları da listele: sıkı yeni kapı, yanında açık duran eski kapıyı kapatmaz.

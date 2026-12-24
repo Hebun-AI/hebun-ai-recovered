@@ -6126,3 +6126,4 @@ before §16.1 are not yet indexed (Phase B).
 | USAGE-ADMIN-UNRECORDED-1 | PLAN-ROUTING-USAGE-1 | `docs/product-vision/runtime/hebun-plan-routing-usage-1-closure.md` | Measurement completeness | DEFERRED | Director decision to extend the admin usage page |
 | USAGE-ACTIVITY-ROWS-1 | PLAN-ROUTING-USAGE-1 | `docs/product-vision/runtime/hebun-plan-routing-usage-1-closure.md` | Activity legibility | DEFERRED | Production numbers observed after release, then a decision |
 | REPORT-CONTEXT-PRODUCTION-1 | HEBY-REPORT-CONTEXT-1 | `docs/product-vision/runtime/hebun-heby-report-context-1-closure.md` | Production evidence | DEFERRED | A release, then one question about one report and its usage record |
+| REVISION-SENSITIVE-TEXT-1 | HEBY-REPORT-CONTEXT-1 | `docs/product-vision/runtime/hebun-heby-report-context-1-closure.md` | External AI disclosure | DEFERRED | Director decision to refuse a draft holding sensitive text, or to warn before revising it |
