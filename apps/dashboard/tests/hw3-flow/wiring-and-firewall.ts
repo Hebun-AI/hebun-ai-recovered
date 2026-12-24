@@ -248,8 +248,8 @@ function main(): void {
     const hook = read(HOOK);
     assert.match(
       hook,
-      /askHebyAction\(\{\s*prompt,\s*route:\s*contextRoute,\s*conversationId:\s*prior\s*\}\)/,
-      "the client payload is still exactly prompt + route + conversationId",
+      /askHebyAction\(\{\s*prompt,\s*route:\s*contextRoute,\s*conversationId:\s*prior,\s*reportRef\s*\}\)/,
+      "the client payload is still exactly prompt + route + conversationId + the selected report reference",
     );
     for (const file of [...CLIENT_FILES, PAGE]) {
       const src = read(file);
@@ -265,7 +265,7 @@ function main(): void {
     const page = read(PAGE);
     assert.ok(page.includes("await searchParams"), "the hint is read server-side");
     assert.ok(page.includes("resolveHebyWorkspaceEntry"), "context comes from the allow-list");
-    assert.ok(page.includes("resolveHebyReturnRoute(rawFrom)"), "the return target comes from the allow-list too");
+    assert.ok(page.includes("resolveHebyReturnRoute(report ? \"operations\" : rawFrom)"), "the return target comes from the allow-list too");
     assert.ok(!page.includes("redirect("), "the page performs no caller-driven redirect");
   }
 

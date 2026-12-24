@@ -11,6 +11,8 @@ import { resolveTenantContext } from "@/features/auth-runtime/request-session.se
 import { readCommandCapabilityView } from "@/features/heby-commands/command-capability-projection.server";
 import { HebyWorkspaceClient } from "@/components/layout/heby/heby-workspace-client";
 import { readWorkStateSelection } from "@/features/heby-action-inlet/work-state-proposal.server";
+import { resolveSelectedReport } from "@/features/work-artifacts/selected-report.server";
+import type { ReportSelection } from "@/features/work-artifacts/selected-report";
 import { HebyWorkStateSelection } from "@/components/layout/heby/heby-work-state-selection";
 
 export const metadata = { title: "Heby — Hebun AI" };
@@ -63,10 +65,15 @@ async function readStream(): Promise<HebyStreamState> {
   return items.length === 0 ? { status: "empty" } : { status: "items", items };
 }
 
+async function readReportSelection(ref: string): Promise<ReportSelection> {
+  const report = await resolveSelectedReport(await resolveTenantContext(), ref);
+  return report.status === "selected" ? { status: "selected", view: report.view } : report;
+}
+
 export default async function HebyPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string | string[]; workItem?: string | string[]; conversation?: string | string[] }>;
+  searchParams: Promise<{ from?: string | string[]; workItem?: string | string[]; conversation?: string | string[]; report?: string | string[] }>;
 }) {
   const params = await searchParams;
   /*
@@ -84,7 +91,15 @@ export default async function HebyPage({
    * or malformed id renders the same "not available" sentence.
    */
   const rawConversation = Array.isArray(params.conversation) ? params.conversation[0] : params.conversation;
-  const entry = resolveHebyWorkspaceEntry(rawFrom);
+  /*
+   * HEBY-REPORT-CONTEXT-1 — Operations links here with one report as a lookup key, read for the
+   * SESSION's organization. Only its name and size go to the client, never its text. The chat then
+   * runs in the general context: the Operations context sends excerpts of all prepared work, so
+   * there removing the report would not stop it from travelling. The way back is Operations.
+   */
+  const rawReport = Array.isArray(params.report) ? params.report[0] : params.report;
+  const report = rawReport === undefined ? undefined : await readReportSelection(rawReport);
+  const entry = resolveHebyWorkspaceEntry(report ? undefined : rawFrom);
 
   // The authority boundary for the resolved context — the same mapping the runtime uses.
   const workspaceContext = resolveHebyWorkspaceContext({
@@ -113,10 +128,11 @@ export default async function HebyPage({
       contextLabel={entry.label}
       contextDetail={entry.detail}
       authorityLabel={authorityLabel}
-      returnRoute={resolveHebyReturnRoute(rawFrom)}
-      returnLabel={resolveHebyReturnLabel(rawFrom)}
+      returnRoute={resolveHebyReturnRoute(report ? "operations" : rawFrom)}
+      returnLabel={resolveHebyReturnLabel(report ? "operations" : rawFrom)}
       requestedConversationId={rawConversation || undefined}
       stream={await readStream()}
+      report={report}
       selection={selection ? <HebyWorkStateSelection selection={selection} /> : undefined}
     />
   );

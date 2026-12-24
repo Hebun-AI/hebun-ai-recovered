@@ -58,15 +58,15 @@ import {
  * persists the exchange. It returns a serializable result — never a credential, a raw provider
  * payload, a stack trace, or any internal security state.
  *
- * The client-controlled input is only `{ prompt, route, conversationId? }`. The conversation
- * id is an opaque continuation hint, re-verified against the tenant server-side; authority is
- * never accepted from the client.
+ * The client-controlled input is only `{ prompt, route, conversationId?, reportRef? }`. The
+ * conversation id and the selected report's reference are opaque lookup keys, re-verified against
+ * the tenant server-side; authority is never accepted from the client.
  */
 export async function askHebyAction(
   input: HebyModelAnswerInput,
 ): Promise<HebyModelAnswerResult> {
   return answerHebyModelRequest(
-    { prompt: input.prompt, route: input.route, conversationId: input.conversationId },
+    { prompt: input.prompt, route: input.route, conversationId: input.conversationId, reportRef: input.reportRef },
     { resolveTenant: resolveTenantContext },
   );
 }

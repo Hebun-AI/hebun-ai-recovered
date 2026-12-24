@@ -258,7 +258,7 @@ function main(): void {
     }
     assert.ok(!importsOf(hook).some((i) => i.includes("heby-voice")), "the seam does not import voice");
     // Persistence, dispatch and the slash gate are untouched by Voice V1.
-    assert.ok(hook.includes("askHebyAction({ prompt, route: contextRoute, conversationId: prior })"),
+    assert.ok(hook.includes("askHebyAction({ prompt, route: contextRoute, conversationId: prior, reportRef })"),
       "the single dispatch payload is unchanged");
     // `let` since NATURAL-LANGUAGE ACTION PLANNING: a recognized planning message becomes the `/plan` read.
     assert.ok(/(?:const|let) parsed = parseHebyInput\(override \?\? session\.composer\)/.test(hook),

@@ -33,7 +33,7 @@ import { resolveGovernanceDbOrNull } from "@/features/governance-decision/persis
 import { formatWorkArtifactRef } from "./artifact-ref";
 import { CONTENT_DESTINATION_LABELS, type ContentDestination } from "./contracts";
 
-const WORK_ARTIFACT_PROVENANCE =
+export const WORK_ARTIFACT_PROVENANCE =
   "Work artifacts — prepared work held by your organization. Durable and tenant-scoped, and never authoritative (authoritative: false).";
 
 /** How much of a revision a grounding line may carry. Bounded so evidence never becomes storage. */

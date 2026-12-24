@@ -169,7 +169,7 @@ async function main(): Promise<void> {
         resolveTenant: async () => TENANT,
         readOverview: () => undefined,
         /* Only the history read is exercised; every write is allowed to fail closed. */
-        getConversationRepo: () => ({ listConversationMessages: async () => stored }) as never,
+        getConversationRepo: () => ({ listConversationMessages: async () => stored, listAnswerSourceEvidence: async () => [] }) as never,
         resolveDirectorEnabled: async () => true,
         env: ENV,
         generate: async (request) => {

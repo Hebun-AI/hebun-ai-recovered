@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import {
   createWorkArtifactAction,
@@ -242,6 +243,16 @@ function ArtifactRow({
           </details>
         </div>
         <div className="flex shrink-0 gap-2 self-start">
+          {/* HEBY-REPORT-CONTEXT-1. Opens the chat with this exact revision selected. It sends nothing by itself. */}
+          {retired ? null : (
+            <Link
+              href={`/heby?report=${encodeURIComponent(artifact.currentRef)}`}
+              aria-label={`Talk to Heby about ${artifact.title}`}
+              className="rounded border border-border-subtle px-2 py-1 text-xs text-fg-secondary transition-colors hover:border-border hover:text-fg-primary"
+            >
+              Talk to Heby
+            </Link>
+          )}
           <button
             type="button"
             disabled={pending}

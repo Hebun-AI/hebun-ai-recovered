@@ -42,7 +42,7 @@ function main(): void {
   }
 
   // 2. Client payload carries NO authority — only prompt/route/conversationId.
-  assert.match(HOOK, /askHebyAction\(\{\s*prompt,\s*route:\s*contextRoute,\s*conversationId:\s*prior\s*\}\)/, "payload is prompt+route+conversationId only");
+  assert.match(HOOK, /askHebyAction\(\{\s*prompt,\s*route:\s*contextRoute,\s*conversationId:\s*prior,\s*reportRef\s*\}\)/, "payload is prompt+route+conversationId+selected report reference only");
   for (const src of CLIENT_UI) {
     assert.ok(!src.includes("tenantId") && !src.includes("roleId") && !src.includes("apiKey"), "no tenant/role/credential in the client");
   }
