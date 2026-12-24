@@ -79,12 +79,14 @@ const HAS_UUID = new RegExp(UUID, "i");
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 const HAS_EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/;
 
+/** Record identifiers removed, addresses still there. */
+export function withoutRecordIdentifiers(text: string): string {
+  return text.replace(PARENTHESIZED_UUID, "").replace(BARE_UUID, MODEL_WITHHELD_IDENTIFIER);
+}
+
 /** Minimize one piece of HEBUN-AUTHORED text for the model. Never call it on verbatim source text. */
 export function minimizeModelFacingText(text: string): string {
-  return text
-    .replace(PARENTHESIZED_UUID, "")
-    .replace(BARE_UUID, MODEL_WITHHELD_IDENTIFIER)
-    .replace(EMAIL, MODEL_WITHHELD_ADDRESS);
+  return withoutRecordIdentifiers(text).replace(EMAIL, MODEL_WITHHELD_ADDRESS);
 }
 
 /** A record reference the model may see, or null when it carries an identifier. */

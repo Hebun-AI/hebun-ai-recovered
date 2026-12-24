@@ -80,10 +80,16 @@ function isIban(candidate: string): boolean {
   return false;
 }
 
+const plainOf = (text: string) => text.normalize("NFKC").replace(INVISIBLE, "").replace(/[\u2010-\u2015\u2212]/g, "-");
+
 export function holdsSensitiveText(text: string): boolean {
-  const plain = text.normalize("NFKC").replace(INVISIBLE, "").replace(/[\u2010-\u2015\u2212]/g, "-");
+  return hasAddress(plainOf(text).replace(AT, "@").replace(DOT, ".")) || holdsSecretOrNumber(text);
+}
+
+/** The same without the e-mail rule, for text whose addresses are removed before it leaves. */
+export function holdsSecretOrNumber(text: string): boolean {
+  const plain = plainOf(text);
   return (
-    hasAddress(plain.replace(AT, "@").replace(DOT, ".")) ||
     [...KEYS, DB_PASSWORD, ...PHONE, TURKISH_IBAN, NAMED_SECRET].some((rule) => rule.test(plain)) ||
     (plain.match(IBAN) ?? []).some(isIban) ||
     (plain.match(CARD) ?? []).some(isCard) ||
