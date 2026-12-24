@@ -20,7 +20,7 @@ import type { ControlPlaneDatabase } from "@/db/client.server";
 import { agents, companies, memberships } from "@/db/schema";
 import type { AuthenticationResult } from "@/features/auth/types/authentication-result";
 import { agentInServiceCondition } from "@/features/agent-identity/in-service";
-import { REAL_PROVIDER_TRANSPORT } from "@/features/heby-provider-ops/usage-contracts";
+import { recordedModelCalls } from "@/features/governance-audit/model-call-usage-read.server";
 import {
   writeAdminViewAudit,
   type AdminViewName,
@@ -97,7 +97,7 @@ const iso = (v: unknown): string | null =>
   v == null ? null : new Date(v as string | Date).toISOString();
 
 export interface RecordedAiUsage {
-  /** Live provider calls recorded on assistant messages. */
+  /** Every live model call on record (TD-11): conversation, planning, research and agent work. */
   readonly recordedCalls: number;
   /** Calls whose provider reported both token counts. */
   readonly measuredCalls: number;
@@ -130,10 +130,7 @@ function toUsage(row: Record<string, unknown> | undefined): RecordedAiUsage {
 }
 
 async function usageWhere(db: Db, tenantId: string | null): Promise<RecordedAiUsage> {
-  const tenant = tenantId ? sql`and "tenant_id" = ${tenantId}` : sql``;
-  const result = await db.execute(
-    sql`select ${USAGE_COLUMNS} from "messages" where "transport" = ${REAL_PROVIDER_TRANSPORT} ${tenant}`,
-  );
+  const result = await db.execute(sql`select ${USAGE_COLUMNS} from ${recordedModelCalls(tenantId)}`);
   return toUsage(result.rows[0] as Record<string, unknown> | undefined);
 }
 
@@ -365,14 +362,14 @@ export function readPlatformAiUsage(ctx: AdminReadContext): Promise<AdminRead<Pl
       usageWhere(db, null),
       db.execute(sql`
         select "provider" as "key", ${USAGE_COLUMNS}
-        from "messages" where "transport" = ${REAL_PROVIDER_TRANSPORT}
+        from ${recordedModelCalls(null)}
         group by "provider" order by "recordedCalls" desc, "provider" asc nulls last`),
       /* Aggregate first, then attach the name only: `companies` also has a `created_at`. */
       db.execute(sql`
         select u.*, c."name" as "label"
         from (
           select "tenant_id" as "key", ${USAGE_COLUMNS}
-          from "messages" where "transport" = ${REAL_PROVIDER_TRANSPORT}
+          from ${recordedModelCalls(null)}
           group by "tenant_id"
           order by "recordedCalls" desc, "tenant_id" asc
           limit ${USAGE_TOP_ORGANIZATIONS}

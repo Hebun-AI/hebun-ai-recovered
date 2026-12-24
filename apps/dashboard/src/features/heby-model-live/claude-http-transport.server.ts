@@ -209,18 +209,24 @@ function asContentBlocks(value: unknown): readonly ClaudeTransportContentBlock[]
 function toTransportResponse(payload: unknown, requestedModel: string, webSearch: boolean): ClaudeTransportResponse {
   const p = (payload ?? {}) as {
     id?: unknown; model?: unknown; content?: unknown; stop_reason?: unknown;
-    usage?: { input_tokens?: unknown; output_tokens?: unknown };
+    usage?: {
+      input_tokens?: unknown; output_tokens?: unknown;
+      cache_creation_input_tokens?: unknown; cache_read_input_tokens?: unknown;
+      server_tool_use?: { web_search_requests?: unknown } | null;
+    };
   };
-  const input = p.usage?.input_tokens;
-  const output = p.usage?.output_tokens;
+  const reported = (value: unknown) => (typeof value === "number" ? value : undefined);
   return {
     id: typeof p.id === "string" ? p.id : undefined,
     model: typeof p.model === "string" ? p.model : requestedModel,
     content: asContentBlocks(p.content),
     stopReason: typeof p.stop_reason === "string" ? p.stop_reason : undefined,
     usage: {
-      inputTokens: typeof input === "number" ? input : undefined,
-      outputTokens: typeof output === "number" ? output : undefined,
+      inputTokens: reported(p.usage?.input_tokens),
+      outputTokens: reported(p.usage?.output_tokens),
+      cacheWriteTokens: reported(p.usage?.cache_creation_input_tokens),
+      cacheReadTokens: reported(p.usage?.cache_read_input_tokens),
+      webSearches: reported(p.usage?.server_tool_use?.web_search_requests),
     },
     ...(webSearch ? { webResearch: parseWebResearchTrace(p.content, p.usage) } : {}),
   };

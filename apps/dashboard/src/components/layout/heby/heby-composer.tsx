@@ -23,6 +23,7 @@
 
 import { useEffect, useRef } from "react";
 import { Slash, X, ArrowUp, Lock } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { HebyVoiceButtons, HebyVoiceNotices, type HebyVoiceView } from "./heby-voice-control";
 import {
   HEBY_CATEGORY_LABELS,
@@ -31,7 +32,7 @@ import {
   type HebyCommandCategory,
   type HebyCommandDescriptor,
 } from "@/features/heby-commands";
-import type { HebyCommandOutput, HebyConversationFacts } from "./use-heby-conversation";
+import type { HebyCommandOutput, HebyConversationFacts, HebyOutputChoice } from "./use-heby-conversation";
 import { HebyOriginationAffordance } from "./heby-origination-affordance";
 import { existingFollowUpAdvisory, type PlanFollowUp } from "@/features/heby-commands/plan-follow-up";
 
@@ -47,6 +48,8 @@ export interface HebyComposerProps {
   readonly notice: { readonly tone: "warn"; readonly text: string } | null;
   /** The result of the most recent slash command, if any. */
   readonly commandOutput: HebyCommandOutput | null;
+  /** TD-10 — what the person may do with the message behind the result. */
+  readonly outputChoices?: readonly HebyOutputChoice[];
   /** Peripheral facts — only ever what an authoritative source produced. */
   readonly facts: HebyConversationFacts;
   /** Command palette (open only while the composer holds a "/…" token). */
@@ -196,6 +199,15 @@ export function HebyComposer(props: HebyComposerProps) {
                     sourceCount={followUp.sourceCount}
                   />
                 </div>
+              ))}
+            </div>
+          ) : null}
+          {props.outputChoices?.length ? (
+            <div className="mt-2 flex flex-wrap gap-2" data-heby-output-choices="">
+              {props.outputChoices.map((choice) => (
+                <Button key={choice.label} type="button" size="sm" variant="outline" disabled={props.asking} onClick={choice.onSelect}>
+                  {choice.label}
+                </Button>
               ))}
             </div>
           ) : null}

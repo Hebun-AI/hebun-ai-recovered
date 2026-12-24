@@ -66,7 +66,7 @@ import { HebyVisualizer, type HebyPresenceState } from "./heby-visualizer";
 import { HebyComposer } from "./heby-composer";
 import { HebyStreamRail, HebyStreamRailStrip } from "./heby-stream-rail";
 import type { HebyVoiceView } from "./heby-voice-control";
-import type { HebyCommandOutput, HebyConversationFacts } from "./use-heby-conversation";
+import type { HebyCommandOutput, HebyConversationFacts, HebyOutputChoice } from "./use-heby-conversation";
 
 /** Re-exported so existing callers keep one import site for the surface's shared view types. */
 export type { HebyCommandOutput } from "./use-heby-conversation";
@@ -102,6 +102,7 @@ export interface HebyWorkspaceProps {
   readonly notice: { readonly tone: "warn"; readonly text: string } | null;
   /** The result of the most recent slash command, if any. */
   readonly commandOutput: HebyCommandOutput | null;
+  readonly outputChoices?: readonly HebyOutputChoice[];
   /** Peripheral facts — only ever what an authoritative source produced. */
   readonly facts: HebyConversationFacts;
   readonly composerValue: string;
@@ -550,6 +551,7 @@ export function HebyWorkspace(props: HebyWorkspaceProps) {
                 asking={props.busy}
                 notice={props.notice}
                 commandOutput={props.commandOutput}
+                outputChoices={props.outputChoices}
                 facts={props.facts}
                 paletteItems={props.paletteItems}
                 paletteIndex={props.paletteIndex}

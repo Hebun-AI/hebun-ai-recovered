@@ -51,8 +51,12 @@ export interface ClaudeTransportRequest {
 }
 
 export interface ClaudeTransportUsage {
+  /** Uncached input only: the provider reports cache tokens beside it, never inside it. */
   readonly inputTokens?: number;
   readonly outputTokens?: number;
+  readonly cacheWriteTokens?: number;
+  readonly cacheReadTokens?: number;
+  readonly webSearches?: number;
 }
 
 export interface ClaudeTransportContentBlock {

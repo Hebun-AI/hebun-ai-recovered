@@ -59,7 +59,7 @@ import {
   type HebyCommandResult,
   type HebySurfaceKind,
 } from "@/features/heby-commands";
-import { PLAN_INTENT_TITLE, PLAN_INTENT_WORK_DOMAIN_LINES, PLAN_NO_DEPARTMENT_NAMED, recognizePlanIntent } from "@/features/heby-commands/plan-intent";
+import { PLAN_INTENT_TITLE, PLAN_INTENT_WORK_DOMAIN_LINES, planRouteOf, recognizePlanIntent } from "@/features/heby-commands/plan-intent";
 import { planWithAiAction } from "@/app/(dashboard)/heby/ai-plan-actions";
 import { buildConversationSuggestions, deriveLatestProvenance, type ProvenanceBadge } from "./heby-provenance";
 import { buildTurns, type LatestTurn } from "./heby-thread";
@@ -75,6 +75,15 @@ type DurableMessage = Extract<LoadResult, { status: "loaded" }>["view"]["message
  * model generated.
  */
 export type HebyCommandOutput = HebyCommandResult;
+
+/** TD-10 — shown when a message mentions planning: Heby asks instead of guessing. */
+const PLAN_OR_CHAT: HebyCommandOutput = {
+  command: "Your message",
+  title: "Answer in chat, or prepare a plan?",
+  lines: ["Your message mentions a plan, so Hebun asks instead of guessing. To plan without this question, type /plan."],
+  tone: "info",
+  provenance: "Local — nothing was read and no model was called. Your message is still in the box below.",
+};
 
 /**
  * The sparse peripheral facts. Every field is optional BY DESIGN: a value is present only when an
@@ -119,6 +128,23 @@ function syncConversationParam(id: string | null): void {
   window.history.replaceState(window.history.state, "", url);
 }
 
+/**
+ * TD-10 — the message behind the command result on screen, kept so that no route can lose it.
+ *
+ *   ask   the message mentions a plan: nothing ran, the person chooses
+ *   plan  the person chose a plan: they can still have it answered in chat instead
+ */
+interface RoutedMessage {
+  readonly text: string;
+  readonly state: "ask" | "plan";
+}
+
+/** One button under a command result. */
+export interface HebyOutputChoice {
+  readonly label: string;
+  readonly onSelect: () => void;
+}
+
 interface ConversationSession {
   /** The context route this session belongs to. A different context starts empty. */
   readonly key: string;
@@ -128,6 +154,7 @@ interface ConversationSession {
   readonly pending: string | null;
   readonly notice: { readonly tone: "warn"; readonly text: string } | null;
   readonly commandOutput: HebyCommandOutput | null;
+  readonly routed: RoutedMessage | null;
   readonly composer: string;
   /** False once the surface has proven it cannot take a question (not signed in). */
   readonly available: boolean;
@@ -142,6 +169,7 @@ function emptySession(key: string): ConversationSession {
     pending: null,
     notice: null,
     commandOutput: null,
+    routed: null,
     composer: "",
     available: true,
   };
@@ -191,6 +219,8 @@ export interface HebyConversationModel {
   readonly presence: HebyPresenceState;
   readonly notice: { readonly tone: "warn"; readonly text: string } | null;
   readonly commandOutput: HebyCommandOutput | null;
+  /** TD-10 — what the person may do with the message behind `commandOutput`. Empty for slash commands. */
+  readonly outputChoices: readonly HebyOutputChoice[];
   readonly facts: HebyConversationFacts;
   readonly composerValue: string;
   readonly suggestions: readonly string[];
@@ -368,11 +398,19 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
    * read, navigation, reserved, unknown, malformed and shell-shaped input all return before it,
    * so none of them has any path to a provider.
    */
-  async function submitInput(override?: string): Promise<void> {
+  async function submitInput(override?: string, chosen?: "chat" | "plan" | "ai-plan"): Promise<void> {
     if (asking || reading) return;
     let parsed = parseHebyInput(override ?? session.composer);
+    const typed = override ?? session.composer;
 
     if (parsed.kind === "empty") return;
+    patch({ routed: null });
+    /* A choice acts on the message it was offered for; anything typed since stays in the composer. */
+    /* What the composer holds beside the text being sent: a draft typed since. A half-typed command is not one. */
+    const beside = session.composer.startsWith(typed) ? session.composer.slice(typed.length).trim() : session.composer;
+    const composerAfter = override === undefined || beside.trimStart().startsWith("/") ? "" : beside;
+    /* A message that got no result returns to the composer, above anything typed since. Neither is dropped. */
+    const unsent = composerAfter ? `${typed}\n\n${composerAfter}` : typed;
 
     if (parsed.kind === "unknown-command") {
       patch({
@@ -400,30 +438,36 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
     let prompt: string;
 
     /*
-     * NATURAL-LANGUAGE ACTION PLANNING. An ordinary message that plainly asks for an organizational
-     * action plan runs the released `/plan` read instead of the model, with the message as its one
-     * argument; the server resolves the department against Organization Authority. A work-domain
-     * request is refused locally. An explicit planning phrase that names none of this
-     * organization's departments comes back unplanned and is sent as the ordinary prompt it was
-     * before. Anything else stays an ordinary prompt.
+     * NATURAL-LANGUAGE ACTION PLANNING · TD-10. An ordinary message that mentions planning is never
+     * guessed at: the person is asked, and until they choose nothing is read and no model is called.
+     * The choice is followed as made. A plan runs the released `/plan` read with the message as its one
+     * argument (the server resolves the department against Organization Authority) and is never handed
+     * back to the model; a plan about a work domain is refused locally.
      */
-    let phrasing: "natural-language" | "natural-language-if-department" | undefined;
-    let conversational: string | undefined;
-    let handBack = false;
+    let phrasing: "natural-language" | undefined;
     if (parsed.kind === "prompt") {
-      const intent = recognizePlanIntent(parsed.prompt);
+      const intent =
+        chosen === "chat" ? "none"
+        : chosen === undefined ? recognizePlanIntent(parsed.prompt)
+        : planRouteOf(parsed.prompt) === "work-domain" ? "work-domain"
+        : chosen;
+      if (intent === "ask") {
+        patch({ composer: typed, routed: { text: typed, state: "ask" }, commandOutput: PLAN_OR_CHAT });
+        return;
+      }
+      if (intent !== "none") patch({ routed: { text: typed, state: "plan" } });
       if (intent === "work-domain") {
-        patch({ composer: "", commandOutput: refusal("/plan", PLAN_INTENT_TITLE, PLAN_INTENT_WORK_DOMAIN_LINES) });
+        patch({ composer: unsent, commandOutput: refusal("/plan", PLAN_INTENT_TITLE, PLAN_INTENT_WORK_DOMAIN_LINES) });
         return;
       }
       if (intent === "ai-plan") {
         /*
-         * CONTROLLED AGENT REASONING · PHASE 4. An explicit "plan with AI" request goes to its own
+         * CONTROLLED AGENT REASONING · PHASE 4. The person's "Prepare a plan with AI" goes to its own
          * action — never to the `/plan` read and never to the conversation. The server decides
          * whether anything may reach a model; every line shown is the server's.
          */
         patch({
-          composer: "",
+          composer: composerAfter,
           commandOutput: {
             command: "AI plan",
             title: "Preparing an AI plan…",
@@ -437,11 +481,12 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
           const planned = await planWithAiAction({ message: parsed.prompt });
           patch(
             planned.status === "ok"
-              ? { commandOutput: planned.result }
-              : { commandOutput: refusal("AI plan", "Sign in required", ["Sign in to plan with AI."]), available: false },
+              ? { commandOutput: planned.result, ...(planned.result.tone === "unavailable" ? { composer: unsent } : {}) }
+              : { commandOutput: refusal("AI plan", "Sign in required", ["Sign in to plan with AI."]), available: false, composer: unsent },
           );
         } catch {
           patch({
+            composer: unsent,
             commandOutput: interrupted("AI plan", [
               "Hebun could not prepare an AI plan right now, so no plan is shown.",
               "Try again, or use /plan for the rule-based plan, which makes no model request.",
@@ -452,10 +497,9 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
         }
         return;
       }
-      const planCommand = intent === "plan" || intent === "plan-if-department" ? findHebyCommandById("plan") : undefined;
+      const planCommand = intent === "plan" ? findHebyCommandById("plan") : undefined;
       if (planCommand) {
-        phrasing = intent === "plan" ? "natural-language" : "natural-language-if-department";
-        if (intent === "plan-if-department") conversational = parsed.prompt;
+        phrasing = "natural-language";
         parsed = { kind: "command", command: planCommand, args: [parsed.prompt] };
       }
     }
@@ -496,7 +540,7 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
           // A server READ. It reaches no provider: the read action imports no model client and
           // never selects a transport.
           patch({
-            composer: "",
+            composer: composerAfter,
             commandOutput: {
               command: parsed.command.slash,
               title: "Reading…",
@@ -514,33 +558,30 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
               conversationId: session.conversationId ?? undefined,
               phrasing,
             });
-            if (conversational !== undefined && read.status === "rejected" && read.reason === PLAN_NO_DEPARTMENT_NAMED) {
-              // Not a plan request after all: the message goes on to the conversation, unchanged.
-              handBack = true;
-            } else if (read.status === "ok") {
-              patch({ commandOutput: read.result });
+            if (read.status === "ok") {
+              patch({ commandOutput: read.result, ...(phrasing && read.result.tone === "unavailable" ? { composer: unsent } : {}) });
             } else if (read.status === "unauthorized") {
               patch({
                 commandOutput: refusal(parsed.command.slash, "Sign in required", [
                   "Sign in to read this.",
                 ]),
                 available: false,
+                ...(phrasing ? { composer: unsent } : {}),
               });
             } else {
               patch({
                 commandOutput: refusal(parsed.command.slash, "Not available", [
                   `That command could not be run (${read.reason}). Nothing was read.`,
                 ]),
+                ...(phrasing ? { composer: unsent } : {}),
               });
             }
           } catch {
-            patch({ commandOutput: interrupted(parsed.command.slash, READ_INTERRUPTED) });
+            patch({ commandOutput: interrupted(parsed.command.slash, READ_INTERRUPTED), ...(phrasing ? { composer: unsent } : {}) });
           } finally {
             setReading(false);
           }
-          if (!handBack || conversational === undefined) return;
-          prompt = conversational;
-          break;
+          return;
         }
         case "provider-read": {
           /*
@@ -852,7 +893,7 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
       prompt = parsed.prompt;
     }
 
-    patch({ pending: prompt, composer: "", notice: null, commandOutput: null });
+    patch({ pending: prompt, composer: composerAfter, notice: null, commandOutput: null, routed: null });
     setAsking(true);
     // The answer belongs to the conversation selected NOW; a later selection makes it stale.
     const token = selection.claim();
@@ -887,11 +928,12 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
           });
         }
       } else if (result.status === "rejected") {
-        patch({ notice: { tone: "warn", text: `That question can’t be sent (${result.reason}).` }, pending: null });
+        patch({ notice: { tone: "warn", text: `That question can’t be sent (${result.reason}).` }, pending: null, composer: unsent });
       } else {
         patch({
           notice: { tone: "warn", text: "Sign in to ask Heby a question." },
           pending: null,
+          composer: unsent,
           available: false,
         });
       }
@@ -900,6 +942,7 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
         patch({
           notice: { tone: "warn", text: "Heby could not answer right now. Whether your question was recorded is not known; reload to see the conversation." },
           pending: null,
+          composer: unsent,
         });
       }
     } finally {
@@ -941,6 +984,20 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
     };
   }, [session.latest]);
 
+  /* TD-10 — every choice re-submits the person's own message; only their click starts a request. */
+  const routed = session.commandOutput ? session.routed : null;
+  const outputChoices: readonly HebyOutputChoice[] = routed
+    ? [
+        { label: routed.state === "ask" ? "Answer in chat" : "Answer in chat instead", onSelect: () => void submitInput(routed.text, "chat") },
+        ...(routed.state === "ask"
+          ? [
+              { label: "Prepare a plan", onSelect: () => void submitInput(routed.text, "plan") },
+              { label: "Prepare a plan with AI", onSelect: () => void submitInput(routed.text, "ai-plan") },
+            ]
+          : []),
+      ]
+    : [];
+
   return {
     turns,
     pending: session.pending,
@@ -949,6 +1006,7 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
     presence,
     notice: session.notice,
     commandOutput: session.commandOutput,
+    outputChoices,
     facts,
     composerValue: session.composer,
     suggestions,
@@ -957,7 +1015,12 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
     onComposerChange: (value: string) => {
       setPaletteIndex(0);
       setPaletteDismissed(false);
-      patch({ composer: value });
+      /* Editing the message withdraws the choices about its earlier text: a click must never send the old one. */
+      const returned = session.routed !== null && session.composer.startsWith(session.routed.text);
+      patch({
+        composer: value,
+        ...(session.routed?.state === "ask" ? { routed: null, commandOutput: null } : returned ? { routed: null } : {}),
+      });
     },
     onSubmit: () => void submitInput(),
     onNewConversation: detachConversation,
@@ -984,6 +1047,6 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
       void submitInput(`/${commandId}`);
     },
     onPaletteClose: () => setPaletteDismissed(true),
-    onDismissCommandOutput: () => patch({ commandOutput: null }),
+    onDismissCommandOutput: () => patch({ commandOutput: null, routed: null }),
   };
 }

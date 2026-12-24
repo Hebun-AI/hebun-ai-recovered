@@ -164,6 +164,9 @@ async function main(): Promise<void> {
        * Governance authority that permitted the transition is recorded in the metadata.
        */
       "src/features/governance-audit/membership-lifecycle-audit.server.ts",
+      /* TD-11 — what one model call consumed: counts and closed codes only, one row per live call. Appends to
+         the SHARED sink. The census GREW; nothing in it was widened. */
+      "src/features/governance-audit/model-call-usage-audit.server.ts",
       /* P4 — the operator authority audit sibling: operator grant/revoke and MFA enroll/revoke/verify, each row
          written in the same transaction as the change it records (MFA design gate O3). No secret or code. Appends
          to the SHARED sink. */
@@ -272,6 +275,10 @@ async function main(): Promise<void> {
          * received. Its own entity type, closed shape (disposition + class names), writes nothing —
          * proved by its absence from the write census. */
         "src/features/governance-audit/external-ai-disclosure-read.server.ts",
+        /* TD-11 — the SEVENTH declared reader: the one definition of a recorded model call, as SQL
+         * fragments the tenant usage seam and the P4 admin reader select from. It opens no database and
+         * writes nothing — proved by its absence from the write census. */
+        "src/features/governance-audit/model-call-usage-read.server.ts",
       ].sort(),
       "the sink is imported by its writers and by the declared readers — nothing else",
     );

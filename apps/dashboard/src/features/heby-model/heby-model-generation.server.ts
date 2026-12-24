@@ -26,8 +26,8 @@ import {
 } from "./model-connectivity-environment.server";
 import { evaluateModelAvailability } from "./model-availability";
 import { createClaudeModelClient } from "./claude-model-client";
-import type { ClaudeTransport } from "./claude-transport";
-import { ModelConnectivityError, modelFailureLogLine } from "./model-error";
+import type { ClaudeTransport, ClaudeTransportResponse } from "./claude-transport";
+import { MODEL_DISPATCH_FACTS, ModelConnectivityError, modelFailureLogLine } from "./model-error";
 import { anthropicCredentialOf, isAnthropicMessagesEgress, prepayLiveDispatch } from "@/features/heby-model-live/claude-http-transport.server";
 import { liveBudgetExhaustedError } from "@/features/heby-model-live/live-spend-budget.server";
 import { admitAiDispatch, type AdmitAiDispatch } from "@/features/ai-dispatch-cap/ai-dispatch-safety-cap.server";
@@ -38,12 +38,18 @@ import {
   externalAiDisclosureEvidence,
   type AuthorizeExternalAiDisclosure,
   type ExternalAiDisclosureDeclaration,
+  type ExternalAiDisclosureEvidence,
 } from "@/features/external-ai-data-use/authorize-external-ai-disclosure.server";
 import type { DataClass } from "@/features/external-ai-data-use/contracts";
 import {
   recordExternalAiDisclosureDecision,
   type RecordExternalAiDisclosureDecision,
 } from "@/features/governance-audit/external-ai-disclosure-audit.server";
+import {
+  recordModelCallUsage,
+  type ModelCallUsageEvidence,
+  type RecordModelCallUsage,
+} from "@/features/governance-audit/model-call-usage-audit.server";
 import {
   checkTenantIdentityAddresses,
   identityAddressRefusalLogLine,
@@ -73,6 +79,8 @@ export interface HebyModelGenerationDeps {
   readonly resolveOperatorEnabled?: () => Promise<boolean>;
   /** APF-5. Injectable for tests only; defaults to the released audit writer. */
   readonly recordDisclosure?: RecordExternalAiDisclosureDecision;
+  /** TD-11. Injectable for tests only; defaults to the released usage writer. */
+  readonly recordUsage?: RecordModelCallUsage;
   /** AP-3. Injectable for tests only; defaults to the persistent tenant AI dispatch safety cap. */
   readonly admitDispatch?: AdmitAiDispatch;
   /*
@@ -117,6 +125,49 @@ function unavailable(
   return { status: "unavailable", state, modelStatus };
 }
 
+/** A stalled database must not hold back a paid answer. */
+const USAGE_RECORD_TIMEOUT_MS = 3_000;
+
+const tokenCount = (value: number | undefined): number | null =>
+  value !== undefined && Number.isSafeInteger(value) && value >= 0 ? value : null;
+
+/** TD-11 — what an admitted live call consumed, whether or not its answer was usable. Pure. */
+function modelCallUsage(
+  evidence: ExternalAiDisclosureEvidence,
+  provider: string,
+  sent: ModelGenerationRequest,
+  response: ClaudeTransportResponse | undefined,
+  error: unknown,
+): ModelCallUsageEvidence {
+  const code = error === undefined ? null : error instanceof ModelConnectivityError ? error.code : "unknown-provider-error";
+  const usage = response?.usage;
+  const chars = (texts: readonly string[]) => texts.reduce((total, text) => total + text.length, 0);
+  return {
+    tenantId: evidence.tenantId,
+    actorUserId: evidence.actorUserId,
+    correlationId: evidence.correlationId,
+    provider,
+    modelId: response?.model || evidence.modelId,
+    purpose: evidence.purpose,
+    outcome: response
+      ? code === null ? "answered" : "rejected"
+      : code !== null && MODEL_DISPATCH_FACTS[code] === "not-sent" ? "not-sent" : "failed",
+    failureCode: code,
+    inputTokens: tokenCount(usage?.inputTokens),
+    outputTokens: tokenCount(usage?.outputTokens),
+    cacheWriteTokens: tokenCount(usage?.cacheWriteTokens),
+    cacheReadTokens: tokenCount(usage?.cacheReadTokens),
+    webSearches: tokenCount(usage?.webSearches),
+    sentChars: {
+      instructions: sent.systemInstructions.length,
+      grounding: chars(sent.evidence),
+      material: chars(sent.material ?? []),
+      history: chars((sent.history ?? []).map((turn) => turn.content)),
+      prompt: sent.userPrompt.length,
+    },
+  };
+}
+
 /**
  * Attempt a read-only model generation. Fail-closed at every gate. Returns a
  * validated `generated` result only when connectivity is AVAILABLE and the
@@ -146,6 +197,7 @@ export async function generateHebyModelAnswer(
    * refused rather than trusted. A fake transport discloses nothing and is not gated.
    */
   let authorizedEvidence: readonly string[] | undefined;
+  let admitted: ExternalAiDisclosureEvidence | undefined;
   /* ponytail: keyed on the live transport's egress mark; a wrapper that drops the mark would skip the gate — wrap inside the transport, never around it. */
   if (isAnthropicMessagesEgress(deps.transport)) {
     /*
@@ -253,15 +305,35 @@ export async function generateHebyModelAnswer(
       /* The authorized decision could not be recorded: not sent, exactly as APF-5 released. */
       return unavailable("DATA_USE_NOT_AUTHORIZED");
     }
+    admitted = evidence;
   }
 
+  /*
+   * TD-11 — THE RESPONSE IS KEPT BEFORE IT IS JUDGED. The client validates after the provider has been
+   * paid, so a rejected answer used to lose its tokens. This wrapper sits after the data-use gate and
+   * decides nothing: it forwards one send and remembers what came back.
+   */
+  let response: ClaudeTransportResponse | undefined;
+  const transport = deps.transport!;
   const client = createClaudeModelClient({
     provider: config.provider!,
-    transport: deps.transport,
+    transport: { send: async (sent) => (response = await transport.send(sent)) },
   });
+  const outgoing: ModelGenerationRequest = { ...request, ...(authorizedEvidence ? { evidence: authorizedEvidence } : {}) };
+  /* Best effort: an answer is not withheld because its usage row failed; the call then shows as not measured. */
+  const recordUsage = async (error?: unknown): Promise<void> => {
+    if (!admitted) return;
+    const usage = modelCallUsage(admitted, config.provider!, outgoing, response, error);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const kept = await Promise.race([
+      (deps.recordUsage ?? recordModelCallUsage)(usage).catch(() => false),
+      new Promise<false>((resolve) => { timer = setTimeout(() => resolve(false), USAGE_RECORD_TIMEOUT_MS); }),
+    ]);
+    clearTimeout(timer);
+    if (!kept) console.warn(JSON.stringify({ event: "model-call-usage-not-recorded", outcome: usage.outcome }));
+  };
   const generation = client.generate({
-    ...request,
-    ...(authorizedEvidence ? { evidence: authorizedEvidence } : {}),
+    ...outgoing,
     // The model id is authoritative from server config, not from the request.
     modelId: config.modelId!,
     /*
@@ -282,8 +354,11 @@ export async function generateHebyModelAnswer(
     ),
   });
   try {
-    return { status: "generated", result: await generation };
+    const result = await generation;
+    await recordUsage();
+    return { status: "generated", result };
   } catch (error) {
+    await recordUsage(error);
     /* AI-FAILURE-TRUTH-1 — the live transport itself logs nothing; its one failure line is written here. */
     if (isAnthropicMessagesEgress(deps.transport) && error instanceof ModelConnectivityError) {
       console.warn(modelFailureLogLine(error.code));

@@ -46,6 +46,7 @@ import {
   EXTERNAL_AI_DISCLOSURE_REFUSED,
   recordExternalAiDisclosureDecision,
 } from "../../src/features/governance-audit/external-ai-disclosure-audit.server";
+import { MODEL_CALL_USAGE_RECORDED } from "../../src/features/governance-audit/model-call-usage-audit.server";
 import { GROUNDING_CONTEXT_PREFIX, UNTRUSTED_FENCE_NOTE, untrustedFence } from "../../src/features/heby-runtime";
 
 const NOW = new Date("2026-10-19T09:00:00.000Z");
@@ -327,9 +328,9 @@ async function main(): Promise<void> {
     const auditAdded = (await setup.query<{ id: string; action: string }>("select id::text id, action from audit_log")).rows.filter((r) => !auditBefore.has(r.id));
     assert.ok(auditAdded.length > 0, "the EAI gate recorded its decisions");
     assert.deepEqual(
-      [...new Set(auditAdded.map((r) => r.action))].filter((a) => a !== EXTERNAL_AI_DISCLOSURE_AUTHORIZED && a !== EXTERNAL_AI_DISCLOSURE_REFUSED),
+      [...new Set(auditAdded.map((r) => r.action))].filter((a) => a !== EXTERNAL_AI_DISCLOSURE_AUTHORIZED && a !== EXTERNAL_AI_DISCLOSURE_REFUSED && a !== MODEL_CALL_USAGE_RECORDED),
       [],
-      "B/C/G: every new audit row is an EAI disclosure decision — no approval, decision or execution",
+      "B/C/G: every new audit row is an EAI disclosure decision or a call's token counts — no approval, decision or execution",
     );
     for (const t of ["decision_records", "approvals", "command_audit", "knowledge_nodes", "knowledge_facts"]) {
       assert.ok(before.has(t), `${t} exists in this schema`);

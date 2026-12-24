@@ -5853,6 +5853,7 @@ re-graded here.
 | ENGINEERING-BRIDGE-INFRASTRUCTURE-1 | VERIFIED | `docs/product-vision/runtime/hebun-engineering-bridge-infrastructure-closure.md` |
 | P0-IDENTITY-ADDRESS-GUARD | VERIFIED | `docs/product-vision/runtime/hebun-p0-identity-address-guard-closure.md` |
 | PUBLIC-GUARD-BRIDGE-REVIEWER-1 | VERIFIED | `docs/product-vision/runtime/hebun-public-guard-bridge-reviewer-1-closure.md` |
+| PLAN-ROUTING-USAGE-1 | VERIFIED | `docs/product-vision/runtime/hebun-plan-routing-usage-1-closure.md` |
 
 ---
 
@@ -6120,3 +6121,5 @@ before §16.1 are not yet indexed (Phase B).
 | PUBLIC-GUARD-LIMITS-1 | PUBLIC-GUARD-BRIDGE-REVIEWER-1 | `docs/product-vision/runtime/hebun-public-guard-bridge-reviewer-1-closure.md` | Security | DEFERRED | Director decision on a private place for security detail and production records |
 | EB-ASUS-REVIEWER-ROLE-1 | PUBLIC-GUARD-BRIDGE-REVIEWER-1 | `docs/product-vision/runtime/hebun-public-guard-bridge-reviewer-1-closure.md` | Operational dependency | DEFERRED | An approved ASUS update, then one task reviewed by `mac/claude-reviewer` |
 | EB-REVIEWER-IDENTITY-1 | PUBLIC-GUARD-BRIDGE-REVIEWER-1 | `docs/product-vision/runtime/hebun-public-guard-bridge-reviewer-1-closure.md` | Review integrity | DEFERRED | Checkable evidence of a separate reviewer session, or explicit Director acceptance |
+| USAGE-ADMIN-UNRECORDED-1 | PLAN-ROUTING-USAGE-1 | `docs/product-vision/runtime/hebun-plan-routing-usage-1-closure.md` | Measurement completeness | DEFERRED | Director decision to extend the admin usage page |
+| USAGE-ACTIVITY-ROWS-1 | PLAN-ROUTING-USAGE-1 | `docs/product-vision/runtime/hebun-plan-routing-usage-1-closure.md` | Activity legibility | DEFERRED | Production numbers observed after release, then a decision |

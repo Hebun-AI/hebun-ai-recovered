@@ -8,6 +8,9 @@
  *    totals as recorded lower bounds rather than spend — and neither it nor the seam can write,
  *    dispatch, price, or govern anything."
  *
+ * TD-11 (Director-approved) adds ONE labelled estimate at list prices. The seam still prices nothing;
+ * the estimate is computed beside it, dated, and never called spend, a charge or a bill.
+ *
  * No database, no network, no key: the seam is injected, so everything here is provable offline.
  * The ARITHMETIC is proven against a real PostgreSQL in the sibling durability suite, because the
  * things that could go wrong there are properties of the database, not of this wiring.
@@ -38,6 +41,7 @@ function collect(dir: string): string[] {
 }
 
 const AGGREGATION_PATH = "src/features/heby-provider-ops/provider-usage-aggregation.server.ts";
+const USAGE_READ_PATH = "src/features/governance-audit/model-call-usage-read.server.ts";
 const CONTRACTS_PATH = "src/features/heby-provider-ops/usage-contracts.ts";
 const MATRIX_PAGE = "src/app/(dashboard)/director/provider-matrix/page.tsx";
 const CARD_PATH = "src/components/platform-providers/recorded-usage-card.tsx";
@@ -57,8 +61,12 @@ function sampleUsage(): RecordedProviderUsage {
     recordedCalls: 5,
     fullyMeasuredCalls: 4,
     unknownTokenRows: 1,
+    failedCalls: 1,
     inputTokens: 3798,
     outputTokens: 894,
+    cacheWriteTokens: 0,
+    cacheReadTokens: 0,
+    webSearches: 0,
     totalTokens: 4692,
   };
   return {
@@ -66,6 +74,9 @@ function sampleUsage(): RecordedProviderUsage {
     byProvider: [{ key: "claude", ...totals }],
     byModel: [{ key: "claude-haiku-4-5", ...totals }],
     byDay: [{ key: "2026-08-10", ...totals }],
+    byPurpose: [{ key: "assistance", ...totals }],
+    unrecordedCalls: 2,
+    media: { calls: 0, measuredCalls: 0, inputTokens: 0, outputTokens: 0 },
   };
 }
 
@@ -166,16 +177,18 @@ async function main(): Promise<void> {
   for (const claim of AFFIRMATIVE_SPEND_CLAIMS) {
     assert.ok(!claim.test(body), `usage output must not assert spend: ${claim}`);
   }
-  for (const money of [/\$\s?\d/, /\bUSD\b/, /€\s?\d/, /₺\s?\d/]) {
-    assert.ok(!money.test(body), `usage output carries no money notation: ${money}`);
-  }
+  /* TD-11 — exactly one amount, on the line that calls it an estimate at list prices. */
+  const moneyLines = result.result.lines.filter((line) => /[$€₺]\s?\d|\bUSD\b/.test(line));
+  assert.deepEqual(moneyLines, ["Estimated cost at list prices: $0.0083, leaving out 3 calls that were not measured or have no known price."], "the only amount is the labelled estimate");
+  assert.ok(body.includes("Calls allowed out that left no usage record: 2."), "unrecorded calls are stated, not dropped");
   /* Absence of a lie is not the same as truth — the honest framing must actually be present. */
   assert.ok(/RECORDED totals/.test(body), "the totals are explicitly labelled recorded");
   assert.ok(/lower bound/i.test(body), "the floor is stated out loud");
-  assert.ok(/no pricing/i.test(body), "the absence of pricing is stated");
+  assert.ok(/estimate from the provider's public list prices, checked \d{4}-\d\d-\d\d/.test(body), "the estimate names its source and date");
+  assert.ok(/Only the provider can say what it charged/.test(body), "and says it is not the charge");
   assert.ok(/no budget/i.test(body), "the absence of a budget is stated");
   assert.ok(
-    /no price, no currency, no budget/.test(result.result.provenance),
+    /cost is an estimate, no budget/.test(result.result.provenance),
     "the provenance repeats what the numbers are not",
   );
 
@@ -187,6 +200,9 @@ async function main(): Promise<void> {
     byProvider: [],
     byModel: [],
     byDay: [],
+    byPurpose: [],
+    unrecordedCalls: 0,
+    media: { calls: 0, measuredCalls: 0, inputTokens: 0, outputTokens: 0 },
   };
   assert.ok(hasNoRecordedUsage(emptyUsage), "zero recorded calls is the empty state");
   assert.ok(!hasNoRecordedUsage(sampleUsage()), "recorded usage is not the empty state");
@@ -317,9 +333,15 @@ async function main(): Promise<void> {
   }
   assert.ok(AGGREGATION_CODE.includes("select"), "it does read");
   assert.ok(
-    AGGREGATION_CODE.includes('"messages"."tenant_id" = '),
+    AGGREGATION_CODE.includes('"calls"."tenant_id" = '),
     "the tenant predicate is present in the statement itself",
   );
+  assert.equal(
+    AGGREGATION_CODE.split("${tenant.tenantId}").length - 1,
+    2,
+    "both statements written here compare a tenant column with the session tenant",
+  );
+  assert.ok(!/(?:recorded|unrecorded)ModelCalls\(null\)/.test(AGGREGATION_CODE), "the seam never asks for every tenant");
 
   /* ── THE G2 HEBY↔GOVERNANCE BOUNDARY ─────────────────────────────────────
    * `heby-provider-ops` is a Heby surface, so the G2 firewall forbids it from importing
@@ -331,8 +353,13 @@ async function main(): Promise<void> {
     "governance-decision",
     "bootstrap-authority",
     "decision-authority",
-    "governance-audit",
   ];
+  /* TD-11 — of the audit owner's modules it may reach exactly the declared usage READ, never a writer. */
+  assert.deepEqual(
+    [...AGGREGATION_CODE.matchAll(/governance-audit[^"']*/g)].map((m) => m[0]),
+    ["governance-audit/model-call-usage-read.server"],
+    "the usage seam reaches the audit sink only through its declared read",
+  );
   for (const forbidden of GOVERNANCE_REACH_PATHS) {
     assert.ok(
       !AGGREGATION_CODE.includes(forbidden),
@@ -381,13 +408,18 @@ async function main(): Promise<void> {
   /*
    * P4 dashboard — the Platform Admin usage reader aggregates the SAME recorded facts across tenants
    * (operator principal D4.3). It cannot reuse the released seam, which is tenant-locked by design and
-   * keeps its "no all-tenants mode" pin. It imports the same predicate rather than restating it, so
-   * there is still exactly one definition of what counts; the census names both computations.
+   * keeps its "no all-tenants mode" pin. Since TD-11 both select from `recordedModelCalls`, so there is
+   * exactly one definition of what counts; the census names it and its two consumers.
    */
   assert.deepEqual(
     [...predicateUsers].sort(),
+    [USAGE_READ_PATH],
+    "one module decides what counts as recorded provider usage",
+  );
+  assert.deepEqual(
+    SRC_FILES.filter((f) => f !== USAGE_READ_PATH && codeOf(read(f)).includes("recordedModelCalls(")).sort(),
     [AGGREGATION_PATH, "src/features/admin-views/platform-readers.server.ts"].sort(),
-    "the tenant seam and the P4 admin reader are the only modules that decide what counts as recorded provider usage",
+    "the tenant seam and the P4 admin reader are its only consumers",
   );
 
   const ENTRY = "readRecordedProviderUsage";
