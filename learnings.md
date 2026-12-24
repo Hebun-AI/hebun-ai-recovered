@@ -4634,3 +4634,4 @@ birincil ağaç artık bilgi kaybı riski olmadan Phase B2'de uzlaştırılabili
 - `git update-ref --stdin` ile sembolik `origin/HEAD` silinirse hedefi `origin/main` de silinir.
 - Serbest metnin niyetini kelime kuralıyla tahmin etme: her inceleme yeni yanlış cümle bulur. Emin olunamıyorsa kullanıcıya sor.
 - Modele giden "sabit" yükü önce ölç: kayıt başına tekrarlanan kaynak cümlesi, kayıt sayısıyla büyür. Kaynağa ait cümle kaynak başına bir kez yazılır.
+- Seçilen veriyi "kaldırmak" üç yeri kapsar: sonraki istek, o veriden türemiş eski cevaplar ve sayfa yenilenince açılan bağlam. Yalnız ilkini test etmek yetmez.

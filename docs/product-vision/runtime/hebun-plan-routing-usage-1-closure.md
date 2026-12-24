@@ -53,15 +53,15 @@ sentences, which showed that no wording rule would settle it. The Director then 
 
 - Phase: PLAN-ROUTING-USAGE-1
 - Owner: `apps/dashboard/src/features/heby-commands/plan-intent.ts`; `apps/dashboard/src/features/heby-model/heby-model-generation.server.ts` with `apps/dashboard/src/features/governance-audit/model-call-usage-read.server.ts`
-- Reached state: VERIFIED
+- Reached state: PRODUCTION-ACCEPTED
 - Implementation commit: 9026c7f8, 5927b2a4
 - Verification level: V3 — the change sits on the one path every live model call takes and decides whether a message reaches a model, so the full suite ran
 - Verification evidence: full suite at 5927b2a4: 1195 run, 1193 pass, 2 red. `r3w-flow/ambient-database-safety` BLOCKED (its canonical local database is off); `plan-step-idempotency-1/bite-proofs` PRE-EXISTING (alone, the same assertion fails in 5 of 8 runs at the base commit on main and 4 of 8 at 5927b2a4). tsc and eslint clean, `next build` exit 0 on the same source. Deliberate breaks: usage, cost, composer and routing changes each turn a named test red. Independent reviews: the last one left one P1 (a returned message edited by adding text), fixed in 5927b2a4 and covered by a test, not reviewed again. The three-button question was tested through the real hook, not viewed in a browser
 - Test environment: local macOS, Node 24.16.0, throwaway PostgreSQL 18.6 cluster with locale C as in CI, disposable detached worktrees; no live model call and no production read
-- Deployment evidence: N/A — not deployed
-- Production acceptance evidence: N/A — not deployed
+- Deployment evidence: pull request 39 merged as 645f2967 on 2026-12-24; GitHub Production deployment 8814637250 success
+- Production acceptance evidence: 2026-12-24, signed in on the live site. "Plan the next quarter" raised the three buttons with no model call; without a department Heby asked for one, again with no call; with the department added one AI plan was prepared. The usage page went from 92 to 93 calls, 457,236 to 457,962 input and 26,330 to 26,520 output tokens, one record for one call. Not checked in production: the platform admin usage page and the provider error logs
 - Deferred risks: USAGE-ADMIN-UNRECORDED-1 (DEFERRED); USAGE-ACTIVITY-ROWS-1 (DEFERRED)
-- Director approvals: both debts in one local delivery with the estimated cost display, 2026-12-23; EB-006 signed, 2026-12-23; Heby always asks about plans, 2026-12-23. Push, merge and production deploy are NOT approved.
+- Director approvals: both debts in one local delivery with the estimated cost display, 2026-12-23; EB-006 signed, 2026-12-23; Heby always asks about plans, 2026-12-23. Push, merge and production deploy, 2026-12-23 and 2026-12-24.
 
 ### Deferred risk detail
 
