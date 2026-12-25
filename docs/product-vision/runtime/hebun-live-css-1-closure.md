@@ -30,21 +30,21 @@ evidence of the redeploy, and the exact fault inside it is **not proven**. The h
 - The cache setting depends on the host giving the build its `VERCEL_ENV`. The first production build log shows whether it did.
 - The check reports; it does not roll back. GitHub may send nobody a mail for a run that a deployment started.
 - It sees the stylesheets of the public pages, which today are the stylesheets of the whole application. Scripts are not compared.
-  A test fails as soon as a file other than the root layout imports CSS.
+  A test fails when a source file other than the root layout imports a stylesheet or a font.
 
 ## Closure Contract (v1)
 
 - Phase: LIVE-CSS-1
 - Owner: `apps/dashboard/scripts/ci/live-css.mjs` with `apps/dashboard/next.config.ts`
 - Reached state: VERIFIED
-- Implementation commit: THIS COMMIT
+- Implementation commit: 01e6138c
 - Verification level: V2 — the production build and the boundary test of every workflow
 - Verification evidence: `apps/dashboard/tests/ci-quality-gates-1/live-css.ts` (an old colour, a missing rule, another order and an unknown or unlinked stylesheet are refused, and so is a deployment that replaces a matching one; an unreachable page or an absent build is no pass; the setting per environment) and `apps/dashboard/tests/ci-quality-gates-1/workflow-firewall.ts`; the continuity test, three other tests that read the build setup, tsc, eslint and a production build pass. The step of the workflow, run word for word in a Linux container, found both live stylesheets equal: no false alarm. An independent review left no open finding. The workflow itself has not run on GitHub
 - Test environment: local macOS and a Linux container, Node 24; the check itself also read the public pages of the live site; no provider and no database
 - Deployment evidence: N/A — not deployed
 - Production acceptance evidence: N/A — not deployed
 - Deferred risks: STALE-BUILD-CACHE-1 (DEFERRED)
-- Director approvals: preparing this change, 2026-12-25. Local commit, 2026-12-25. Push, merge and production deploy are NOT approved.
+- Director approvals: preparing this change, 2026-12-25. Local commit, push and pull request, 2026-12-25. Merge and production deploy are NOT approved.
 
 ## Weekly three questions
 

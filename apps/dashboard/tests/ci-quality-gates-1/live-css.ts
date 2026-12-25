@@ -94,9 +94,11 @@ async function run(): Promise<void> {
   }
 
   /* The check reads public pages only, so CSS of a signed-in page would be a false alarm on every deployment. */
+  const STYLES = /(?:from|import|require)\s*\(?\s*["'`][^"'`]+\.(?:css|s[ac]ss|less)["'`]|["']next\/font\//;
+  for (const line of ['import "./a.css"', 'import s from "./a.module.css"', 'await import("./a.css")', 'require("x/y.scss")', 'import { Inter } from "next/font/google"']) assert.match(line, STYLES);
   const importers = readdirSync("src", { recursive: true }).map(String)
-    .filter((f) => /\.(tsx?|mts|jsx?)$/.test(f) && /(?:from|import|require\()\s*["'][^"']+\.css["']/.test(readFileSync(path.join("src", f), "utf8")));
-  assert.deepEqual(importers, ["app/layout.tsx"], "CSS is imported by the root layout alone; otherwise teach live-css.mjs about the new page first");
+    .filter((f) => /\.[cm]?[jt]sx?$/.test(f) && STYLES.test(readFileSync(path.join("src", f), "utf8")));
+  assert.deepEqual(importers, ["app/layout.tsx"], "CSS and fonts are imported by the root layout alone; otherwise teach live-css.mjs about the new page first");
 
   /* Only a production deployment gives up the build cache. */
   for (const [value, cached] of [["production", false], ["preview", true], ["", true]] as const) {
