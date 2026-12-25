@@ -4638,3 +4638,9 @@ birincil ağaç artık bilgi kaybı riski olmadan Phase B2'de uzlaştırılabili
 - Yeni bir veri yoluna koruma koyarken aynı veriyi gönderen eski yolları da listele: sıkı yeni kapı, yanında açık duran eski kapıyı kapatmaz.
 - Dışarı gitmesi engellenen metin sohbet geçmişinden geri dönebilir: gönderim kuralı kaydın yanında eski cevaplara da uygulanır, kaynak göstermeyenlere de.
 - Modelin önerisini tek iyi cevapla değerlendirme: aynı küçük soru setini eski ve yeni talimatla birkaç kez sor, kabul kuralını ölçümden önce yaz.
+
+## EXPERIENCE-2-F1 — Heby renkleri, tablo ve kod (2026-12-25)
+
+- CSS `text-transform: uppercase`, `lang="en"` sayfada Türkçe `i` harfini `I` yapar ("BIRIM"). Kullanıcı veya model metninde büyük harfe CSS ile çevirme.
+- Koyu bir yüzeye açık tema eklerken onu saran kabuğu da ara: odak modu üst çubuğu temaya bakmadan siyah yapıyordu; testler yeşildi, ekran görüntüsü gösterdi.
+- `next dev`, uygulama klasörüne `AGENTS.md` ve `CLAUDE.md` üretir. Yerel ekran kontrolünden sonra `git status` ile bak, commit'e alma.

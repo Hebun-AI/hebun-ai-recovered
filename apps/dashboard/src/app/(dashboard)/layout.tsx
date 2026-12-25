@@ -62,7 +62,7 @@ export default async function DashboardLayout({
     redirect("/login");
   }
 
-  /* P2 Phase 2A: the authenticated workspace is the customer experience — Light unless chosen. */
+  /* P2 Phase 2A: the authenticated workspace is the customer experience — Dark unless chosen. */
   return (
     <ThemeScope experience="customer">
       {/* P2 Phase 2B: a server-side deployment setting picks the navigation; default Director. */}

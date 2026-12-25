@@ -89,7 +89,7 @@ const token = (name: string): Rgb => {
 
 test("Heby's amber identity does not reach the Live Map", () => {
   const compact = block.toLowerCase().replace(/\s+/g, "");
-  for (const amber of ["#f0b445", "#e0a137", "#c98a29", "#a97120", "#c88a29", "240,180,69", "200,138,41"]) {
+  for (const amber of ["#d4af37", "#dfbf55", "#c39f2c", "#7a5e0c", "#a37f12", "212,175,55"]) {
     assert.ok(!compact.includes(amber), `${amber} must not appear in the Live Map`);
   }
   assert.ok(!block.includes("--heby-"), "no Heby token is spent here");

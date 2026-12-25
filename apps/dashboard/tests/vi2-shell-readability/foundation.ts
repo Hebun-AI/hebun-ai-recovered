@@ -385,7 +385,7 @@ function hebyIsUntouched(sources: Sources): void {
   /* Heby's palette is still scoped, and no ordinary shell rule was added inside its block. */
   const globals = sources[GLOBALS]!;
   const scope = globals.slice(globals.indexOf(".heby-surface {"), globals.indexOf(".heby-surface {") + 3000);
-  assert.match(scope, /--color-primary:\s*#e0a137/, "Heby's amber is still its own");
+  assert.match(scope, /--color-primary:\s*#d4af37/, "Heby's gold is still its own");
   for (const ordinary of ["data-shell=\"rail\"", "data-rail-label", "--secondary-w", "--rail-w"]) {
     assert.ok(!scope.includes(ordinary), `no ordinary shell rule may be written into .heby-surface (${ordinary})`);
   }
@@ -613,7 +613,7 @@ function biteProofs(sources: Sources): void {
   bites(
     "repaint Heby's accent with the product's own",
     hebyIsUntouched,
-    withDefect(sources, GLOBALS, "--color-primary:        #e0a137", "--color-primary:        #2563eb"),
+    withDefect(sources, GLOBALS, "--color-primary:        #d4af37", "--color-primary:        #2563eb"),
   );
 
   /*

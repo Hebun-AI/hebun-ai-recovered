@@ -2,7 +2,7 @@
  * P2 Design System, Phase 2A — Light / Dark theme foundation and shared UI components.
  *
  * Proves, from source:
- *   - the preference resolves per experience (customer → Light, admin → Dark) and refuses anything
+ *   - the preference resolves per experience (customer → Dark, admin → Dark) and refuses anything
  *     but the two names;
  *   - Dark re-points only token names that Light already declares, covers every Light colour token,
  *     and every text / fill pair it creates meets WCAG AA (4.5:1), measured here, not restated;
@@ -74,14 +74,14 @@ function hexOf(name: string): string {
 }
 
 test("preference resolves per experience and refuses anything but light/dark", () => {
-  assert.equal(THEME_DEFAULTS.customer, "light");
+  assert.equal(THEME_DEFAULTS.customer, "dark");
   assert.equal(THEME_DEFAULTS.admin, "dark");
-  assert.equal(resolveTheme("customer", undefined), "light");
+  assert.equal(resolveTheme("customer", undefined), "dark");
   assert.equal(resolveTheme("admin", undefined), "dark");
-  assert.equal(resolveTheme("customer", "dark"), "dark");
+  assert.equal(resolveTheme("customer", "light"), "light", "a stored choice wins over the default");
   assert.equal(resolveTheme("admin", "light"), "light");
   for (const junk of ["", "DARK", "auto", "dark;", "<script>"]) {
-    assert.equal(resolveTheme("customer", junk), "light", `"${junk}" falls back to the default`);
+    assert.equal(resolveTheme("customer", junk), "dark", `"${junk}" falls back to the default`);
   }
   assert.notEqual(themeCookieName("customer"), themeCookieName("admin"));
   assert.equal(nextTheme("light"), "dark");

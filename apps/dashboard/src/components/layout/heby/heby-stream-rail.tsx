@@ -102,7 +102,7 @@ export function HebyStreamRail({ stream }: { readonly stream: HebyStreamState })
       className="flex h-full min-h-0 w-full flex-col gap-4 overflow-y-auto rounded-3xl border border-border/45 bg-surface/25 p-5 backdrop-blur-[2px]"
     >
       <div className="shrink-0">
-        <h2 className="text-[0.74rem] font-semibold uppercase tracking-[0.2em] text-highlight/85">
+        <h2 className="text-[0.74rem] font-semibold uppercase tracking-[0.2em] text-highlight">
           Hebun Akışı
         </h2>
         {/*

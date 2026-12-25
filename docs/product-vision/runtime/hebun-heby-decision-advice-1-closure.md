@@ -52,15 +52,15 @@ what three answers for each case can swing.
 
 - Phase: HEBY-DECISION-ADVICE-1
 - Owner: `apps/dashboard/src/features/heby-answer/model-answer.server.ts` with `apps/dashboard/scripts/heby-decision-eval/run.mts`
-- Reached state: VERIFIED
+- Reached state: DEPLOYED
 - Implementation commit: 707c3dda
 - Verification level: V3 — the history rule decides what text crosses to an external provider, so the full suite is started on the pull request by its label
 - Verification evidence: the 94 tests that touch this area pass, the database ones over a disposable cluster; tsc and eslint clean. The new history test turns red when the rule is removed. The evaluation above met its rule. A separate review on 2026-12-25 found no P0 and three P1: the output limit, the weight given to the holdout, and a full suite that had not been started. The first two are answered above; the third by the label. A second review on the same day passed the corrections with no P0 or P1; the changes to this record after it are text only. Not run locally: the full suite and the bite-proof files
 - Test environment: local macOS, Node 24, throwaway PostgreSQL 18 cluster with locale C; the evaluation used the local `claude` command with invented reports; no production call for this change
-- Deployment evidence: N/A — not deployed
-- Production acceptance evidence: N/A — not deployed
+- Deployment evidence: the GitHub Production deployment record of the merge of pull request 43 says success, 2026-12-25
+- Production acceptance evidence: N/A — no production check of the rule was made
 - Deferred risks: HEBY-ARITHMETIC-1 (DEFERRED); HEBY-TABLE-RENDER-1 (DEFERRED)
-- Director approvals: starting Heby's training, 2026-12-24; this pull request, with the history rule and the overdue records in it, 2026-12-25. Merge and production deploy are NOT approved.
+- Director approvals: starting Heby's training, 2026-12-24; this pull request, with the history rule and the overdue records in it, 2026-12-25. Merge and production deploy, 2026-12-25.
 
 ### Deferred risk detail
 

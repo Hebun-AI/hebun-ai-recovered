@@ -287,7 +287,7 @@ function main(): void {
     );
 
     /* And the chrome that recedes stays NEUTRAL — the amber belongs to the Heby surface alone. */
-    for (const amber of ["#f0b445", "#e0a137", "240, 180, 69"]) {
+    for (const amber of ["#d4af37", "#dfbf55", "212, 175, 55"]) {
       assert.ok(!focusBlock.includes(amber), `${amber} must not reach the shell's chrome`);
     }
     assert.ok(focusBlock.includes("--rail-w: 56px"), "the rail becomes a minimal strip");

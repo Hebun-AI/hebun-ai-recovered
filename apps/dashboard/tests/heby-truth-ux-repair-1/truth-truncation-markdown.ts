@@ -222,9 +222,9 @@ function markdown(): void {
   assert.match(bubble, /<li><strong[^>]*>a<\/strong><\/li>/);
 
   /* Nothing is dropped: an unrecognised construct is shown as the text it was. */
-  const table = renderToStaticMarkup(createElement(HebyMarkdown, { text: "| a | b |\n|---|---|\n| 1 | 2 |" }));
-  assert.match(table, /\| a \| b \|/);
-  assert.match(table, /\| 1 \| 2 \|/);
+  const notATable = renderToStaticMarkup(createElement(HebyMarkdown, { text: "| a | b |\n| 1 | 2 |" }));
+  assert.match(notATable, /\| a \| b \|/);
+  assert.match(notATable, /\| 1 \| 2 \|/);
 }
 
 async function main(): Promise<void> {
