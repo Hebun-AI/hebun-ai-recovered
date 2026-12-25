@@ -87,7 +87,7 @@ import type { RetrievalEvidenceSet } from "@/features/knowledge-retrieval";
  * what makes "an ordinary Heby answer can never become a work artifact" structural rather than a
  * matter of discipline.
  */
-import { holdsSensitiveText } from "@/features/work-artifacts/sensitive-text";
+import { holdsSecretOrNumber, holdsSensitiveText } from "@/features/work-artifacts/sensitive-text";
 import { resolveWorkArtifactSource } from "@/features/work-artifacts/work-artifact-evidence.server";
 import { resolveSelectedReport, selectedReportOf } from "@/features/work-artifacts/selected-report.server";
 import type { SelectedReportRefusal } from "@/features/work-artifacts/selected-report";
@@ -157,7 +157,7 @@ import {
   toStoredSourceEvidence,
 } from "@/features/heby-conversation/answer-evidence";
 import { buildBoundedHistory, type HistoryTurn } from "./bounded-history";
-import { minimizeModelFacingText, modelDisclosedDataClasses, modelFacingHistory, modelGroundingLines } from "./model-facing-projection";
+import { minimizeModelFacingText, modelDisclosedDataClasses, modelFacingHistory, modelGroundingLines, withoutRecordIdentifiers } from "./model-facing-projection";
 import type { DataClass } from "@/features/external-ai-data-use/contracts";
 import type { ExternalAiDisclosureDeclaration } from "@/features/external-ai-data-use/authorize-external-ai-disclosure.server";
 import {
@@ -267,6 +267,28 @@ export const HEBY_WEB_RESEARCH_SYSTEM_INSTRUCTIONS = hebunInstruction([
 ].join(" "));
 
 /*
+ * HEBY-DECISION-ADVICE-1 — how to choose between options. Without it the model called an option that
+ * broke the stated budget "within budget", compared a monthly price with a one-off one, and left the
+ * choice open. The check comes BEFORE the recommendation because the model reasons as it writes.
+ * Measured by `scripts/heby-decision-eval`; change this text only with a new run.
+ */
+const DECISION_RULES = [
+  "When the person asks which option to choose, check first and recommend second.",
+  "Write the check as a short list, one line per option, not as a table unless one is asked for. In each line put the cost on one",
+  "common basis: the total for the whole period or quantity the question is about, with a monthly,",
+  "per-person or per-unit price multiplied out and a one-off cost counted once. In the same line test the",
+  "option against every limit the context states, such as budget, capacity, deadline or what is on hand.",
+  "An option that breaks a limit is ruled out, unless you name what would have to change; never call it",
+  "acceptable and exceeding the limit at once. If a quantity changes during the period, calculate each part.",
+  "A percentage belongs only to the group the context gives it for, and revenue is not profit. What the",
+  "context does not say about an option, such as when it can start, is unknown: write that, never assume it.",
+  "Call an option cheapest, fastest or best only after comparing it with every other one on that point.",
+  "Then recommend one option, or one sequence of steps, in a plain sentence, with the numbers that decide",
+  "it and its main risk. Last, name the missing facts that could change the choice. A missing fact makes",
+  "the recommendation conditional; it never replaces it. In such an answer, do not retell the context.",
+];
+
+/*
  * HEBY-GENERAL-ADVISORY-1 — every other Heby question. Claims about THIS organization stay
  * grounding-only; general knowledge may answer what needs no fact about the organization, and is
  * never worded or cited as one. Nothing here changes what the model is sent: the EAI declaration,
@@ -288,6 +310,7 @@ export const HEBY_GENERAL_ADVISORY_SYSTEM_INSTRUCTIONS = hebunInstruction([
   "A source marked withheld was not disclosed to you: never guess, infer or reconstruct what it holds,",
   "and never imply you have seen it. General knowledge is never evidence: never present it as a",
   "source or a record, and never cite it as one.",
+  ...DECISION_RULES,
   ...HEBY_SHARED_RULES,
 ].join(" "));
 
@@ -1756,6 +1779,10 @@ async function produceAnswer(args: {
   };
 }
 
+/** Whether an earlier answer holds a value that must not travel again. */
+const leaksInHistory = (text: string) =>
+  holdsSensitiveText(minimizeModelFacingText(text)) || holdsSecretOrNumber(withoutRecordIdentifiers(text));
+
 /**
  * Load bounded recent history for continuity from the CURRENT conversation, tenant-scoped. It is
  * fail-closed: no repository, no conversation id, or ANY error yields empty history — never a
@@ -1784,12 +1811,13 @@ async function loadBoundedHistory(
      * OPERATIONS-EXCERPT-GUARD-1 — the same for an answer written from the Operations excerpts, once a
      * message no longer carries them. An answer that holds a sensitive value never travels
      * again, cited or not: a first draft Hebun wrote cites nothing. Addresses are
-     * judged as they leave, already removed by the projection.
+     * judged as they leave, already removed by the projection; everything else is judged before that
+     * too.
      */
     const modelAnswers = messages.filter((m) => m.role === "assistant" && m.origin === "model").map((m) => m.id);
     const cited = modelAnswers.length > 0 ? await repo.listAnswerSourceEvidence(scope, modelAnswers) : [];
     const withheld = new Set([
-      ...messages.filter((m) => modelAnswers.includes(m.id) && holdsSensitiveText(minimizeModelFacingText(m.content))).map((m) => m.id),
+      ...messages.filter((m) => modelAnswers.includes(m.id) && leaksInHistory(m.content)).map((m) => m.id),
       ...cited
         .filter((row) => {
           if (row.sourceClass !== "work-artifacts") return false;

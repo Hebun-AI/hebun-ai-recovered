@@ -355,6 +355,15 @@ async function main(): Promise<void> {
     const afterUncited = JSON.stringify((await ask(HEBUN, "Again?", { conversationId: uncited })).payload!.messages);
     assert.ok(!afterUncited.includes("123 45 67") && afterUncited.includes(MARK), "nor does one that cites nothing");
 
+    /* An answer is also judged before its addresses are removed. */
+    for (const value of [["postgres://app:Sample!Canary", "sample-store.example.com/x"].join("@"), ["password: Winter!Canary7", "example.com"].join("@")]) {
+      reply = `Use ${value} here.`;
+      const split = conversationOf((await ask(HEBUN, "Write a draft.")).result);
+      reply = "Understood.";
+      const afterSplit = JSON.stringify((await ask(HEBUN, "Again?", { conversationId: split })).payload!.messages);
+      assert.ok(!/Sample!|Winter!/.test(afterSplit) && afterSplit.includes(MARK), "nor does one judged before its addresses are removed");
+    }
+
     for (let i = 0; i < 104; i += 1) await report("alpha", `BULK-TITLE ${i}`, `BULK-TEXT ${i}`);
     const bulk = JSON.stringify((await ask(tenants["alpha"]!, "What is prepared?", { route: "/operations" })).payload);
     assert.equal(bulk.split("BULK-TEXT").length - 1, 20, "only the newest twenty carry text");
