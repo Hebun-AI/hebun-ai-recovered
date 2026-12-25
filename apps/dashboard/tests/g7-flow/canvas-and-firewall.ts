@@ -577,15 +577,15 @@ function main(): void {
     assert.ok(tokens.includes(":root {"), "the product palette is a root scope");
     assert.ok(tokens.includes("--color-primary:        #2563eb"), "the product's primary is unchanged");
     assert.ok(tokens.includes("--color-highlight:      #4f46e5"), "and so is the product's highlight");
-    for (const amber of ["#f0b445", "#e0a137", "240, 180, 69"]) {
+    for (const amber of ["#d4af37", "#dfbf55", "212, 175, 55"]) {
       assert.ok(!tokens.includes(amber), `${amber} must not reach the product palette`);
     }
 
     /* Heby's scope, and the amber inside it. */
     const hebyStart = css.indexOf(".heby-surface {");
     const hebyBlock = css.slice(hebyStart, css.indexOf("}", css.indexOf("--heby-floor-lattice")));
-    assert.ok(hebyBlock.includes("--color-highlight:      #f0b445"), "Heby's accent is amber");
-    assert.ok(hebyBlock.includes("--heby-presence:        #f0b445"), "and so is its presence");
+    assert.ok(hebyBlock.includes("--color-highlight:      #d4af37"), "Heby's accent is champagne gold");
+    assert.ok(hebyBlock.includes("--heby-presence:        #d4af37"), "and so is its presence");
 
     /* Exactly one Heby token scope: a second block would make "which wins" a question of order. */
     assert.equal(
@@ -596,7 +596,7 @@ function main(): void {
 
     /* Every amber literal in this stylesheet is inside that scope. */
     const outsideHeby = css.slice(0, hebyStart);
-    for (const amber of ["#f0b445", "#e0a137", "240, 180, 69"]) {
+    for (const amber of ["#d4af37", "#dfbf55", "212, 175, 55"]) {
       assert.ok(!outsideHeby.includes(amber), `${amber} must not appear outside the Heby scope`);
     }
 

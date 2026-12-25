@@ -310,17 +310,17 @@
  * (idle / composing / responding / unavailable) — never connectivity or health.
  */
 .heby-surface {
-  --color-bg:             #040708;
-  --color-surface:        #0a1013;
-  --color-surface-raised: #101a1d;
-  --color-surface-sunken: #0c1417;
+  --color-bg:             #0b0d12;
+  --color-surface:        #151922;
+  --color-surface-raised: #1c2130;
+  --color-surface-sunken: #10131a;
   /* Borders are deliberately near-invisible: structure comes from light and space, not from lines. */
-  --color-border:         #172227;
-  --color-border-strong:  #24343a;
+  --color-border:         #262c3a;
+  --color-border-strong:  #3a4256;
 
-  --color-text-primary:   #f2f7f4;
-  --color-text-secondary: #aebfba;
-  --color-text-muted:     #7d918c;
+  --color-text-primary:   #f2f4f8;
+  --color-text-secondary: #c3c9d4;
+  --color-text-muted:     #9ca3af;
 
   /*
    * ── G7: HEBY'S ACCENT IS AMBER ────────────────────────────────────────────
@@ -341,13 +341,13 @@
    * COLOUR STILL MEANS NOTHING. As before: no token here carries a claim about connectivity,
    * health, activity or authority. Every state a reader must understand is stated in text.
    */
-  --color-highlight:      #f0b445;
-  --color-primary:        #e0a137;
-  --color-primary-hover:  #c98a29;
-  --color-primary-press:  #a97120;
-  --color-primary-subtle: rgba(240, 180, 69, 0.12);
-  --color-primary-ring:   rgba(240, 180, 69, 0.45);
-  --color-on-primary:     #1a1103;
+  --color-highlight:      #d4af37;
+  --color-primary:        #d4af37;
+  --color-primary-hover:  #dfbf55;
+  --color-primary-press:  #c39f2c;
+  --color-primary-subtle: rgba(212, 175, 55, 0.12);
+  --color-primary-ring:   rgba(212, 175, 55, 0.45);
+  --color-on-primary:     #0b0d12;
 
   /*
    * Status colours are NOT re-tinted. Success, warning and error mean what they mean everywhere
@@ -357,25 +357,25 @@
   --color-success:        #34d399;
   --color-warning:        #fbbf24;
   --color-error:          #f87171;
-  --color-info:           #5eead4;
+  --color-info:           #8fabff;
 
   /*
    * Heby presence (the centre visualizer). Purely decorative: these carry NO claim about
    * connectivity, health, or activity. State meaning lives in text, never in colour.
    */
-  --heby-presence:        #f0b445;
-  --heby-presence-dim:    rgba(240, 180, 69, 0.16);
+  --heby-presence:        #d4af37;
+  --heby-presence-dim:    rgba(212, 175, 55, 0.16);
   /* Layered atmospheric light behind the presence field — depth, not a glow ring. */
   --heby-aura: radial-gradient(
       circle at 50% 44%,
-      rgba(240, 180, 69, 0.24) 0%,
-      rgba(240, 180, 69, 0.1) 34%,
-      rgba(200, 138, 41, 0.045) 56%,
+      rgba(212, 175, 55, 0.24) 0%,
+      rgba(212, 175, 55, 0.1) 34%,
+      rgba(212, 175, 55, 0.045) 56%,
       transparent 72%
     );
   /* The workspace canvas: a single, very restrained wash so the screen reads as depth, not neon. */
-  --heby-canvas: radial-gradient(120% 82% at 50% 8%, rgba(240, 180, 69, 0.08), transparent 62%),
-    radial-gradient(90% 62% at 50% 110%, rgba(200, 138, 41, 0.055), transparent 68%);
+  --heby-canvas: radial-gradient(120% 82% at 50% 8%, rgba(212, 175, 55, 0.08), transparent 62%),
+    radial-gradient(90% 62% at 50% 110%, rgba(212, 175, 55, 0.055), transparent 68%);
 
   /*
    * G7 — the depth floor. PURELY DECORATIVE, and static on purpose: a moving field beneath Heby
@@ -383,12 +383,12 @@
    * fixed dot lattice, masked so it fades out before it reaches the reading area. No animation, no
    * timer, no data binding — there is no value it could be a function of.
    */
-  --heby-floor: radial-gradient(60% 42% at 50% 100%, rgba(240, 180, 69, 0.07), transparent 70%),
-    radial-gradient(120% 34% at 50% 104%, rgba(200, 138, 41, 0.04), transparent 72%);
-  --heby-floor-lattice: radial-gradient(circle at center, rgba(240, 180, 69, 0.75) 0.7px, transparent 0.8px);
+  --heby-floor: radial-gradient(60% 42% at 50% 100%, rgba(212, 175, 55, 0.07), transparent 70%),
+    radial-gradient(120% 34% at 50% 104%, rgba(212, 175, 55, 0.04), transparent 72%);
+  --heby-floor-lattice: radial-gradient(circle at center, rgba(212, 175, 55, 0.75) 0.7px, transparent 0.8px);
   /* The horizon grid's line colour, and the amber energy paths behind the presence. */
-  --heby-grid: rgba(240, 180, 69, 0.19);
-  --heby-ray: rgba(240, 180, 69, 0.07);
+  --heby-grid: rgba(212, 175, 55, 0.19);
+  --heby-ray: rgba(212, 175, 55, 0.07);
 
   /*
    * ── THE REFERENCE COMPOSITION'S OWN VOCABULARY ────────────────────────────
@@ -406,16 +406,43 @@
    * anything. The only surface in Heby that changes with real state is the presence field, and
    * every one of its states is also stated in words.
    */
-  --heby-ascent: rgba(240, 180, 69, 0.85);
-  --heby-ridge: rgba(240, 180, 69, 0.16);
+  --heby-ascent: rgba(212, 175, 55, 0.85);
+  --heby-ridge: rgba(212, 175, 55, 0.16);
   --heby-origin: radial-gradient(
       circle at 50% 50%,
       rgba(255, 231, 179, 0.5) 0%,
       rgba(245, 190, 92, 0.24) 7%,
-      rgba(224, 161, 55, 0.1) 20%,
-      rgba(200, 138, 41, 0.04) 40%,
+      rgba(212, 175, 55, 0.1) 20%,
+      rgba(212, 175, 55, 0.04) 40%,
       transparent 66%
     );
+}
+
+/*
+ * EXPERIENCE-2 — HEBY IN THE LIGHT THEME. Same scope, same names; only the values change. Gold is a
+ * fill under dark ink and a dark gold where it is text: champagne gold on white is unreadable.
+ */
+:root:has([data-hebun-theme="light"]) .heby-surface {
+  --color-bg:             #ffffff;
+  --color-surface:        #f6f7f9;
+  --color-surface-raised: #eceef3;
+  --color-surface-sunken: #f6f7f9;
+  --color-border:         #dde0e8;
+  --color-border-strong:  #b9bfcc;
+  --color-text-primary:   #12151c;
+  --color-text-secondary: #3d4451;
+  --color-text-muted:     #565e6c;
+  --color-highlight:      #7a5e0c;
+  --color-primary:        #d4af37;
+  --color-primary-hover:  #c9a32c;
+  --color-primary-press:  #b89324;
+  --color-primary-ring:   rgba(122, 94, 12, 0.45);
+  --color-on-primary:     #0b0d12;
+  --color-success:        #047857;
+  --color-warning:        #92400e;
+  --color-error:          #b3261e;
+  --color-info:           #2f5be0;
+  --heby-presence:        #a37f12;
 }
 
 /*
@@ -424,10 +451,10 @@
  * by the real conversation state the surface already computes (`data-heby-mode`), never by a timer.
  */
 .heby-surface[data-heby-mode="emerging"] {
-  --heby-canvas: radial-gradient(120% 70% at 50% 4%, rgba(240, 180, 69, 0.052), transparent 58%);
+  --heby-canvas: radial-gradient(120% 70% at 50% 4%, rgba(212, 175, 55, 0.052), transparent 58%);
 }
 .heby-surface[data-heby-mode="conversation"] {
-  --heby-canvas: radial-gradient(140% 55% at 50% 0%, rgba(240, 180, 69, 0.03), transparent 52%);
+  --heby-canvas: radial-gradient(140% 55% at 50% 0%, rgba(212, 175, 55, 0.03), transparent 52%);
 }
 
 /*
@@ -482,7 +509,7 @@
  * no value behind it. See heby-workspace.tsx for why it makes no claim.
  */
 .heby-node {
-  box-shadow: 0 0 0 5px rgba(240, 180, 69, 0.08), 0 0 18px 4px rgba(240, 180, 69, 0.18);
+  box-shadow: 0 0 0 5px rgba(212, 175, 55, 0.08), 0 0 18px 4px rgba(212, 175, 55, 0.18);
 }
 
 .heby-ascent {
@@ -541,7 +568,7 @@
       var(--heby-ray) 292deg,
       transparent 301deg
     ),
-    radial-gradient(closest-side at 50% 48%, rgba(240, 180, 69, 0.14), rgba(200, 138, 41, 0.05) 52%, transparent 100%);
+    radial-gradient(closest-side at 50% 48%, rgba(212, 175, 55, 0.14), rgba(212, 175, 55, 0.05) 52%, transparent 100%);
   -webkit-mask-image: radial-gradient(closest-side at 50% 50%, black 6%, rgba(0, 0, 0, 0.45) 46%, transparent 82%);
   mask-image: radial-gradient(closest-side at 50% 50%, black 6%, rgba(0, 0, 0, 0.45) 46%, transparent 82%);
 }
@@ -775,36 +802,38 @@
    *  - It is not a removal. Nothing is `display: none` here; the top bar keeps its height and every
    *    control in it stays clickable, tabbable and named.
    *  - It is not a recolour of the product. These values are NEUTRAL DARK — the same greys the Heby
-   *    surface already uses for structure. No accent is redefined, so the amber stays inside
+   *    surface already uses for structure. No accent is redefined, so the gold stays inside
    *    `.heby-surface` where it belongs and the product's own blue is untouched everywhere else.
+   *  - It is not for the light theme. There Heby's canvas is light, and dark chrome around it would be
+   *    the mismatch this block exists to remove (Experience 2.0).
    *  - It is not persistent. It is bound to the same route-derived attribute as the rest of focused
    *    mode, so leaving Heby restores the product's chrome exactly.
    */
-  :root[data-heby-focus="on"] [data-shell="rail"],
-  :root[data-heby-focus="on"] [data-shell="topbar"] {
-    background: #05090a;
-    border-color: #131c20;
-    color: #7d918c;
+  :root[data-heby-focus="on"]:has([data-hebun-theme="dark"]) [data-shell="rail"],
+  :root[data-heby-focus="on"]:has([data-hebun-theme="dark"]) [data-shell="topbar"] {
+    background: #0b0d12;
+    border-color: #1c2130;
+    color: #9ca3af;
   }
 
   /* Divider lines inside the receded chrome, so nothing keeps a light hairline on a black field. */
-  :root[data-heby-focus="on"] [data-shell="rail"] *,
-  :root[data-heby-focus="on"] [data-shell="topbar"] * {
-    border-color: #131c20;
+  :root[data-heby-focus="on"]:has([data-hebun-theme="dark"]) [data-shell="rail"] *,
+  :root[data-heby-focus="on"]:has([data-hebun-theme="dark"]) [data-shell="topbar"] * {
+    border-color: #1c2130;
   }
 
   /*
    * The receded chrome's own text. Scoped to the two shell elements and expressed as a token
    * re-point, exactly like the Heby surface does it, so no component here hardcodes a colour.
    */
-  :root[data-heby-focus="on"] [data-shell="rail"],
-  :root[data-heby-focus="on"] [data-shell="topbar"] {
-    --color-text-primary: #aebfba;
-    --color-text-secondary: #7d918c;
-    --color-text-muted: #5d6f6b;
-    --color-surface: #05090a;
-    --color-surface-raised: #0c1417;
-    --color-surface-sunken: #080e10;
+  :root[data-heby-focus="on"]:has([data-hebun-theme="dark"]) [data-shell="rail"],
+  :root[data-heby-focus="on"]:has([data-hebun-theme="dark"]) [data-shell="topbar"] {
+    --color-text-primary: #c3c9d4;
+    --color-text-secondary: #9ca3af;
+    --color-text-muted: #8b93a1;
+    --color-surface: #0b0d12;
+    --color-surface-raised: #151922;
+    --color-surface-sunken: #10131a;
   }
 }
 

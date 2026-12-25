@@ -399,7 +399,7 @@ function hebyIsUntouched(sources: Sources): void {
   /* Heby's palette scope is where it was: declared inside `.heby-surface`, never at the root. */
   const css = sources[GLOBALS]!;
   const scope = css.slice(css.indexOf(".heby-surface {"), css.indexOf(".heby-surface {") + 3000);
-  assert.match(scope, /--color-primary:\s*#e0a137/, "Heby's amber is still scoped to its own surface");
+  assert.match(scope, /--color-primary:\s*#d4af37/, "Heby's gold is still scoped to its own surface");
   assert.ok(
     !/^:root\s*\{[\s\S]*?--heby-/m.test(css),
     "and no Heby token leaks to the document root",

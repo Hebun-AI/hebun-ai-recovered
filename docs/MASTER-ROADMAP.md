@@ -5857,7 +5857,8 @@ re-graded here.
 | GROUNDING-PROVENANCE-ONCE-1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-grounding-provenance-once-1-closure.md` |
 | HEBY-REPORT-CONTEXT-1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-heby-report-context-1-closure.md` |
 | REVISION-SENSITIVE-TEXT-1 | DEPLOYED | `docs/product-vision/runtime/hebun-revision-sensitive-text-1-closure.md` |
-| HEBY-DECISION-ADVICE-1 | VERIFIED | `docs/product-vision/runtime/hebun-heby-decision-advice-1-closure.md` |
+| HEBY-DECISION-ADVICE-1 | DEPLOYED | `docs/product-vision/runtime/hebun-heby-decision-advice-1-closure.md` |
+| EXPERIENCE-2-F1 | VERIFIED | `docs/product-vision/runtime/hebun-experience-2-f1-closure.md` |
 
 ---
 
@@ -6130,4 +6131,4 @@ before §16.1 are not yet indexed (Phase B).
 | REPORT-CONTEXT-PRODUCTION-1 | HEBY-REPORT-CONTEXT-1 | `docs/product-vision/runtime/hebun-heby-report-context-1-closure.md` | Production evidence | CLOSED | Closed by the live test of 2026-12-24: three questions about one invented report |
 | REVISION-SENSITIVE-TEXT-1 | HEBY-REPORT-CONTEXT-1 | `docs/product-vision/runtime/hebun-revision-sensitive-text-1-closure.md` | External AI disclosure | CLOSED | Closed in code by REVISION-SENSITIVE-TEXT-1: such a draft is refused before the model is asked |
 | HEBY-ARITHMETIC-1 | HEBY-DECISION-ADVICE-1 | `docs/product-vision/runtime/hebun-heby-decision-advice-1-closure.md` | Answer quality | DEFERRED | The same set on a stronger model, then a Director decision |
-| HEBY-TABLE-RENDER-1 | HEBY-DECISION-ADVICE-1 | `docs/product-vision/runtime/hebun-heby-decision-advice-1-closure.md` | Answer legibility | DEFERRED | The Experience 2.0 design |
+| HEBY-TABLE-RENDER-1 | HEBY-DECISION-ADVICE-1 | `docs/product-vision/runtime/hebun-experience-2-f1-closure.md` | Answer legibility | CLOSED | Closed by EXPERIENCE-2-F1: a table in an answer is shown as a table |

@@ -121,7 +121,7 @@ function Group({ group }: { readonly group: HebySourceEvidenceGroup }) {
               checking this answer against the record needs to know WHICH record — and not linked,
               for the reasons in this file's header.
             */}
-            <p className="mt-0.5 font-mono text-[0.62rem] leading-4 text-fg-muted/80">{item.recordRef}</p>
+            <p className="mt-0.5 font-mono text-[0.62rem] leading-4 text-fg-muted">{item.recordRef}</p>
           </li>
         ))}
       </ul>
@@ -167,7 +167,7 @@ export function HebySourceEvidencePanel({
         ))}
       </ul>
 
-      <p className="mt-3 max-w-[34rem] text-[0.64rem] leading-4 text-fg-muted/80">
+      <p className="mt-3 max-w-[34rem] text-[0.64rem] leading-4 text-fg-muted">
         A record being authoritative means the source that resolved it owns it. It is not a statement
         that the record is correct, current, or agreed with by anything else.
       </p>
