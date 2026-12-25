@@ -5858,7 +5858,8 @@ re-graded here.
 | HEBY-REPORT-CONTEXT-1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-heby-report-context-1-closure.md` |
 | REVISION-SENSITIVE-TEXT-1 | DEPLOYED | `docs/product-vision/runtime/hebun-revision-sensitive-text-1-closure.md` |
 | HEBY-DECISION-ADVICE-1 | DEPLOYED | `docs/product-vision/runtime/hebun-heby-decision-advice-1-closure.md` |
-| EXPERIENCE-2-F1 | VERIFIED | `docs/product-vision/runtime/hebun-experience-2-f1-closure.md` |
+| EXPERIENCE-2-F1 | DEPLOYED | `docs/product-vision/runtime/hebun-experience-2-f1-closure.md` |
+| LIVE-CSS-1 | VERIFIED | `docs/product-vision/runtime/hebun-live-css-1-closure.md` |
 
 ---
 
@@ -6132,3 +6133,4 @@ before §16.1 are not yet indexed (Phase B).
 | REVISION-SENSITIVE-TEXT-1 | HEBY-REPORT-CONTEXT-1 | `docs/product-vision/runtime/hebun-revision-sensitive-text-1-closure.md` | External AI disclosure | CLOSED | Closed in code by REVISION-SENSITIVE-TEXT-1: such a draft is refused before the model is asked |
 | HEBY-ARITHMETIC-1 | HEBY-DECISION-ADVICE-1 | `docs/product-vision/runtime/hebun-heby-decision-advice-1-closure.md` | Answer quality | DEFERRED | The same set on a stronger model, then a Director decision |
 | HEBY-TABLE-RENDER-1 | HEBY-DECISION-ADVICE-1 | `docs/product-vision/runtime/hebun-experience-2-f1-closure.md` | Answer legibility | CLOSED | Closed by EXPERIENCE-2-F1: a table in an answer is shown as a table |
+| STALE-BUILD-CACHE-1 | LIVE-CSS-1 | `docs/product-vision/runtime/hebun-live-css-1-closure.md` | Release integrity | DEFERRED | A Next.js upgrade, or the fault seen again: then try the cache for production builds once more |
