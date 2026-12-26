@@ -168,7 +168,7 @@ const FAILURE_TEXT: Record<HebyVoiceFailure, string> = {
   "recognition-failed": "Speech recognition failed, so nothing was transcribed. You can still type.",
   "recognition-unavailable": "The speech service could not be reached, so nothing was transcribed. You can still type.",
   "empty-transcript": "Nothing was recognized, so nothing was added to the message.",
-  "synthesis-failed": "The answer could not be spoken aloud. It is unchanged above.",
+  "synthesis-failed": "The answer could not be spoken aloud. It is unchanged above. To try again, turn spoken answers off and on.",
 };
 
 export function hebyVoiceFailureText(reason: HebyVoiceFailure): string {

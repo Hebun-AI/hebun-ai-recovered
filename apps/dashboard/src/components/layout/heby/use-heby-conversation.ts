@@ -65,12 +65,9 @@ import { SELECTED_REPORT_REFUSAL, type SelectedReportRefusal } from "@/features/
 import { planWithAiAction } from "@/app/(dashboard)/heby/ai-plan-actions";
 import { buildConversationSuggestions, deriveLatestProvenance, type ProvenanceBadge } from "./heby-provenance";
 import { useRefreshDecisions } from "@/components/layout/pending-decisions";
-import { buildTurns, type LatestTurn } from "./heby-thread";
+import { buildTurns, withLatestExchange, type LatestTurn, type ThreadMessage } from "./heby-thread";
 import type { HebyTurnView } from "./heby-turns";
 import type { HebyPresenceState } from "./heby-visualizer";
-
-type LoadResult = Awaited<ReturnType<typeof loadHebyConversationAction>>;
-type DurableMessage = Extract<LoadResult, { status: "loaded" }>["view"]["messages"][number];
 
 /**
  * Local, ephemeral output of a slash command. NEVER a Heby message and never durable. It carries
@@ -156,7 +153,7 @@ interface ConversationSession {
   /** The context route this session belongs to. A different context starts empty. */
   readonly key: string;
   readonly conversationId: string | null;
-  readonly messages: readonly DurableMessage[];
+  readonly messages: readonly ThreadMessage[];
   readonly latest: LatestTurn | null;
   readonly pending: string | null;
   readonly notice: { readonly tone: "warn"; readonly text: string } | null;
@@ -938,13 +935,14 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
         if (durable) {
           const id = result.persistence.conversationId;
           rememberConversation(id);
-          const reload = await loadHebyConversationAction({ conversationId: id });
+          const latest = { userText: prompt, response: result.outcome.response, durable: true };
+          const reload = await loadHebyConversationAction({ conversationId: id }).catch(() => null);
           if (!selection.isCurrent(token)) return;
-          const messages = reload.status === "loaded" ? reload.view.messages : session.messages;
+          const messages = reload?.status === "loaded" ? reload.view.messages : withLatestExchange(session.messages, latest);
           patch({
             conversationId: id,
             messages,
-            latest: { userText: prompt, response: result.outcome.response, durable: true },
+            latest,
             pending: null,
           });
         } else {

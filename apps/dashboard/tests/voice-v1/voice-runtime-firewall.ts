@@ -445,6 +445,22 @@ function main(): void {
     const speakEnd = code.indexOf("});", speakStart);
     const payload = code.slice(speakStart, speakEnd);
 
+    /* Each wire between the screen, the player and the engine; `spoken-answer.ts` tests the player itself. */
+    for (const wire of [
+      /player\?\.sync\(\{ answer, outputEnabled, state: rawState, language \}\);\s*\}, \[answer, language, outputEnabled, player, rawState\]\);/,
+      /if \(outputEnabled\) stopSpeaking\(\);\s*else player\?\.turnedOn\(answer\);/,
+      /event\.error === "interrupted" \|\| event\.error === "canceled" \? request\.onEnded\(\) : request\.onFailed\(\)/,
+      /onFailed: \(\) => \{\s*setReading\(false\);\s*setFailure\(hebyVoiceFailureText\("synthesis-failed"\)\);/,
+      /player\?\.stop\(\);\s*dispatch\(\{ type: "speech-ended" \}\);/,
+    ]) assert.match(code, wire, `spoken answers are wired: ${wire}`);
+    const binding = codeOf(read(BINDING));
+    assert.match(binding, /spokenAnswerOf\(conversation\.turns\)/, "the surface offers the newest turn on screen");
+    assert.match(binding, /useEffect\(\(\) => \(\) => announce\?\.\(null\), \[announce\]\);/, "and withdraws it when it closes");
+
+    assert.match(codeOf(read("src/components/layout/heby/use-heby-conversation.ts")),
+      /\.catch\(\(\) => null\);[\s\S]{0,120}reload\?\.status === "loaded" \? reload\.view\.messages : withLatestExchange\(session\.messages, latest\)/,
+      "an answer that could not be read back still replaces the previous one");
+
     // The whole payload: one string, one language, three lifecycle callbacks.
     for (const leak of [
       "prompt", "evidence", "provenance", "conversationId", "requestId", "correlation",
@@ -644,7 +660,7 @@ function main(): void {
     const diag = code.slice(diagStart, diagEnd);
     for (const leak of [
       "transcriptRef", "getByteTimeDomainData", "Uint8Array", "deviceId", "label", "getSettings",
-      "sinkRef", "lastAnswerRef",
+      "sinkRef", "answer",
     ]) {
       assert.ok(!diag.includes(leak), `the diagnostic must not expose "${leak}"`);
     }

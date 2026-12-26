@@ -93,7 +93,7 @@ export const HEBY_STRINGS = { en: { ask: "Ask Heby" }, tr: { ask: "Heby'ye sor" 
   Record<HebyLanguage, Record<HebyStringKey, string>>;
 ```
 
-Eksik anahtar derlemeyi kırar. Yanıtın dilini bu tercih değiştirmez; o, eğitimin konusudur.
+Eksik anahtar derlemeyi kırar. Tarayıcıdan tahmin edilen dil tercih sayılmaz ve yanıtı etkilemez; yanıtın dili F2B'deki "Yanıt dili" kuralından gelir.
 
 **İsim ve sayı:** Aynı kayıt her yerde aynı adı taşır. "Bekleyen karar" sayısı tek okuyucudan gelir (`readPendingActionRequests`). "Hebun Akışı" adı, içeriği yalnızca bekleyen istek olduğu için "Karar masası / Decisions" olur.
 
@@ -132,6 +132,55 @@ dosyasında geçiyor. Yerleşim ile dil aynı PR'da olursa inceleme zorlaşır; 
 - [ ] Sohbet ekranının metinlerini sözlüğe taşı. Kayıt içeriği, model yanıtı ve uygulamanın geri kalanı çevrilmez.
 - [ ] Yetki ve onay metinlerinin Türkçesi aynı anlamı taşır: "danışmandır, karar senin" gibi cümleler ayrı testle sabitlenir.
 - [ ] İki dilde render ve ekran kontrolü.
+
+*Yanıt dili (2026-12-26 kullanıcı testi: Türkçe mesaja İngilizce yanıt, "Türkçe konuşamıyorum" cümlesi)*
+
+Koddan görülen neden:
+
+1. Modele giden talimatların hiçbirinde yanıt dili kuralı yok (`model-answer.server.ts`, `HEBY_SHARED_RULES`,
+   `HEBY_GENERAL_ADVISORY_SYSTEM_INSTRUCTIONS`). Talimat ve kaynak satırları İngilizce; dil seçimi modele kalıyor.
+   Aynı gün başka bir Türkçe mesaj Türkçe yanıt aldı: sonuç tutarsız.
+2. Talimat Heby'nin ses ve dil yeteneğini söylemiyor, "bağlamda yoksa gösterilmiyor de" diyor. Yetenek sorusuna olumsuz
+   cevap buradan beslenebilir.
+3. Önerilen sorular İngilizce (`heby-provenance.ts`). Tıklanınca konuşma İngilizce başlıyor ve geçmiş modele gidiyor.
+4. Ses kutusundaki dil yalnızca konuşmayı yazıya çevirmeyi ve okuma sesini seçiyor; modele gitmiyor.
+
+1, 3 ve 4 kodda doğrulandı. 2 ile İngilizce geçmişin etkisi, aşağıdaki ölçümle sınanacak varsayımdır.
+
+- [ ] Önce ölç: Türkçe mesaj, İngilizce geçmişten sonra Türkçe mesaj, "Türkçe konuşabiliyor musun?", İngilizce mesaj, karışık
+      dil ve açıkça istenen başka dil. Ücretli model çalıştırmasıdır; öncesinde bütçe onayı alınır. Korunan sınav kayıtları
+      kullanılmaz.
+- [ ] Yanıt dilinin sırası: (1) kullanıcının o mesajda açıkça istediği dil, (2) kullanıcının seçip kaydettiği dil tercihi,
+      (3) tercih yoksa son mesajının dili. Tercih sunucuya yalnızca `"tr" | "en"` olarak gider ve doğrulanır; serbest metin gitmez.
+- [ ] Bu sırayı danışma talimatına kısa bir kural olarak ekle; Heby bir dili konuşamadığını söylemez. Yayın içeriği ve
+      taslak hazırlayan talimatlar değişmez.
+- [ ] Seslendirme yanıtın dilinde yapılır; konuşma tanıma kutusundaki dile bağlı kalmaz. Yanıtın dili belirlenemezse
+      kutudaki dil kullanılır. Konuşma tanıma ve mikrofon kodu değişmez.
+- [ ] Önerilen soruları sözlüğe taşı; seçilen arayüz dilinde gelsin.
+- [ ] Modelsiz (kurallı) yanıtlar bugün İngilizce; sözlüğe taşınacak metinler arasında listelenir.
+- [ ] Aynı örneklerle yeniden ölç ve `scripts/heby-decision-eval` sonucunun gerilemediğini doğrula.
+
+Kabul:
+
+- Tercih yokken Türkçe mesaj Türkçe, İngilizce mesaj İngilizce yanıt alır; önceki mesajların dili bunu değiştirmez.
+- Kayıtlı tercih varsa yanıt o dildedir; mesajda açıkça başka dil istenirse o yanıt istenen dildedir.
+- Ölçülen örneklerin hiçbirinde "Türkçe konuşamıyorum" anlamı yoktur.
+- Türkçe yanıt Türkçe sesle, İngilizce yanıt İngilizce sesle okunur; konuşma kutusundaki dil farklıyken de. Bir kişi iki
+  dilde dinleyerek onaylar.
+- Yetki ve kaynak kuralları kelimesi kelimesine aynıdır. "Modele giden istek değişmez" kuralının tek istisnası dil kuralıdır.
+
+Ölçümün tahmini kullanımı (2026-12-26 liste fiyatı; Haiku 4.5 1 $ / 5 $, Sonnet 5.6 2 $ / 10 $, bir milyon token için):
+
+| Ölçüm | Çağrı | Girdi | Çıktı | Maliyet |
+|---|---:|---:|---:|---:|
+| Dil: 12 örnek × 3 deneme × önce ve sonra (Haiku) | 72 | ~324.000 | ~36.000 | ~0,50 $ |
+| Karar yanıtı gerilemesi: 6 × 3 × önce ve sonra (Haiku) | 36 | ~90.000 | ~20.000 | ~0,19 $ |
+| Karar yanıtı puanlaması (Sonnet) | 6 | ~27.000 | ~18.000 | ~0,23 $ |
+| Toplam | 114 | ~441.000 | ~74.000 | ~0,92 $ |
+
+Kural bir kez düzeltilip "sonra" ölçümü yinelenirse yaklaşık 0,60 $ eklenir. Üst sınır 2 $; aşılacaksa durulur ve sorulur.
+Dayanak: canlıda ölçülen 2.825–4.529 girdi tokenı ve karar ölçümündeki ortalama 557 çıktı tokenı; puanlama çıktısı tahmindir.
+Dil denetimi kodla yapılır, model puanlaması gerekmez.
 
 Mobil açılış sayfasındaki üst menü taşması sohbet ekranı değildir; F2 kapsamında değildir.
 

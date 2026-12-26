@@ -50,6 +50,8 @@ export interface HebyVoiceView {
   readonly capability: HebyVoiceCapability;
   /** Voice output (spoken answers) is on. */
   readonly outputEnabled: boolean;
+  /** Heby is speaking right now, whatever the microphone's state says. */
+  readonly reading: boolean;
   /** An honest failure sentence, or null. */
   readonly failure: string | null;
   /** What the operator reads before the first capture of the session. */
@@ -107,6 +109,18 @@ const NARRATED: ReadonlySet<HebyVoiceState> = new Set<HebyVoiceState>([
   "speaking",
   "denied",
 ]);
+
+function StopSpeaking({ onStop }: { readonly onStop: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onStop}
+      className="rounded-full border border-border px-2 py-0.5 text-[0.68rem] font-medium text-fg-secondary transition-colors duration-(--dur-fast) hover:border-highlight/50 hover:text-highlight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight"
+    >
+      Stop speaking
+    </button>
+  );
+}
 
 const NOTICE_ID = "heby-voice-notice";
 
@@ -208,15 +222,15 @@ export function HebyVoiceNotices({ voice }: { readonly voice: HebyVoiceView }) {
               {recognitionLocalityLabel(voice.recognitionLocality)}
             </span>
           ) : null}
-          {state === "speaking" ? (
-            <button
-              type="button"
-              onClick={voice.onStopSpeaking}
-              className="rounded-full border border-border px-2 py-0.5 text-[0.68rem] font-medium text-fg-secondary transition-colors duration-(--dur-fast) hover:border-highlight/50 hover:text-highlight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight"
-            >
-              Stop speaking
-            </button>
-          ) : null}
+          {state === "speaking" ? <StopSpeaking onStop={voice.onStopSpeaking} /> : null}
+        </p>
+      ) : null}
+
+      {/* After a microphone problem the line above keeps saying so, and the reading gets its own. */}
+      {voice.reading && state !== "speaking" ? (
+        <p role="status" className="mb-2 flex flex-wrap items-center gap-2 px-1 text-[0.72rem] leading-5 text-fg-secondary">
+          <span>{hebyVoiceStateLabel("speaking")}</span>
+          <StopSpeaking onStop={voice.onStopSpeaking} />
         </p>
       ) : null}
 

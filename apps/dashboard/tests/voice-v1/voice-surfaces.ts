@@ -44,6 +44,7 @@ function voiceView(overrides: Partial<HebyVoiceView> = {}): HebyVoiceView {
     state: "idle",
     capability: FULL_CAPABILITY,
     outputEnabled: false,
+    reading: false,
     failure: null,
     disclosureLines: ["Line one.", "Line two."],
     busy: false,
@@ -292,6 +293,11 @@ function main(): void {
   {
     const speaking = workspace({ voice: voiceView({ state: "speaking", outputEnabled: true }), presence: "speaking" });
     assert.ok(textOf(speaking).includes("Stop speaking"), "playback has an explicit stop");
+    // A blocked or failed microphone does not take the stop away from a reading that is under way.
+    for (const state of ["denied", "error", "unsupported"] as const) {
+      const html = workspace({ voice: voiceView({ state, outputEnabled: true, reading: true }) });
+      assert.equal(textOf(html).split("Stop speaking").length, 2, `${state}: one stop while reading`);
+    }
     // Voice output is OFF by default and is a real toggle, announced as pressed/unpressed.
     const off = workspace({ voice: voiceView() });
     assert.ok(off.includes('data-heby-voice-output="off"'), "spoken answers are off until asked for");
