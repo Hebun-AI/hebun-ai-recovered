@@ -457,6 +457,10 @@ function main(): void {
     assert.match(binding, /spokenAnswerOf\(conversation\.turns\)/, "the surface offers the newest turn on screen");
     assert.match(binding, /useEffect\(\(\) => \(\) => announce\?\.\(null\), \[announce\]\);/, "and withdraws it when it closes");
 
+    assert.match(codeOf(read("src/components/layout/heby/use-heby-conversation.ts")),
+      /\.catch\(\(\) => null\);[\s\S]{0,120}reload\?\.status === "loaded" \? reload\.view\.messages : withLatestExchange\(session\.messages, latest\)/,
+      "an answer that could not be read back still replaces the previous one");
+
     // The whole payload: one string, one language, three lifecycle callbacks.
     for (const leak of [
       "prompt", "evidence", "provenance", "conversationId", "requestId", "correlation",

@@ -1,7 +1,7 @@
 /* Spoken answers: which answer is read aloud, when, and only once. The speech engine here is a fake. */
 import assert from "node:assert/strict";
 import { createSpokenAnswerPlayer, hebyVoiceFailureText, spokenAnswerOf, type HebyVoiceState, type SpokenAnswer } from "@/features/heby-voice";
-import { buildTurns } from "@/components/layout/heby/heby-thread";
+import { buildTurns, withLatestExchange } from "@/components/layout/heby/heby-thread";
 
 const LIMIT = 20;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -189,6 +189,15 @@ async function main() {
     assert.deepEqual(spokenAnswerOf(buildTurns(saved, { userText: "q", response, durable: true })), { id: "2", text: "new", live: true });
     const unsaved = spokenAnswerOf(buildTurns(saved, { userText: "q", response, durable: false }));
     assert.ok(unsaved?.live && unsaved.id !== "2" && unsaved.id.endsWith("new"), "an unsaved answer has its own id");
+
+    // Saved, but the conversation could not be read back: the new answer is offered, never the previous one.
+    const next = { userText: "q2", response: { ...(response as object), body: ["newer"] } as never, durable: true };
+    const thread = withLatestExchange(saved, next);
+    const turns = buildTurns(thread, next);
+    assert.deepEqual(turns.map((turn) => turn.content), ["q", " new ", "q2", "newer"]);
+    assert.deepEqual(spokenAnswerOf(turns), { id: turns[3]!.key, text: "newer", live: true });
+    assert.equal(turns[1]!.historical, true, "the previous answer keeps its own record");
+    assert.notEqual(withLatestExchange(saved, next)[3]!.id, thread[3]!.id, "each exchange has its own id");
   }
 
   // The warning says the answer is still readable and how to try again.

@@ -45,6 +45,19 @@ export interface LatestTurn {
   readonly durable: boolean;
 }
 
+/**
+ * The saved exchange, for when the conversation could not be read back. Without it the previous answer
+ * would stand on screen, and be read aloud, as the newest one.
+ */
+export function withLatestExchange(messages: readonly ThreadMessage[], latest: LatestTurn): readonly ThreadMessage[] {
+  const id = crypto.randomUUID();
+  return [
+    ...messages,
+    { id: `${id}:user`, role: "user", content: latest.userText },
+    { id: `${id}:heby`, role: "assistant", content: latest.response.body.join("\n") },
+  ];
+}
+
 export function buildTurns(
   messages: readonly ThreadMessage[],
   latest: LatestTurn | null,
