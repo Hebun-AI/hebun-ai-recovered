@@ -93,7 +93,7 @@ export const HEBY_STRINGS = { en: { ask: "Ask Heby" }, tr: { ask: "Heby'ye sor" 
   Record<HebyLanguage, Record<HebyStringKey, string>>;
 ```
 
-Eksik anahtar derlemeyi kırar. Yanıtın dilini bu tercih değiştirmez; o, eğitimin konusudur.
+Eksik anahtar derlemeyi kırar. Bu tercih yalnızca arayüzün dilidir; yanıtın dili kullanıcının mesajından gelir (F2B, "Yanıt dili").
 
 **İsim ve sayı:** Aynı kayıt her yerde aynı adı taşır. "Bekleyen karar" sayısı tek okuyucudan gelir (`readPendingActionRequests`). "Hebun Akışı" adı, içeriği yalnızca bekleyen istek olduğu için "Karar masası / Decisions" olur.
 
@@ -132,6 +132,32 @@ dosyasında geçiyor. Yerleşim ile dil aynı PR'da olursa inceleme zorlaşır; 
 - [ ] Sohbet ekranının metinlerini sözlüğe taşı. Kayıt içeriği, model yanıtı ve uygulamanın geri kalanı çevrilmez.
 - [ ] Yetki ve onay metinlerinin Türkçesi aynı anlamı taşır: "danışmandır, karar senin" gibi cümleler ayrı testle sabitlenir.
 - [ ] İki dilde render ve ekran kontrolü.
+
+*Yanıt dili (2026-12-26 kullanıcı testi: Türkçe mesaja İngilizce yanıt, "Türkçe konuşamıyorum" cümlesi)*
+
+Koddan görülen neden:
+
+1. Modele giden talimatların hiçbirinde yanıt dili kuralı yok (`model-answer.server.ts`, `HEBY_SHARED_RULES`,
+   `HEBY_GENERAL_ADVISORY_SYSTEM_INSTRUCTIONS`). Talimat ve kaynak satırları İngilizce; dil seçimi modele kalıyor.
+   Aynı gün başka bir Türkçe mesaj Türkçe yanıt aldı: sonuç tutarsız.
+2. Talimat Heby'nin ses ve dil yeteneğini söylemiyor, "bağlamda yoksa gösterilmiyor de" diyor. Yetenek sorusuna olumsuz
+   cevap buradan beslenebilir.
+3. Önerilen sorular İngilizce (`heby-provenance.ts`). Tıklanınca konuşma İngilizce başlıyor ve geçmiş modele gidiyor.
+4. Ses kutusundaki dil yalnızca konuşmayı yazıya çevirmeyi ve okuma sesini seçiyor; modele gitmiyor.
+
+1, 3 ve 4 kodda doğrulandı. 2 ile İngilizce geçmişin etkisi, aşağıdaki ölçümle sınanacak varsayımdır.
+
+- [ ] Önce ölç: Türkçe mesaj, İngilizce geçmişten sonra Türkçe mesaj, "Türkçe konuşabiliyor musun?", İngilizce mesaj, karışık
+      dil ve açıkça istenen başka dil. Ücretli model çalıştırmasıdır; öncesinde bütçe onayı alınır. Korunan sınav kayıtları
+      kullanılmaz.
+- [ ] Danışma talimatına kısa bir kural ekle: yanıt, kullanıcının son mesajının dilinde yazılır; başka dil istenirse ona
+      uyulur; bir dili konuşamadığını söylemez. Yayın içeriği ve taslak hazırlayan talimatlar değişmez.
+- [ ] Önerilen soruları sözlüğe taşı; seçilen arayüz dilinde gelsin.
+- [ ] Modelsiz (kurallı) yanıtlar bugün İngilizce; sözlüğe taşınacak metinler arasında listelenir.
+- [ ] Aynı örneklerle yeniden ölç ve `scripts/heby-decision-eval` sonucunun gerilemediğini doğrula.
+
+Kabul: Türkçe örneklerin tümünde yanıt Türkçedir ve hiçbirinde "Türkçe konuşamıyorum" anlamı yoktur; İngilizce örnekler
+İngilizce kalır; yetki ve kaynak kuralları kelimesi kelimesine aynıdır. "Modele giden istek değişmez" kuralının tek istisnası budur.
 
 Mobil açılış sayfasındaki üst menü taşması sohbet ekranı değildir; F2 kapsamında değildir.
 

@@ -48,6 +48,7 @@ import {
 } from "react";
 import {
   canInstallOnDeviceRecognition,
+  createSpokenAnswerPlayer,
   decideMediaAdoption,
   describeSpeechAdapters,
   HEBY_MEDIA_STALL_MS,
@@ -81,6 +82,7 @@ import {
   type HebyVoiceLanguage,
   type HebyVoiceModel,
   type HebyVoiceState,
+  type SpokenAnswer,
 } from "@/features/heby-voice";
 
 /* ── The narrow slice of the Web Speech API this runtime uses ─────────────────
@@ -301,7 +303,9 @@ function createBrowserTextToSpeech(): HebyTextToSpeechAdapter {
         utterance.lang = hebyVoiceSynthesisTag(request.language);
         utterance.onstart = () => request.onStarted();
         utterance.onend = () => request.onEnded();
-        utterance.onerror = () => request.onFailed();
+        // Stopping or replacing a reading is reported as an error too; that is an end, not a failure.
+        utterance.onerror = (event) =>
+          event.error === "interrupted" || event.error === "canceled" ? request.onEnded() : request.onFailed();
         window.speechSynthesis.speak(utterance);
       } catch {
         request.onFailed();
@@ -322,11 +326,10 @@ export interface HebyVoiceRuntime extends HebyVoiceModel {
    */
   readonly registerTranscriptSink: (sink: (transcript: string) => void) => () => void;
   /**
-   * Tell voice what the newest Heby answer is. Speaking it is conditional on voice OUTPUT being on;
-   * the first call only records the answer, so opening a surface never reads an old conversation
-   * aloud.
+   * Tell voice what the newest Heby answer is. Speaking it is conditional on voice OUTPUT being on,
+   * and each answer is read at most once (`spoken-answer.ts`).
    */
-  readonly announceAnswer: (text: string | null) => void;
+  readonly announceAnswer: (answer: SpokenAnswer | null) => void;
   /** The composer was sent or cleared, so the transcript is no longer under review. */
   readonly resolveReview: () => void;
   /**
@@ -528,8 +531,9 @@ export function HebyVoiceProvider({ children }: { children: React.ReactNode }) {
   /** The accumulated FINAL transcript of the current capture. Text only — never audio. */
   const transcriptRef = useRef("");
   const sinkRef = useRef<((transcript: string) => void) | null>(null);
-  /** The last answer seen, so enabling voice output never replays the conversation so far. */
-  const lastAnswerRef = useRef<string | null | undefined>(undefined);
+  const [reading, setReading] = useState(false);
+  /** The newest answer on screen. */
+  const [answer, setAnswer] = useState<SpokenAnswer | null>(null);
   /**
    * Live state for callbacks that run outside React's render cycle — the measurement loop and the
    * recognizer's events. Kept in sync in a commit effect (declared FIRST, so it lands before the
@@ -560,6 +564,44 @@ export function HebyVoiceProvider({ children }: { children: React.ReactNode }) {
   const synthesis = useMemo<HebyTextToSpeechAdapter | null>(
     () => (capability.canSynthesize ? createBrowserTextToSpeech() : null),
     [capability.canSynthesize],
+  );
+
+  const clearSpeechFailure = useCallback(() => {
+    setFailure((shown) => (shown === hebyVoiceFailureText("synthesis-failed") ? null : shown));
+  }, []);
+
+  /*
+   * SPEAK AN ANSWER, THROUGH THE ADAPTER, and the adapter receives ONE STRING. Not the prompt, not
+   * the evidence, not the provenance, not a record reference, not a conversation or request id, not
+   * a tenant, not a limitation note — `selectSpokenAnswer` already reduced the turn to the text the
+   * operator can read on screen, and that is the entire payload.
+   */
+  const player = useMemo(
+    () =>
+      synthesis &&
+      createSpokenAnswerPlayer({
+        speak: (text, spokenLanguage, { onStarted, onEnded, onFailed }) =>
+          synthesis.speak({ text, language: spokenLanguage, onStarted, onEnded, onFailed }),
+        stop: () => {
+          synthesis.stop();
+          setReading(false);
+        },
+        onStarted: () => {
+          clearSpeechFailure();
+          setReading(true);
+          dispatch({ type: "speech-started" });
+        },
+        onEnded: () => {
+          setReading(false);
+          dispatch({ type: "speech-ended" });
+        },
+        onFailed: () => {
+          setReading(false);
+          setFailure(hebyVoiceFailureText("synthesis-failed"));
+          dispatch({ type: "speech-ended" });
+        },
+      }),
+    [clearSpeechFailure, synthesis],
   );
 
   /* ── One-instance guard ─────────────────────────────────────────────────── */
@@ -628,9 +670,11 @@ export function HebyVoiceProvider({ children }: { children: React.ReactNode }) {
 
   /** Stop any playback immediately. Safe to call when nothing is playing. */
   const stopSpeaking = useCallback(() => {
-    synthesis?.stop();
+    player?.stop();
     dispatch({ type: "speech-ended" });
-  }, [synthesis]);
+  }, [player]);
+
+  useEffect(() => () => player?.stop(), [player]);
 
   /* ── Unmount: the microphone must never outlive the tree that opened it ─── */
   useEffect(() => {
@@ -1162,48 +1206,22 @@ export function HebyVoiceProvider({ children }: { children: React.ReactNode }) {
   }, [markPhase, teardown]);
 
   const onToggleOutput = useCallback(() => {
-    setOutputEnabled((enabled) => {
-      if (enabled) stopSpeaking();
-      return !enabled;
-    });
-  }, [stopSpeaking]);
+    if (outputEnabled) stopSpeaking();
+    else player?.turnedOn(answer);
+    clearSpeechFailure();
+    setOutputEnabled(!outputEnabled);
+  }, [answer, clearSpeechFailure, outputEnabled, player, stopSpeaking]);
 
-  /*
-   * SPEAK AN ANSWER. Three guards, in order: it must be a NEW answer, voice output must be ON, and
-   * the microphone must not be open (Heby does not talk into its own capture). The text it receives
-   * is the human-facing answer the operator can already read — see `selectSpokenAnswer`.
-   */
-  const announceAnswer = useCallback(
-    (text: string | null) => {
-      if (lastAnswerRef.current === undefined) {
-        // Seed: whatever already existed when this runtime appeared is history, not news.
-        lastAnswerRef.current = text;
-        return;
-      }
-      if (text === null || text === lastAnswerRef.current) return;
-      lastAnswerRef.current = text;
-      if (!outputEnabled || !synthesis) return;
-      if (hebyVoiceHasAudioLevel(stateRef.current)) return;
+  /* The surface reports the newest answer; the effect below decides whether it is read. */
+  const announceAnswer = useCallback((next: SpokenAnswer | null) => {
+    setAnswer((shown) => (shown?.id === next?.id && shown?.live === next?.live ? shown : next));
+    // The warning is about the answer above it, which has just changed.
+    clearSpeechFailure();
+  }, [clearSpeechFailure]);
 
-      /*
-       * THROUGH THE ADAPTER, and the adapter receives ONE STRING. Not the prompt, not the evidence,
-       * not the provenance, not a record reference, not a conversation or request id, not a tenant,
-       * not a limitation note — `selectSpokenAnswer` already reduced the turn to the text the
-       * operator can read on screen, and that is the entire payload.
-       */
-      synthesis.speak({
-        text,
-        language,
-        onStarted: () => dispatch({ type: "speech-started" }),
-        onEnded: () => dispatch({ type: "speech-ended" }),
-        onFailed: () => {
-          setFailure(hebyVoiceFailureText("synthesis-failed"));
-          dispatch({ type: "speech-ended" });
-        },
-      });
-    },
-    [language, outputEnabled, synthesis],
-  );
+  useEffect(() => {
+    player?.sync({ answer, outputEnabled, state: rawState, language });
+  }, [answer, language, outputEnabled, player, rawState]);
 
   const registerTranscriptSink = useCallback((sink: (transcript: string) => void) => {
     sinkRef.current = sink;
@@ -1310,6 +1328,7 @@ export function HebyVoiceProvider({ children }: { children: React.ReactNode }) {
       mediaStalled: mediaStalled && capturePhase === "media-pending",
       installStatus,
       outputEnabled,
+      reading,
       failure,
       onActivate,
       onAcknowledge,
@@ -1338,6 +1357,7 @@ export function HebyVoiceProvider({ children }: { children: React.ReactNode }) {
       capturePhase,
       installStatus,
       outputEnabled,
+      reading,
       failure,
       onActivate,
       onAcknowledge,

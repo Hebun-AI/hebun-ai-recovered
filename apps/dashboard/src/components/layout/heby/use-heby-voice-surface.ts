@@ -24,7 +24,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { mergeTranscriptIntoComposer, selectSpokenAnswer } from "@/features/heby-voice";
+import { mergeTranscriptIntoComposer, spokenAnswerOf } from "@/features/heby-voice";
 import { resolveHebyPresence } from "./heby-presence";
 import { useHebyVoiceRuntime } from "./heby-voice-runtime";
 import type { HebyVoiceView } from "./heby-voice-control";
@@ -76,11 +76,13 @@ export function useHebyVoiceSurface(conversation: HebyConversationModel): HebyVo
    * 2. ANSWER OUT. Only the human-facing answer text — never provenance, evidence, limitations,
    * record refs, conversation ids, or anything else the operator cannot already read on screen.
    */
-  const spokenAnswer = useMemo(() => selectSpokenAnswer(conversation.turns), [conversation.turns]);
+  const spokenAnswer = useMemo(() => spokenAnswerOf(conversation.turns), [conversation.turns]);
   const announce = runtime?.announceAnswer;
   useEffect(() => {
     announce?.(spokenAnswer);
   }, [announce, spokenAnswer]);
+  // A closed surface has no answer on screen, so no waiting answer is read after it.
+  useEffect(() => () => announce?.(null), [announce]);
 
   /* 4. REVIEW CLOSED. Wrapping the operator's submit — never calling it. */
   const resolveReview = runtime?.resolveReview;
@@ -97,6 +99,7 @@ export function useHebyVoiceSurface(conversation: HebyConversationModel): HebyVo
       state: runtime.state,
       capability: runtime.capability,
       outputEnabled: runtime.outputEnabled,
+      reading: runtime.reading,
       failure: runtime.failure,
       disclosureLines: runtime.disclosureLines,
       busy: conversation.busy,

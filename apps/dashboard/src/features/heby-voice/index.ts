@@ -37,6 +37,8 @@ export {
   type HebyVoiceEnvironment,
 } from "./capability";
 
+export { createSpokenAnswerPlayer, spokenAnswerOf, type SpokenAnswer } from "./spoken-answer";
+
 export { mergeTranscriptIntoComposer, selectSpokenAnswer, type SpeakableTurn } from "./transcript";
 
 export {

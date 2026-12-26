@@ -173,6 +173,8 @@ export interface HebyVoiceModel {
   readonly installStatus: HebyInstallStatus;
   /** Whether answers are spoken aloud. Off until the operator turns it on. */
   readonly outputEnabled: boolean;
+  /** Heby is speaking right now, whatever the microphone's state says, so it can always be stopped. */
+  readonly reading: boolean;
   /** An honest failure sentence, or null. Never a state claim. */
   readonly failure: string | null;
   /** Begin voice input. The ONLY way a microphone is ever opened. */
