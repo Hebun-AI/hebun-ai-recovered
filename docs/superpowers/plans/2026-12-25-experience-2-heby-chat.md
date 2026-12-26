@@ -108,6 +108,35 @@ Eksik anahtar derlemeyi kırar. Yanıtın dilini bu tercih değiştirmez; o, eğ
 
 ---
 
+### F2 görev listesi (2026-12-26 kodu, `85edc27f`)
+
+Ölçüm: ekran bileşenlerinde yaklaşık 290 satır görünür metin var; en çok `heby-work-draft-affordance.tsx` (56) ve
+`heby-research-affordance.tsx` (45). Kalkacak hareketli katmanlar 33 test dosyasında, "Hebun Akışı" adı veya şeridi 2 test
+dosyasında geçiyor. Yerleşim ile dil aynı PR'da olursa inceleme zorlaşır; bu yüzden iki PR.
+
+**F2A — Yerleşim ve mobil**
+
+- [x] 33 test dosyasını sınıflandır: yalnızca metinde geçen, görünümü sabitleyen, güvenlik sabitleyen. Güvenlik testine dokunulmaz.
+- [x] Önce başarısız testleri yaz: iki panel aç/kapat, `Escape`, odağın düğmeye dönüşü, okunur mesaj alanı.
+- [x] Sol panel: sohbet geçmişi, altında mevcut rotalara bağlantı. Projeler için kaynak kayıt yok; bölüm açılmaz.
+- [x] Sağ panel: bugünkü bekleyen istekler, "Decisions" adıyla.
+- [x] Hareketli küre, ufuk ve parçacıkları kaldır; ses durumunu yazı ve küçük göstergeyle anlat.
+- [x] Mesaj alanı beklerken de tam okunur olsun: bugün soluk ve ancak üzerine gelince beliriyor, dokunmatikte bu yol yok.
+- [x] Bekleyen karar sayısını menü, ana sayfa, sohbet ve kararlar sayfasında aynı okuyucudan doğrula. Okuyucu 50 kayıtta kesilir;
+      sınıra gelince toplam gibi gösterilmez.
+- [x] 360, 390, 768 ve 1440 px'te iki temada ekran kontrolü.
+
+**F2B — Türkçe ve İngilizce**
+
+- [ ] Tipli sözlük ve çerez tercihi; anahtar eşitliği testi.
+- [ ] Sohbet ekranının metinlerini sözlüğe taşı. Kayıt içeriği, model yanıtı ve uygulamanın geri kalanı çevrilmez.
+- [ ] Yetki ve onay metinlerinin Türkçesi aynı anlamı taşır: "danışmandır, karar senin" gibi cümleler ayrı testle sabitlenir.
+- [ ] İki dilde render ve ekran kontrolü.
+
+Mobil açılış sayfasındaki üst menü taşması sohbet ekranı değildir; F2 kapsamında değildir.
+
+---
+
 ## F3 — Grafik, kopyalama, uzun çıktı
 
 **Dosyalar:** yeni `src/features/heby-output/table-chart.ts`, `heby-table-chart.tsx`, `heby-output-pane.tsx`; `heby-markdown.tsx` düğmeleri ekler.

@@ -13,7 +13,6 @@ import { readFileSync } from "node:fs";
 import { HebyWorkspace, type HebyWorkspaceProps } from "../../src/components/layout/heby/heby-workspace";
 import {
   HebyVisualizer,
-  type HebyPresenceSize,
   type HebyPresenceState,
 } from "../../src/components/layout/heby/heby-visualizer";
 import type { HebyTurnView } from "../../src/components/layout/heby/heby-turns";
@@ -51,8 +50,8 @@ function render(overrides: Partial<HebyWorkspaceProps>): string {
   return renderToStaticMarkup(createElement(HebyWorkspace, props));
 }
 
-function visualizer(state: HebyPresenceState, size?: HebyPresenceSize): string {
-  return renderToStaticMarkup(createElement(HebyVisualizer, { state, size }));
+function visualizer(state: HebyPresenceState): string {
+  return renderToStaticMarkup(createElement(HebyVisualizer, { state }));
 }
 
 /** Visible copy only — attributes and utility classes are not what the operator reads. */
@@ -105,21 +104,17 @@ const AUDIO_LABEL = /aria-label="[^"]*(listening|speaking|microphone|voice|audio
 const claimsAudio = (html: string) => AUDIO_CLAIM.test(textOf(html)) || AUDIO_LABEL.test(html);
 
 function main(): void {
-  // 1. The presence field is a real, substantial visual — not a small icon on a dark page.
+  // 1. EXPERIENCE-2-F2A — the state is one small mark and words, not an immersive field.
   {
-    const hero = visualizer("idle", "hero");
-    assert.ok(hero.includes("<svg"), "the presence is a rendered field, not an icon glyph");
-    const points = [...hero.matchAll(/<circle/g)].length;
-    assert.ok(points > 100, `the point field has substance (found ${points} circles)`);
-    assert.ok(hero.includes("<ellipse"), "orbital traces are present");
-    assert.ok(hero.includes("radialGradient"), "the core is layered light, not a flat disc");
-    assert.ok(/size-52|size-64|size-72/.test(hero), "hero presence is large");
+    const mark = visualizer("idle");
+    assert.ok(mark.includes("<svg") && !/<circle|<ellipse|radialGradient/.test(mark), "a plain mark, no particle field");
+    assert.ok(textOf(mark).includes("Ready"), "with the state in words beside it");
   }
 
   // 2. The field is DETERMINISTIC — identical markup every render, so SSR and client agree and no
   //    randomness can masquerade as activity.
   {
-    assert.equal(visualizer("idle", "hero"), visualizer("idle", "hero"), "field markup is stable");
+    assert.equal(visualizer("idle"), visualizer("idle"), "field markup is stable");
     const source = readFileSync("src/components/layout/heby/heby-visualizer.tsx", "utf8");
     assert.ok(!source.includes("Math.random("), "no randomness in the presence field");
     assert.ok(!/Date\.now|new Date\(/.test(source), "no time-derived geometry");
@@ -141,31 +136,19 @@ function main(): void {
       assert.ok(!claimsAudio(html), `${name} makes no audio/voice claim`);
     }
 
-    // Expanding traces exist ONLY while a request is genuinely in flight.
-    assert.ok(responding.includes("heby-ripple"), "responding shows in-flight traces");
+    // Motion exists ONLY while a request is genuinely in flight; `unavailable` is completely still.
+    assert.ok(responding.includes("motion-safe:animate-pulse"), "responding shows that a request is in flight");
     for (const html of [idle, composing, unavailable]) {
-      assert.ok(!html.includes("heby-ripple"), "no request in flight → no in-flight traces");
+      assert.ok(!/animate-|\[animation:/.test(html), "no request in flight → no motion");
     }
-
-    // `unavailable` is completely still. A dimmed-but-moving field would read as "working".
-    assert.ok(!unavailable.includes("[animation:"), "unavailable declares no animation at all");
-    assert.ok(!unavailable.includes("--heby-orbit") && !unavailable.includes("--heby-pulse"), "no motion timings either");
-
-    // Motion intensity tracks the state honestly: in-flight is faster than idle.
-    const orbitOf = (html: string) => Number(/--heby-orbit:\s*([\d.]+)s/.exec(html)?.[1] ?? NaN);
-    assert.ok(orbitOf(responding) < orbitOf(composing), "responding moves faster than composing");
-    assert.ok(orbitOf(composing) < orbitOf(idle), "composing moves faster than idle");
   }
 
-  // 4. Reduced motion: every animation declaration is motion-safe gated, in every state and size.
+  // 4. Reduced motion: every animation declaration is motion-safe gated, in every state.
   {
     for (const state of ["idle", "composing", "responding", "unavailable"] as const) {
-      for (const size of ["hero", "compact", "inline"] as const) {
-        const html = visualizer(state, size);
-        for (const match of html.matchAll(/[\s"']([a-z-]*:)*\[animation:/g)) {
-          assert.ok(match[0].includes("motion-safe:"), `unguarded animation in ${state}/${size}: ${match[0]}`);
-        }
-      }
+      const html = visualizer(state);
+      assert.ok(!/(?<!motion-safe:)animate-/.test(html), `unguarded animation in ${state}`);
+      assert.ok(!html.includes("[animation:"), `no hand-written animation in ${state}`);
     }
     const workspace = render({ turns: [TURN] });
     for (const match of workspace.matchAll(/[\s"']([a-z-]*:)*\[animation:/g)) {
@@ -245,30 +228,24 @@ function main(): void {
     assert.ok(textOf(render({ turns: [TURN], facts: { evidenceCount: 0 } })).includes("0 evidence references"), "a real zero is stated");
   }
 
-  // 8. Composition: hero mode anchors on the presence, and a conversation progressively takes the
-  //    room, so the operator is never trapped in a decorative screen. HW3 replaced HW2's binary
-  //    hero/thread switch with a graceful three-stage transition; the invariant HW2 was protecting
-  //    (the hero presence never competes with reading) is asserted here in its stronger form.
+  // 8. Composition: the empty screen invites, and a conversation takes the whole middle column.
   {
     const hero = render({});
     assert.ok(hero.includes('data-heby-mode="hero"'), "empty surface is hero mode");
-    assert.ok(hero.includes('data-heby-size="hero"'), "hero mode shows the large presence");
-    /* G7 — the hero invitation, restated at G7. The invariant these assertions protect is unchanged — the hero carries an invitation, it is GONE once a conversation exists, and it never appears in the Quick Panel. Only the sentence moved: the Director replaced the "How can I help?" heading, which read as an assistant landing page, with a quieter line on the composer dock where the thing being invited actually is. */
-    assert.ok(hero.includes("The field below is ready when you are."), "hero states the invitation");
-    assert.ok(hero.includes("Context") && hero.includes("Authority"), "hero shows the two REAL peripheral labels");
+    assert.ok(hero.includes("What should we work on today?"), "hero states the invitation");
+    assert.ok(
+      textOf(hero).includes("General Hebun workspace · Advisory only"),
+      "the two REAL labels, context and authority, are on screen",
+    );
 
     const emerging = render({ turns: [TURN] });
     assert.ok(emerging.includes('data-heby-mode="emerging"'), "a starting conversation leaves hero mode");
-    assert.ok(emerging.includes('data-heby-size="compact"'), "the presence shrinks rather than vanishing");
-    assert.ok(!emerging.includes('data-heby-size="hero"'), "the hero presence no longer competes with reading");
-    assert.ok(!emerging.includes("The field below is ready when you are."), "the hero invitation is gone once a conversation exists");
+    assert.ok(!emerging.includes("What should we work on today?"), "the hero invitation is gone once a conversation exists");
     assert.ok(emerging.includes('aria-label="Conversation"'), "the conversation owns the space");
+    assert.ok(textOf(emerging).includes("General Hebun workspace · Advisory only"), "and both labels stay");
 
     const conversation = render({ turns: [TURN, TURN, TURN, TURN] });
     assert.ok(conversation.includes('data-heby-mode="conversation"'), "a grown thread becomes conversation-first");
-    assert.ok(conversation.includes('data-heby-size="inline"'), "the presence collapses to an inline mark");
-    assert.ok(!conversation.includes('data-heby-size="compact"'), "no presence block above a long transcript");
-    assert.ok(!conversation.includes('data-heby-size="hero"'), "and certainly no hero presence");
   }
 
   // 9. The immersive treatment is scoped to the /heby content surface. It builds no second

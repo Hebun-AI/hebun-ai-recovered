@@ -5858,8 +5858,9 @@ re-graded here.
 | HEBY-REPORT-CONTEXT-1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-heby-report-context-1-closure.md` |
 | REVISION-SENSITIVE-TEXT-1 | DEPLOYED | `docs/product-vision/runtime/hebun-revision-sensitive-text-1-closure.md` |
 | HEBY-DECISION-ADVICE-1 | DEPLOYED | `docs/product-vision/runtime/hebun-heby-decision-advice-1-closure.md` |
-| EXPERIENCE-2-F1 | DEPLOYED | `docs/product-vision/runtime/hebun-experience-2-f1-closure.md` |
-| LIVE-CSS-1 | VERIFIED | `docs/product-vision/runtime/hebun-live-css-1-closure.md` |
+| EXPERIENCE-2-F1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-experience-2-f1-closure.md` |
+| LIVE-CSS-1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-live-css-1-closure.md` |
+| EXPERIENCE-2-F2A | VERIFIED | `docs/product-vision/runtime/hebun-experience-2-f2a-closure.md` |
 
 ---
 

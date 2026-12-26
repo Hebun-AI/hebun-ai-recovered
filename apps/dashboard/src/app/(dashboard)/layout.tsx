@@ -9,6 +9,7 @@ import {
   resolveRequestAuthentication,
 } from "@/features/auth-runtime/request-session.server";
 import { resolveHumanLabels } from "@/features/auth-runtime/human-label-read.server";
+import { readAwaitingDecisionAggregate } from "@/features/action-authorization/awaiting-decision-aggregate.server";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import { EmailOwnershipNotice } from "@/components/auth/email-ownership-notice";
 import type { EmailOwnershipState } from "@/features/auth-email-ownership/contracts";
@@ -47,17 +48,23 @@ export default async function DashboardLayout({
 }) {
   const env = getAuthEnvironment();
   let account: ShellAccount | null = null;
+  let pendingDecisions: number | null = null;
   let emailOwnership: EmailOwnershipState = { status: "unavailable" };
   if (env.status === "configured") {
     const result = await resolveRequestAuthentication(env);
     if (result.status !== "authorized") {
       redirect("/login");
     }
-    [account, emailOwnership] = await Promise.all([
+    const [shellAccount, ownership, awaiting] = await Promise.all([
       resolveShellAccount(result.tenantContext),
       /* Fails soft to `unavailable`, which renders nothing: this read must never cost a page. */
       readEmailOwnershipState(result.tenantContext.authIdentityId),
+      /* The menu's number. Reports its own failure as `unavailable`, which shows no number. */
+      readAwaitingDecisionAggregate(result.tenantContext),
     ]);
+    account = shellAccount;
+    emailOwnership = ownership;
+    pendingDecisions = awaiting.status === "read" ? awaiting.value.awaiting : null;
   } else if (env.status === "invalid") {
     redirect("/login");
   }
@@ -66,7 +73,7 @@ export default async function DashboardLayout({
   return (
     <ThemeScope experience="customer">
       {/* P2 Phase 2B: a server-side deployment setting picks the navigation; default Director. */}
-      <HebunShell account={account} experience={resolveShellExperience(process.env.HEBUN_SHELL_EXPERIENCE)}>
+      <HebunShell account={account} experience={resolveShellExperience(process.env.HEBUN_SHELL_EXPERIENCE)} pendingDecisions={{ count: pendingDecisions }}>
         <EmailOwnershipNotice state={emailOwnership} />
         {children}
       </HebunShell>

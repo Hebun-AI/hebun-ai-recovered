@@ -19,6 +19,7 @@ const HOOK = read("src/components/layout/heby/use-heby-conversation.ts");
 const LIST_UI = read("src/components/layout/heby/heby-conversations.tsx");
 const LIST_SERVER = read("src/features/heby-answer/list-conversations.server.ts");
 const PAGE = read("src/app/(dashboard)/heby/page.tsx");
+const HISTORY_PANEL = read("src/components/layout/heby/heby-history-panel.tsx");
 const WORKSPACE_CLIENT = read("src/components/layout/heby/heby-workspace-client.tsx");
 const QUICK_PANEL_CLIENT = read("src/components/layout/heby/heby-quick-panel-client.tsx");
 
@@ -100,7 +101,7 @@ async function main(): Promise<void> {
     assert.ok(restore.includes("const token = selection.claim();"));
     assert.equal((restore.match(/selection\.isCurrent\(token\)/g) ?? []).length, 2, "restore checks the guard on success and failure");
     assert.ok(restore.includes("selection.claim();\n    };"), "leaving a context makes its restore stale");
-    assert.ok(restore.includes("const requested = workspace ? requestedConversationId : undefined;"), "only the Full Workspace honours a deep link");
+    assert.ok(HOOK.includes("const openedWith = link?.context === contextRoute ? link.id : undefined;") && restore.includes("const requested = workspace ? openedWith : undefined;"), "only the Full Workspace honours a deep link");
 
     const detach = HOOK.slice(HOOK.indexOf("const detachConversation"), HOOK.indexOf("function rememberConversation"));
     assert.ok(detach.includes("selection.claim();"), "detach is a selection");
@@ -122,7 +123,7 @@ async function main(): Promise<void> {
     assert.ok(!/not-found|unauthorized/.test(HOOK.slice(HOOK.indexOf("function selectConversation("), HOOK.indexOf("/** Evidence for `/sources`"))), "the reason never reaches the operator");
 
     assert.ok(!QUICK_PANEL_CLIENT.includes("requestedConversationId"), "the Quick Panel takes no deep link");
-    assert.ok(WORKSPACE_CLIENT.includes("disabled={conversation.busy}"), "the list is disabled while the seam is busy");
+    assert.ok(WORKSPACE_CLIENT.includes("busy={conversation.busy}") && HISTORY_PANEL.includes("disabled={props.busy}"), "the list is disabled while the seam is busy");
   }
 
   /* ── C ───────────────────────────────────────────────────────────────────────────────────── */
@@ -139,7 +140,7 @@ async function main(): Promise<void> {
     const uiImports = [...LIST_UI.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]);
     /* MEDIA3-ADMITTED-AT-HYDRATION-1: `@/lib/format` is the pure `utcInstant` formatter (no read, no
        state), added so the list renders the same instant on server and browser. */
-    assert.deepEqual(uiImports, ["react", "lucide-react", "@/app/(dashboard)/heby/actions", "@/lib/format"]);
+    assert.deepEqual(uiImports, ["react", "@/app/(dashboard)/heby/actions", "@/lib/format"]);
     assert.ok(/import \{ listHebyConversationsAction, type ListConversationsResult \} from "@\/app\/\(dashboard\)\/heby\/actions";/.test(LIST_UI), "the component reaches only the list action");
     assert.ok(!/localStorage|askHebyAction|loadHebyConversationAction|dangerouslySetInnerHTML/.test(LIST_UI));
     assert.ok(LIST_UI.includes("disabled={props.disabled || current}"));

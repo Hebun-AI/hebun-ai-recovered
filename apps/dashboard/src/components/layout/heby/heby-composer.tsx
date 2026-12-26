@@ -322,8 +322,8 @@ export function HebyComposer(props: HebyComposerProps) {
             disabled={props.asking}
             className={`min-w-0 grow basis-52 resize-none bg-transparent text-fg outline-none placeholder:text-fg-muted disabled:opacity-60 ${
               panel
-                ? "max-h-32 min-h-9 px-3 py-2 text-[0.875rem] leading-6"
-                : "max-h-44 min-h-11 px-4 py-2.5 text-[0.95rem] leading-6"
+                ? "max-h-32 min-h-9 px-3 py-2 text-base leading-6 sm:text-[0.875rem]"
+                : "max-h-44 min-h-11 px-4 py-2.5 text-base leading-6 sm:text-[0.95rem]"
             }`}
           />
           {/*
@@ -346,9 +346,10 @@ export function HebyComposer(props: HebyComposerProps) {
 
       <div
         id={hintId}
-        className="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1 text-[0.68rem] leading-4 text-fg-muted"
+        className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1 text-xs leading-4 text-fg-muted"
       >
-        <p>
+        {/* Keyboard help. On a phone it stays for assistive technology and gives its lines back. */}
+        <p className="max-sm:sr-only">
           Enter to send, Shift+Enter for a new line, <span className="font-mono">/</span> for commands.
         </p>
         {/*
@@ -366,7 +367,7 @@ export function HebyComposer(props: HebyComposerProps) {
         </p>
       </div>
 
-      <p className="mt-1.5 px-1 text-[0.68rem] leading-4 text-fg-muted">
+      <p className="mt-1.5 px-1 text-xs leading-4 text-fg-muted">
         Heby advises and prepares; it never authorizes — the decision is yours. Recent
         conversation is context, not organizational fact.
       </p>

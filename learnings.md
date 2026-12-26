@@ -4646,3 +4646,5 @@ birincil ağaç artık bilgi kaybı riski olmadan Phase B2'de uzlaştırılabili
 - `next dev`, uygulama klasörüne `AGENTS.md` ve `CLAUDE.md` üretir. Yerel ekran kontrolünden sonra `git status` ile bak, commit'e alma.
 - 2026-12-25 · LIVE-CSS-1: "deployment success" yeni sürümün yayında olduğunu kanıtlamaz. Yeni sınıfların yanında eski `globals.css` yayınlandı; önbelleksiz build düzeltti (en güçlü şüpheli derleme önbelleği, tam neden kanıtlanmadı). Kanıt, canlı sayfanın verdiği dosyadır: `scripts/ci/live-css.mjs`.
 - 2026-12-25 · LIVE-CSS-1: Tailwind bütün klasörü tarar; `.next-full` gibi kenara konmuş bir build çıktısı CSS'e fazladan sınıf ekler. Temiz karşılaştırmayı git worktree'de yap.
+- 2026-12-26 · EXPERIENCE-2-F2A: Bite-proof testleri kaynak dosyayı değiştirip geri yazar. Paralel koşunca `globals.css` içinde bozuk satır bıraktı. Ayrı kopyada ve tek tek koş, sonunda kaynakla `diff` al.
+- 2026-12-26 · EXPERIENCE-2-F2A: `useState(ilkDeğer)` sunucudan gelen yeni değeri yok sayar; organizasyon değişince menüde eski sayı kaldı. Sunucu değerini nesne olarak ver, kimliği değişince sıfırla.

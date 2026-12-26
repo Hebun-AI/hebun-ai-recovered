@@ -92,6 +92,7 @@ async function behaviour(): Promise<void> {
       useEffect: noop,
       useCallback: (fn: unknown) => fn,
       useMemo: (fn: () => unknown) => fn(),
+      useContext: (context: { _currentValue: unknown }) => context._currentValue,
     };
     return () => {
       at = 0;

@@ -47,8 +47,11 @@ for (const file of readdirSync("src/components/layout/heby")) {
   assert.doesNotMatch(readFileSync(`src/components/layout/heby/${file}`, "utf8"), /(?<!placeholder:)\btext-(?:fg|fg-muted|fg-secondary|highlight)\/\d/, file);
 }
 
-/* The shell goes dark around Heby only while Heby itself is dark. */
-for (const line of css.split("\n").filter((l) => /^\s*:root\[data-heby-focus="on"\]/.test(l) && !l.includes("data-rail-label") && l.includes("data-shell"))) {
+/* The shell goes dark around Heby only while Heby itself is dark. The excluded rules set widths only. */
+for (const line of css.split("\n").filter((l) => /^\s*:root\[data-heby-focus="on"\]/.test(l) && !l.includes("data-rail-label") && !l.includes("data-shell-experience") && !l.includes('[data-shell="shell-nav"] a') && l.includes("data-shell"))) {
   assert.ok(line.includes(':has([data-hebun-theme="dark"])'), line.trim());
+}
+for (const [, body] of css.matchAll(/:root\[data-heby-focus="on"\][^{}]*(?:data-rail-label|data-shell-experience|\[data-shell="shell-nav"\] a)[^{}]*\{([^}]*)\}/g)) {
+  assert.doesNotMatch(body!, /color|background|border|shadow/, "a width-only focus rule sets no colour");
 }
 console.log("experience-2-heby/palette: OK");

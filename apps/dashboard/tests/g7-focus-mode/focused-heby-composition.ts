@@ -23,11 +23,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { resolveHebyFocusMode } from "../../src/components/layout/heby/heby-focus-mode";
 import {
   toStreamItems,
-  type HebyStreamState,
   type PendingRequestRow,
 } from "../../src/features/heby-stream/activity-stream";
 import { HebyWorkspace, type HebyWorkspaceProps } from "../../src/components/layout/heby/heby-workspace";
-import { HebyStreamRailStrip } from "../../src/components/layout/heby/heby-stream-rail";
 
 const read = (path: string) => readFileSync(path, "utf8");
 const codeOf = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/^\s*\/\/.*$/gm, " ");
@@ -38,8 +36,6 @@ const SHELL = "src/components/layout/hebun-shell.tsx";
 const TOPBAR = "src/components/layout/topbar.tsx";
 const RAIL_NAV = "src/components/layout/workspace-rail.tsx";
 const SECONDARY = "src/components/layout/secondary-nav.tsx";
-const CANVAS = "src/components/layout/heby/heby-workspace.tsx";
-const VISUALIZER = "src/components/layout/heby/heby-visualizer.tsx";
 const CSS = "src/app/globals.css";
 
 const NOOP = () => {};
@@ -360,69 +356,9 @@ function main(): void {
   }
 
   /* ═══════════════════════════════════════════════════════════════════════════
-   * 6. THE PRESENCE IS BOUNDED BY THE ROOM IT ACTUALLY HAS — ON BOTH AXES.
+   * 7. THE DECISIONS PANEL KEEPS THE READ'S TRUTH.
    *
-   * This is the correction focused mode forced. A viewport-height ceiling was true about the WINDOW
-   * and silent about the width, which inside the shell is the window minus the rail, minus the
-   * secondary column, minus the contextual rail — every one of which focused mode moves. A single
-   * axis bound is therefore not a smaller version of this proof; it is a different, weaker claim.
-   * ═════════════════════════════════════════════════════════════════════════ */
-  {
-    const visualizer = read(VISUALIZER);
-    const css = read(CSS);
-    const canvas = read(CANVAS);
-
-    const dual = /xl:size-\[min\((\d+)rem,(\d+)cqh,(\d+)cqw\)\]/.exec(visualizer);
-    assert.ok(dual, "the hero ceiling must bound BOTH axes of its container");
-    const [expression, cap, tall, wide] = dual!;
-    /* Substantial enough to be the presence the reference depicts… */
-    assert.ok(Number(cap) >= 30, `the absolute cap is substantial (got ${cap}rem)`);
-    assert.ok(Number(tall) >= 45, `the height share is substantial (got ${tall}cqh)`);
-    assert.ok(Number(wide) >= 24, `the width share is substantial (got ${wide}cqw)`);
-    /* …and bounded enough that the caption, the dock and the peripheral labels keep their room. */
-    assert.ok(Number(tall) <= 70, `the height share cannot overflow the hero region (got ${tall}cqh)`);
-    assert.ok(Number(wide) <= 40, `the width share leaves the peripheral labels their columns (got ${wide}cqw)`);
-    assert.ok(Number(cap) <= 40, `the absolute cap stays inside a real hero region (got ${cap}rem)`);
-
-    /*
-     * AND THE HERO RESERVES THE FIELD'S BLEED, AS A FRACTION OF THAT SAME BOUND.
-     *
-     * The presence bleeds decorative light past its own box; the browser counts it as scrollable
-     * overflow, so a hero that does not reserve it scrolls. A FIXED reserve was measured to work at
-     * 1512x900 and to leave 30px of phantom scroll at 1920x1080, because the bleed scales with the
-     * presence (0.177 of it, measured twice).
-     *
-     * THE TWO COPIES OF THE BOUND ARE PINNED TO EACH OTHER HERE. They should be one custom
-     * property, and they were — the build pipeline silently drops a custom property whose value is
-     * a `min()` of mixed absolute and container units, which made the presence fall back to its
-     * `lg` step in the real product while every test still passed. So the duplication is deliberate
-     * and this assertion is what keeps it honest.
-     */
-    const inner = expression.slice(expression.indexOf("min("), expression.length - 1);
-    const reserve = new RegExp(`pb-\\[max\\(2rem,calc\\(([\\d.]+)\\*${inner.replace(/[()]/g, (c) => "\\" + c)}\\)\\)\\]`);
-    const factor = reserve.exec(canvas);
-    assert.ok(factor, `the hero reserves the bleed using the SAME bound (looking for ${inner})`);
-    assert.ok(Number(factor![1]) >= 0.18, `and a factor that covers the measured bleed (got ${factor![1]})`);
-
-    /*
-     * AND THE THING THAT MUST NOT COME BACK: a clip. Clipping the bleed instead of reserving it
-     * drew a visible soft-edged rectangle around the presence in the authenticated product — a clip
-     * box on a glow is a box.
-     */
-    assert.ok(!/overflow-clip/.test(canvas), "the presence's bleed is reserved, never clipped");
-
-    assert.ok(css.includes(".heby-hero-room {"), "the hero's room is a declared query container");
-    assert.ok(/\.heby-hero-room\s*\{[^}]*container-type:\s*size/.test(css),
-      "the hero's room is a query container on BOTH axes");
-    assert.ok(canvas.includes("heby-hero-room"), "and the canvas establishes it");
-    assert.ok(visualizer.includes("lg:size-72"), "the released lower steps are unchanged");
-  }
-
-  /* ═══════════════════════════════════════════════════════════════════════════
-   * 7. "HEBUN AKIŞI" KEEPS THE REFERENCE'S SHAPE AND THE READ'S TRUTH.
-   *
-   * The reference composition needs the column present for the canvas to read as one space, so the
-   * rail opens by default on every read. What differs between reads is what it SAYS:
+   * The panel opens by default on every read. What differs between reads is what it SAYS:
    *
    *   items        the records, each with its own words and its own instant.
    *   empty        the sentence that the queue is clear — never a placeholder row, never a filled
@@ -430,21 +366,21 @@ function main(): void {
    *   unavailable  the sentence that the read failed, naming its reason.
    *   absent       no rail at all — the surface was never given a stream.
    *
-   * And the distinction survives being put away: the collapsed strip still refuses to present a
+   * And the distinction survives being put away: the header control still refuses to present a
    * failed read as an empty one.
    * ═════════════════════════════════════════════════════════════════════════ */
   {
-    /* ITEMS — open, with the record showing, and with the reference's spine and markers. */
+    /* ITEMS — open, with the record showing. */
     const items = renderCanvas({ stream: { status: "items", items: toStreamItems([ROW]) } });
-    assert.ok(items.includes("data-heby-rail-hide"), "a queue with records opens");
+    assert.ok(items.includes('data-heby-toggle="decisions"'), "a queue with records opens");
     assert.ok(items.includes("Acme Ltd — accounts"), "and shows them");
     assert.ok(items.includes("Would send one message to the recorded address."), "with the row's own detail");
     assert.ok(items.includes("2026-08-19 17:05 UTC"), "and the row's own instant, copied not computed");
 
     /* EMPTY — the same frame, the read's own answer inside it. */
     const empty = renderCanvas({ stream: { status: "empty" } });
-    assert.ok(empty.includes("data-heby-rail-hide"), "an empty read keeps the column");
-    assert.ok(empty.includes("Hebun Akışı"), "and the rail's identity");
+    assert.ok(empty.includes('data-heby-toggle="decisions"'), "an empty read keeps the column");
+    assert.ok(empty.includes('aria-label="Decisions"'), "and the rail's identity");
     assert.ok(empty.includes("data-heby-stream-empty"), "and says the queue is clear");
     /* It may never acquire a row, a marker or a type it did not read. */
     for (const fabricated of ["awaiting a decision", "data-heby-stream-item"]) {
@@ -463,39 +399,14 @@ function main(): void {
       "an empty read and a failed one may never share a sentence",
     );
 
-    /* AND THE DISTINCTION SURVIVES COLLAPSING. This is the part the default cannot carry. */
-    const strip = (stream: HebyStreamState) =>
-      renderToStaticMarkup(createElement(HebyStreamRailStrip, { stream, onShow: NOOP }));
-    const collapsedEmpty = strip({ status: "empty" });
-    const collapsedUnavailable = strip({ status: "unavailable", reason: "persistence-not-configured" });
-    assert.ok(collapsedEmpty.includes('data-heby-rail-collapsed="empty"'), "the collapsed strip states its read");
-    assert.ok(!collapsedEmpty.includes("data-heby-rail-unavailable"), "an empty read is not marked as a failure");
-    assert.ok(collapsedUnavailable.includes("data-heby-rail-unavailable"), "a failed read is marked while collapsed");
-    assert.ok(
-      textOf(collapsedUnavailable).includes("Could not be read"),
-      "in WORDS — a reader must be able to see the failure, not infer it from an icon",
-    );
-    assert.ok(
-      collapsedUnavailable.includes('aria-label="Show Hebun Akışı — it could not be read"'),
-      "and the control carries the same fact for assistive technology",
-    );
-    assert.notEqual(
-      textOf(collapsedEmpty.slice(collapsedEmpty.indexOf("data-heby-rail-show"))),
-      textOf(collapsedUnavailable.slice(collapsedUnavailable.indexOf("data-heby-rail-show"))),
-      "an unavailable read and an empty one may never collapse into the same silence",
-    );
+    /* AND THE DISTINCTION SURVIVES CLOSING: the header control is there whether the panel is or not. */
+    const control = (html: string) => html.slice(html.indexOf('data-heby-toggle="decisions"'), html.indexOf("</button>", html.indexOf('data-heby-toggle="decisions"')));
+    assert.ok(!/Not read|could not be read/.test(control(empty)), "an empty read is not marked as a failure");
+    assert.ok(control(unavailable).includes(">Not read<"), "a failed read is marked in WORDS");
+    assert.ok(control(unavailable).includes('aria-label="Decisions, could not be read"'), "and for assistive technology");
 
-    /* ABSENT stays absent: a surface never given a stream renders no rail and no strip. */
-    const absent = renderCanvas({});
-    assert.ok(!absent.includes("data-heby-rail-show"), "no stream, no strip");
-    assert.ok(!absent.includes("Hebun Akışı"), "no stream, no rail");
-
-    /* Collapsing and expanding remain a WIDTH. No state of the rail marks, reads or resolves a row. */
-    const canvas = codeOf(read(CANVAS));
-    const railBlock = canvas.slice(canvas.indexOf("data-heby-rail-hide"), canvas.indexOf("</div>", canvas.indexOf("data-heby-rail-unavailable")));
-    for (const act of ["acknowledge", "markSeen", "dismissRecord", "resolve", "onClose"]) {
-      assert.ok(!railBlock.includes(act), `operating the rail must not "${act}"`);
-    }
+    /* ABSENT stays absent: a surface never given a stream renders no panel and no control. */
+    assert.ok(!renderCanvas({}).includes("Decisions"), "no stream, no panel");
   }
 
   /* ═══════════════════════════════════════════════════════════════════════════
@@ -530,88 +441,16 @@ function main(): void {
   }
 
   /* ═══════════════════════════════════════════════════════════════════════════
-   * 9. THE SPATIAL FIELD IS ATMOSPHERE, AND IT CANNOT BECOME TELEMETRY.
-   *
-   * The reference's composition is an origin, a sequence of ascending points and a particle
-   * landscape. Each is a real layer on the canvas — and each is exactly as data-free as the three
-   * G7 already shipped. This is the line the whole visual pass had to hold: a ridge that moved or a
-   * point that lit up would be read as something happening in the organization, and nothing here
-   * would be reporting anything.
-   *
-   * The reference's large concentric arcs were built and then REMOVED at the Director's direction —
-   * behind the presence they read as a radar sweep, and Heby has nothing to sweep. The assertion
-   * below keeps them gone, and keeps the removal from taking the presence's OWN orbital traces with
-   * it: those belong to the released presence field and are a different thing entirely.
+   * 9. EXPERIENCE-2-F2A — NOTHING DECORATES THE CANVAS, AND IT CLAIMS NO AWARENESS.
    * ═════════════════════════════════════════════════════════════════════════ */
   {
     const html = renderCanvas({});
     const css = read(CSS);
-    const canvas = read(CANVAS);
-
-    for (const layer of ["heby-origin", "heby-ascent"]) {
-      assert.ok(html.includes(layer), `${layer} is rendered`);
-      assert.ok(html.includes(`${layer} pointer-events-none`), `${layer} never takes the pointer`);
-      const at = html.indexOf(layer);
-      assert.ok(
-        html.slice(at - 260, at + 120).includes('aria-hidden="true"'),
-        `${layer} is hidden from assistive technology`,
-      );
-
-      /* STILL. Not one of them may animate, transition, or move on a clock. */
-      const start = css.indexOf(`.${layer} {`);
-      assert.ok(start > 0, `${layer} has a rule`);
-      const rule = css.slice(start, css.indexOf("}", start));
-      assert.ok(!/animation|transition/.test(rule), `${layer} never animates`);
-
-      /* And nothing in the canvas passes it a value. */
-      const usage = canvas.slice(canvas.indexOf(`${layer} pointer-events-none`) - 200, canvas.indexOf(`${layer} pointer-events-none`) + 200);
-      assert.ok(!usage.includes("${"), `no value is interpolated into ${layer}`);
-      assert.ok(!/props\./.test(usage), `${layer} reads no prop`);
+    for (const gone of ["heby-origin", "heby-ascent", "heby-arcs", "heby-floor", "heby-horizon", "heby-aurora"]) {
+      assert.ok(!html.includes(gone) && !css.includes(gone), `"${gone}" must not return`);
     }
-
-    /* The removed layer stays removed — no element, no rule, no token. */
-    for (const gone of ["heby-arcs", "--heby-arc:"]) {
-      assert.ok(!html.includes(gone), `the radar-like arcs must not return to the canvas ("${gone}")`);
-      assert.ok(!css.includes(gone), `nor to the stylesheet ("${gone}")`);
-    }
-    /* And the presence's own orbital traces — a different thing — are still there. */
-    assert.ok(
-      /heby-orbit/.test(read("src/components/layout/heby/heby-visualizer.tsx")),
-      "the presence keeps its own orbital traces",
-    );
-
-    /*
-     * THE INTERACTION NODE MAKES NO CLAIM ABOUT THE OPERATOR OR THE ORGANIZATION.
-     *
-     * The reference labels its node as Heby sensing you and revealing the conversation when you
-     * need it. Nothing in this product knows that. What is real is the released dock rule, so the
-     * node is rendered in exactly the state that rule describes and its words describe the
-     * mechanism — never an awareness, an intent, a need, or a noticing.
-     */
-    const resting = renderCanvas({});
-    assert.ok(resting.includes("data-heby-interaction-node"), "the node is rendered on the resting canvas");
-    assert.ok(resting.includes("data-heby-dock-hint"), "and the invitation is still stated in words");
-    /* It is gone the moment the operator is engaged — it is the resting affordance, nothing more. */
-    assert.ok(
-      !renderCanvas({ composerValue: "x" }).includes("data-heby-interaction-node"),
-      "an engaged operator is not told how to engage",
-    );
-    for (const claim of [
-      "senses",
-      "sensing",
-      "notices",
-      "noticed",
-      "aware",
-      "needs you",
-      "when you need",
-      "detected",
-      "watching",
-      "listening for",
-    ]) {
-      assert.ok(
-        !new RegExp(claim, "i").test(textOf(resting)),
-        `the canvas must not claim "${claim}" — no read seam supports it`,
-      );
+    for (const claim of ["senses", "sensing", "notices", "noticed", "aware", "needs you", "when you need", "detected", "watching", "listening for"]) {
+      assert.ok(!new RegExp(claim, "i").test(textOf(html)), `the canvas must not claim "${claim}" — no read seam supports it`);
     }
   }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRefreshDecisions } from "@/components/layout/pending-decisions";
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
@@ -76,6 +77,7 @@ export function HebyWorkStateAffordance({
   const [result, setResult] = useState<OriginateWorkStateResult | null>(null);
   /* The propose call threw: whether a proposal was filed is not known here, and is said so. */
   const [interrupted, setInterrupted] = useState(false);
+  const refreshDecisions = useRefreshDecisions();
   const [pending, start] = useTransition();
   const [agentChoices, setAgentChoices] = useState<WorkStateAgentChoices | null>(null);
   const [chosenAgentId, setChosenAgentId] = useState("");
@@ -142,10 +144,13 @@ export function HebyWorkStateAffordance({
                 setProposerName(agent.agentName ?? "The chosen agent");
                 setInterrupted(false);
                 try {
-                  setResult(await proposeWorkStateChangeAction({ workItemId, toState, ...agent.selection }));
+                  const next = await proposeWorkStateChangeAction({ workItemId, toState, ...agent.selection });
+                  setResult(next);
+                  if (next.status === "proposed") refreshDecisions();
                 } catch {
                   setResult(null);
                   setInterrupted(true);
+                  refreshDecisions();
                 }
               })
             }

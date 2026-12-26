@@ -129,7 +129,7 @@ export function HebyQuickPanel(props: HebyQuickPanelProps) {
        * architecture.
        */
       data-heby-panel-width={collapsed ? "collapsed" : "expanded"}
-      className={`heby-surface fixed bottom-0 top-(--topbar-h) z-(--z-overlay) flex flex-col border-l border-border bg-background bg-(image:--heby-canvas) text-fg shadow-2xl ${
+      className={`heby-surface fixed bottom-0 top-(--topbar-h) z-(--z-overlay) flex flex-col border-l border-border bg-background text-fg shadow-2xl ${
         collapsed
           ? "left-auto right-0 w-[4.25rem]"
           : "left-0 right-0 sm:left-auto sm:w-[27rem] md:w-[29rem] lg:w-[27rem]"
@@ -138,7 +138,7 @@ export function HebyQuickPanel(props: HebyQuickPanelProps) {
       <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-4 py-3">
         <div className={`flex min-w-0 items-center gap-2.5 ${collapsed ? "justify-center" : ""}`}>
           {/* Compact presence identity — the same truthful states, without the immersive field. */}
-          <HebyVisualizer state={props.presence} audioLevel={props.audioLevel} size="inline" captionHidden />
+          <HebyVisualizer state={props.presence} audioLevel={props.audioLevel} captionHidden />
           {collapsed ? null : (
             <div className="flex min-w-0 flex-col">
               <p className="text-[0.85rem] font-semibold tracking-tight text-fg">Heby</p>

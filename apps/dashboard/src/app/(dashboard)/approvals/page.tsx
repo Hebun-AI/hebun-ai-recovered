@@ -1,3 +1,4 @@
+import { PublishPendingDecisions } from "@/components/layout/pending-decisions";
 import { DecisionWorkspace } from "@/components/decision-workspace/decision-workspace";
 import { ApprovalsDashboard } from "@/components/approvals-dashboard/approvals-dashboard";
 import { readApprovalsDashboard } from "@/features/approvals-dashboard/read-dashboard.server";
@@ -190,6 +191,7 @@ export default async function ApprovalsPage() {
       model={model}
       actionAuthorizations={
         <>
+          <PublishPendingDecisions count={awaiting.status === "read" ? awaiting.value.awaiting : null} />
           {/* Real review queue first; existing authority controls and execution ledger remain below. */}
           <ApprovalsDashboard
             data={dashboard}

@@ -42,6 +42,9 @@
  * Pure. No React, no DOM, no database, no clock.
  */
 
+/** The most rows the chat's Decisions panel reads. The count beside it is never capped. */
+export const HEBY_STREAM_LIMIT = 50;
+
 /** One rail entry. Every field is copied from a row; none is derived, inferred or defaulted. */
 export interface HebyStreamItem {
   /** React key only. Never rendered. */

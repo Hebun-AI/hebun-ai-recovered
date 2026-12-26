@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { usePendingDecisions } from "./pending-decisions";
 import { Drawer } from "@/components/ui/modal";
 import { resolveActiveNavHref, type ShellNavGroup } from "@/config/customer-nav";
 
@@ -48,13 +49,14 @@ function NavList({
   onPeek?: (peek: Peek | null) => void;
 }) {
   const active = resolveActiveNavHref(groups, pathname);
+  const pending = usePendingDecisions();
   const rail = variant === "rail";
   const compact = spacing === "compact";
   /* In the rail, labels and headings leave the screen (not the accessibility tree) below 1280px. */
   const railOnly = rail ? "sr-only xl:not-sr-only" : "";
 
   const peek = (event: React.SyntheticEvent<HTMLElement>, label: string) => {
-    if (!rail || !onPeek || window.matchMedia(FULL_SIDEBAR).matches) return;
+    if (!rail || !onPeek || (window.matchMedia(FULL_SIDEBAR).matches && !document.documentElement.dataset.hebyFocus)) return;
     const rect = event.currentTarget.getBoundingClientRect();
     onPeek({ label, top: rect.top + rect.height / 2, left: rect.right + 8 });
   };
@@ -69,7 +71,7 @@ function NavList({
           /* Collapsed rail: a hairline stands in for the hidden heading between groups. */
           className={cn(rail && "md:max-xl:border-t md:max-xl:border-border md:max-xl:pt-3 md:max-xl:first:border-t-0 md:max-xl:first:pt-0")}
         >
-          <h2 className={cn("mb-1.5 px-3 text-xs font-medium text-fg-muted", railOnly)}>{group.label}</h2>
+          <h2 data-rail-label="" className={cn("mb-1.5 px-3 text-xs font-medium text-fg-muted", railOnly)}>{group.label}</h2>
           <ul className="flex flex-col gap-0.5">
             {group.items.map((item) => {
               const Icon = item.icon;
@@ -91,7 +93,7 @@ function NavList({
                       if (event.key === "Escape") unpeek();
                     }}
                     className={cn(
-                      "group/row flex items-center gap-3 rounded-lg px-3 text-sm transition-colors duration-(--dur-fast)",
+                      "group/row relative flex items-center gap-3 rounded-lg px-3 text-sm transition-colors duration-(--dur-fast)",
                       /* Inset ring: the rail is a scroll box and would clip an outset one. */
                       "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-ring",
                       variant === "sheet" ? "min-h-11" : compact ? "min-h-8" : "min-h-10",
@@ -108,7 +110,20 @@ function NavList({
                         isActive ? "text-primary" : "text-fg-muted group-hover/row:text-fg",
                       )}
                     />
-                    <span className={cn("min-w-0 truncate", railOnly)}>{item.label}</span>
+                    <span data-rail-label="" className={cn("min-w-0 truncate", railOnly)}>{item.label}</span>
+                    {/* At the end of the row, or over the icon while only icons show. */}
+                    {item.href === "/approvals" && pending !== null && pending > 0 ? (
+                      <span
+                        data-pending-decisions={pending}
+                        className={cn(
+                          "min-w-4 rounded-full bg-primary px-1 text-center text-[0.625rem] font-semibold leading-4 tabular-nums text-on-primary",
+                          railOnly ? "absolute left-6 top-0.5 xl:static xl:ml-auto" : "ml-auto",
+                        )}
+                      >
+                        {pending}
+                        <span className="sr-only"> waiting</span>
+                      </span>
+                    ) : null}
                   </Link>
                 </li>
               );
@@ -130,7 +145,7 @@ function Brand() {
       <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-(image:--gradient-primary) text-on-primary shadow-xs">
         <Sparkles className="size-4.5" aria-hidden="true" />
       </span>
-      <span className="hidden text-sm font-semibold tracking-tight text-fg xl:inline">Hebun AI</span>
+      <span data-rail-label="" className="hidden text-sm font-semibold tracking-tight text-fg xl:inline">Hebun AI</span>
     </Link>
   );
 }

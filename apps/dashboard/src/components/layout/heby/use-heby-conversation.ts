@@ -64,6 +64,7 @@ import { resolveHebyWorkspace, resolveHebyWorkspaceContext } from "@/features/he
 import { SELECTED_REPORT_REFUSAL, type SelectedReportRefusal } from "@/features/work-artifacts/selected-report";
 import { planWithAiAction } from "@/app/(dashboard)/heby/ai-plan-actions";
 import { buildConversationSuggestions, deriveLatestProvenance, type ProvenanceBadge } from "./heby-provenance";
+import { useRefreshDecisions } from "@/components/layout/pending-decisions";
 import { buildTurns, type LatestTurn } from "./heby-thread";
 import type { HebyTurnView } from "./heby-turns";
 import type { HebyPresenceState } from "./heby-visualizer";
@@ -121,6 +122,8 @@ const CONVERSATION_UNAVAILABLE = "That conversation is not available. It may not
 /**
  * Mirror the selected conversation into the Full Workspace URL so a reload or a copied link
  * re-opens it. `replaceState` only — no navigation, no server round trip, other parameters kept.
+ * The state argument is null on purpose: with Next's own state the router keeps the old address, and
+ * the next refresh writes the previous conversation back.
  */
 function syncConversationParam(id: string | null): void {
   if (typeof window === "undefined") return;
@@ -129,7 +132,7 @@ function syncConversationParam(id: string | null): void {
   const params = new URLSearchParams([...url.searchParams].filter(([key]) => key !== CONVERSATION_PARAM));
   if (id) params.set(CONVERSATION_PARAM, id);
   url.search = params.toString();
-  window.history.replaceState(window.history.state, "", url);
+  window.history.replaceState(null, "", url);
 }
 
 /**
@@ -268,6 +271,7 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
    * so it must not drive the presence field into "responding", which is a claim about the model.
    */
   const [reading, setReading] = useState(false);
+  const refreshDecisions = useRefreshDecisions();
   const [paletteIndex, setPaletteIndex] = useState(0);
   // Escape closes the palette without destroying what the operator typed.
   const [paletteDismissed, setPaletteDismissed] = useState(false);
@@ -283,11 +287,19 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
     [contextRoute],
   );
 
+  /*
+   * The link the page was opened with. A later server render repeats the address; it asks for nothing new. It belongs to
+   * the context it was opened in: once that context is left it is dropped, and the saved conversation is restored.
+   */
+  const [link, setLink] = useState<{ id?: string; context: string } | null>({ id: requestedConversationId, context: contextRoute });
+  if (link && link.context !== contextRoute) setLink(null);
+  const openedWith = link?.context === contextRoute ? link.id : undefined;
+
   // Restore the durable conversation for this context. Only ASYNC setState — the derived `session`
   // already handles the reset, so the effect body writes no state synchronously.
   useEffect(() => {
     // A deep link outranks the remembered pointer; it is a request, not a grant.
-    const requested = workspace ? requestedConversationId : undefined;
+    const requested = workspace ? openedWith : undefined;
     const stored =
       typeof window !== "undefined" ? window.localStorage.getItem(conversationKey(contextRoute)) : null;
     const target = requested ?? stored;
@@ -323,7 +335,7 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
     };
     // `rememberConversation` is derived from the same two inputs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contextRoute, requestedConversationId, workspace, selection]);
+  }, [contextRoute, openedWith, workspace, selection]);
 
   /*
    * THE single detach primitive. Both the "New conversation" control and the `/new` and `/clear`
@@ -799,6 +811,7 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
               commandId: plan.commandId,
               args: plan.args,
             });
+            if ("result" in outcome && outcome.result.status === "proposed") refreshDecisions();
             if (outcome.status === "unauthorized") {
               patch({
                 commandOutput: refusal(parsed.command.slash, "Sign in required", [
@@ -884,6 +897,7 @@ export function useHebyConversation(input: UseHebyConversationInput): HebyConver
             }
           } catch {
             // This branch WRITES a pending request, so an interruption may have filed one.
+            refreshDecisions();
             patch({
               commandOutput: interrupted(parsed.command.slash, [
                 "Hebun could not confirm whether this request was filed.",

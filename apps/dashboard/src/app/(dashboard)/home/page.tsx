@@ -1,4 +1,5 @@
 import { CustomerHome } from "@/components/customer-home/customer-home";
+import { PublishPendingDecisions } from "@/components/layout/pending-decisions";
 import { toWaitingOnYou, toWorkInMotion } from "@/features/command-overview/workspace-model";
 import { readPendingActionRequests } from "@/features/action-authorization/read-action-authorizations.server";
 import { readAwaitingDecisionAggregate } from "@/features/action-authorization/awaiting-decision-aggregate.server";
@@ -50,6 +51,7 @@ export default async function CustomerHomePage() {
 
   return (
     <>
+    <PublishPendingDecisions count={awaiting.status === "read" ? awaiting.value.awaiting : null} />
     {assistanceSetup ? (
       <section aria-labelledby="assistance-setup" className="mx-auto mb-6 w-full max-w-5xl rounded-md border border-border bg-surface-subtle p-4 text-sm">
         <h2 id="assistance-setup" className="font-semibold text-fg">

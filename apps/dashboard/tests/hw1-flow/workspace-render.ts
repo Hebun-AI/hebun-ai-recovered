@@ -132,13 +132,11 @@ function main(): void {
       assert.ok(html.includes(`data-heby-presence="${name}"`), `${name} state is addressable`);
       assert.ok(!claimsAudio(html), `${name} state makes no audio/voice claim`);
     }
-    // Ripples exist ONLY while responding — no ambient "AI thinking" animation.
-    assert.ok(responding.includes("heby-ripple"), "responding animates");
+    // Motion exists ONLY while responding — no ambient "AI thinking" animation.
+    assert.ok(responding.includes("motion-safe:animate-pulse"), "responding animates");
     for (const html of [idle, composing, unavailable]) {
-      assert.ok(!html.includes("heby-ripple"), "no request in flight → no responding animation");
+      assert.ok(!/animate-|\[animation:/.test(html), "no request in flight → no motion");
     }
-    // Unavailable is visibly inert: it does not breathe.
-    assert.ok(!unavailable.includes("heby-breathe"), "unavailable does not animate");
     // EVERY animation declaration is motion-safe gated (and the global reduced-motion rule
     // flattens whatever survives). Structure-independent: no `[animation:` may appear unguarded.
     for (const html of [idle, composing, responding, unavailable]) {

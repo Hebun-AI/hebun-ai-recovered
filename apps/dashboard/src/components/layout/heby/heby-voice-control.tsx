@@ -310,7 +310,7 @@ export function HebyVoiceButtons({
       : voice.onActivate;
 
   const iconSize = panel ? "size-4" : "size-[1.05rem]";
-  const buttonSize = panel ? "size-9" : "size-10";
+  const buttonSize = panel ? "size-9" : "size-11 md:size-10";
 
   return (
     <div
@@ -333,7 +333,7 @@ export function HebyVoiceButtons({
           aria-label="Voice input language"
           title="Voice input language"
           data-heby-voice-language={voice.language}
-          className={`h-7 shrink-0 rounded-full border border-border bg-transparent px-1.5 text-[0.68rem] font-medium text-fg-muted transition-colors duration-(--dur-fast) hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight disabled:cursor-not-allowed disabled:opacity-40`}
+          className={`h-7 max-md:h-11 shrink-0 rounded-full border border-border bg-transparent px-1.5 text-[0.68rem] font-medium text-fg-muted transition-colors duration-(--dur-fast) hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight disabled:cursor-not-allowed disabled:opacity-40`}
         >
           {HEBY_VOICE_LANGUAGES.map((option) => (
             <option key={option} value={option}>

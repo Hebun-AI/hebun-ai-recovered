@@ -18,7 +18,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { resolveHebyDock } from "../../src/features/heby-surface/canvas-mode";
 import {
   formatStreamInstant,
   toStreamItems,
@@ -35,7 +34,6 @@ const textOf = (html: string) => html.replace(/<[^>]*>/g, " ");
 const CANVAS = "src/components/layout/heby/heby-workspace.tsx";
 const RAIL = "src/components/layout/heby/heby-stream-rail.tsx";
 const STREAM = "src/features/heby-stream/activity-stream.ts";
-const DOCK = "src/features/heby-surface/canvas-mode.ts";
 const PAGE = "src/app/(dashboard)/heby/page.tsx";
 const PANEL = "src/components/layout/heby/heby-quick-panel.tsx";
 const SOURCE_PANEL = "src/components/layout/heby/heby-source-evidence.tsx";
@@ -74,16 +72,6 @@ function renderCanvas(overrides: Partial<HebyWorkspaceProps>): string {
   return renderToStaticMarkup(createElement(HebyWorkspace, props));
 }
 
-const REST = {
-  composition: "hero",
-  pointerInDock: false,
-  focusInDock: false,
-  hasDraft: false,
-  busy: false,
-  voiceActive: false,
-  unavailable: false,
-} as const;
-
 const ROW: PendingRequestRow = {
   requestId: "req-1",
   actionKind: "send-external-communication",
@@ -95,201 +83,47 @@ const ROW: PendingRequestRow = {
 
 function main(): void {
   /* ═══════════════════════════════════════════════════════════════════════════
-   * 1. THE DOCK RULE. Resting is possible ONLY on the empty canvas, and never while the operator
-   *    has something in flight, something typed, a microphone open, or a reason they need to read.
-   * ═════════════════════════════════════════════════════════════════════════ */
-  {
-    assert.equal(resolveHebyDock(REST), "resting", "an untouched empty canvas belongs to Heby");
-
-    for (const [field, label] of [
-      ["pointerInDock", "the pointer arrived"],
-      ["focusInDock", "the keyboard arrived"],
-      ["hasDraft", "a draft may never be hidden"],
-      ["busy", "an in-flight request may never be hidden"],
-      ["voiceActive", "an open microphone may never be hidden"],
-      ["unavailable", "the reason Heby cannot answer may never be hidden"],
-    ] as const) {
-      assert.equal(resolveHebyDock({ ...REST, [field]: true }), "inviting", label);
-    }
-
-    /* Once a conversation exists the operator is working; the surface never takes the field away. */
-    for (const composition of ["emerging", "conversation"] as const) {
-      assert.equal(
-        resolveHebyDock({ ...REST, composition }),
-        "inviting",
-        `${composition}: a working surface always presents its composer`,
-      );
-    }
-
-    /* Pure: nothing here can consult a clock, a device or a random source. */
-    const dock = codeOf(read(DOCK));
-    for (const banned of ["Date", "Math.random", "window", "document", "fetch", "useState"]) {
-      assert.ok(!dock.includes(banned), `the dock rule must not reach for "${banned}"`);
-    }
-  }
-
-  /* ═══════════════════════════════════════════════════════════════════════════
-   * 2. "EMERGING" IS A PRESENTATION STATE, NEVER A MOUNTING CONDITION.
+   * 1–3b. EXPERIENCE-2-F2A — THE COMPOSER NEVER RESTS, AND NOTHING DECORATES THE CANVAS.
    *
-   * The composer is in the document, labelled, described and reachable in EVERY state — including
-   * the resting hero canvas, which is the state the whole reveal exists for. A composer that
-   * appeared only on hover would be unreachable by keyboard, by touch and by a screen reader, and
-   * would hide the notice explaining why Heby cannot answer.
+   * G7 faded the composer on the empty canvas and drew still layers beneath a large presence. Both
+   * are gone. What those sections protected is kept: the composer is in the document, labelled,
+   * described and reachable in EVERY state, and nothing on the canvas can pass for activity.
    * ═════════════════════════════════════════════════════════════════════════ */
   {
-    const resting = renderCanvas({});
-    assert.ok(resting.includes('data-heby-dock="resting"'), "the empty canvas rests");
-    assert.ok(resting.includes('aria-label="Message Heby"'), "and the composer is still in the document");
-    assert.ok(resting.includes('aria-label="Send"'), "with its send control");
-    assert.ok(resting.includes("Enter to send, Shift+Enter for a new line"), "and its keyboard semantics");
-    assert.ok(resting.includes("data-heby-dock-hint"), "the invitation is stated");
-    /* It is dimmed, never removed from the pointer or the tab order. */
-    assert.ok(!/pointer-events-none[^"]*opacity-0|opacity-0[^"]*pointer-events-none/.test(resting),
-      "the resting dock is not made unclickable");
-    assert.ok(!resting.includes('aria-hidden="true" class="mx-auto flex w-full max-w-[52rem]'),
-      "the dock is not hidden from assistive technology");
-
-    /* A draft, a request in flight, or an unavailable surface all bring it forward. */
     for (const overrides of [
+      {},
       { composerValue: "half a question" },
       { busy: true },
       { notice: { tone: "warn" as const, text: "Sign in to ask Heby a question." } },
       { turns: [{ key: "h", role: "heby" as const, content: "a", durable: true }] },
     ]) {
-      assert.ok(
-        renderCanvas(overrides).includes('data-heby-dock="inviting"'),
-        `the dock comes forward for ${JSON.stringify(Object.keys(overrides))}`,
-      );
+      const html = renderCanvas(overrides);
+      const state = JSON.stringify(Object.keys(overrides));
+      assert.ok(html.includes('aria-label="Message Heby"'), `the composer is in the document for ${state}`);
+      assert.ok(html.includes('aria-label="Send"'), "with its send control");
+      assert.ok(html.includes("Enter to send, Shift+Enter for a new line"), "and its keyboard semantics");
+      const dock = html.slice(html.indexOf("data-heby-dock-zone"));
+      assert.ok(!/(?<!disabled:)\bopacity-|pointer-events-none/.test(dock), `never faded or unclickable for ${state}`);
     }
 
-    /* The hint is the resting state's alone — it never nags a working operator. */
-    assert.ok(!renderCanvas({ composerValue: "x" }).includes("data-heby-dock-hint"), "no hint once engaged");
-  }
-
-  /* ═══════════════════════════════════════════════════════════════════════════
-   * 3. THE DEPTH FLOOR IS DECORATIVE AND STILL.
-   *
-   * A moving field beneath Heby would be read as activity, and Heby has no activity to report.
-   * ═════════════════════════════════════════════════════════════════════════ */
-  {
-    const html = renderCanvas({});
-    const css = read(CSS);
-    const canvas = read(CANVAS);
-
-    for (const layer of ["heby-aurora", "heby-horizon", "heby-floor"]) {
-      assert.ok(html.includes(layer), `${layer} is rendered`);
-      /* Hidden from assistive technology and untouchable by the pointer. */
-      const element = html.slice(html.indexOf(layer) - 260, html.indexOf(layer) + 120);
-      assert.ok(element.includes('aria-hidden="true"'), `${layer} is hidden from assistive technology`);
-      assert.ok(html.includes(`${layer} pointer-events-none`), `${layer} never takes the pointer`);
-
-      /* STILL. Not one of the three may animate, transition, or move on a clock. */
-      const start = css.indexOf(`.${layer} {`);
-      assert.ok(start > 0, `${layer} has a rule`);
-      const rule = css.slice(start, css.indexOf("}", start));
-      assert.ok(!/animation|transition/.test(rule), `${layer} never animates`);
-
-      /*
-       * And nothing in the canvas passes it a value. This is the line between atmosphere and
-       * fabricated activity: a layer that took a prop could be made to report something, and
-       * whatever it reported would not be true.
-       */
-      const usage = canvas.slice(canvas.indexOf(layer), canvas.indexOf(layer) + 240);
-      assert.ok(!usage.includes("${"), `no value is interpolated into ${layer}`);
-      assert.ok(!/props\./.test(usage), `${layer} reads no prop`);
+    /* The canvas holds no clock and no randomness, so nothing on it can imitate activity. */
+    const canvas = codeOf(read(CANVAS));
+    for (const banned of ["Date", "Math.random", "setInterval", "requestAnimationFrame"]) {
+      assert.ok(!canvas.includes(banned), `the canvas must not reach for "${banned}"`);
     }
 
-    /* The ambient block as a whole holds no state, no clock and no randomness. */
-    const ambient = canvas.slice(canvas.indexOf("heby-aurora"), canvas.indexOf("EMERGING"));
-    for (const banned of ["Date", "Math.random", "useState", "setInterval", "requestAnimationFrame"]) {
-      assert.ok(!ambient.includes(banned), `the ambient layers must not reach for "${banned}"`);
-    }
-  }
-
-  /* ═══════════════════════════════════════════════════════════════════════════
-   * 3b. THE HERO IS HEBY, NOT AN ASSISTANT LANDING PAGE.
-   *
-   * The Director's correction: a large greeting over two full-width prompt cards made Heby a logo
-   * above a chat box. The presence is now the largest thing on the canvas, the greeting is gone,
-   * and the invitation is one quiet line on the dock — where the thing being invited actually is.
-   * ═════════════════════════════════════════════════════════════════════════ */
-  {
     const hero = renderCanvas({ suggestions: ["Summarize the current picture.", "What changed?"] });
-
-    /* No greeting-shaped heading anywhere on the surface. */
-    for (const greeting of [
-      "How can I help",
-      "What can I help",
-      "How may I help",
-      "Hi there",
-      "Hello",
-      "Ask me anything",
-    ]) {
+    for (const greeting of ["How can I help", "What can I help", "How may I help", "Hi there", "Hello", "Ask me anything"]) {
       assert.ok(!hero.includes(greeting), `no assistant greeting ("${greeting}")`);
     }
-
-    /* The presence owns the desktop canvas. The lower steps are unchanged; the ceiling was raised. */
-    const visualizer = read("src/components/layout/heby/heby-visualizer.tsx");
-    assert.ok(visualizer.includes("lg:size-72"), "the existing hero step is unchanged");
-    assert.ok(hero.includes('data-heby-size="hero"'), "and it is the hero presence that gets it");
-
-    /*
-     * THE CEILING IS RAISED, AND IT IS BOUNDED BY BOTH AXES OF THE ROOM THAT ACTUALLY EXISTS.
-     *
-     * This is the correction the authenticated pass forced, three times. Sized off viewport WIDTH
-     * alone the presence cropped the surface it was meant to occupy — inside the Hebun shell, the
-     * shell bar, the canvas header and the composer dock take room an isolated component render
-     * never sees. Height breakpoints failed the same way one step later, because a threshold is a
-     * guess about a budget that varies with the chrome around it. G7's `dvh` share fixed the
-     * vertical crop and left the horizontal one, because a viewport unit cannot see the rail, the
-     * secondary column or the contextual rail — and focused mode MOVES all three.
-     *
-     * So the assertion is on the PROPERTY, not on a number, and now on both axes: the largest hero
-     * step must be a function of its own container's height AND width. That is what makes "as large
-     * as the room allows" and "never larger than the room" the same statement.
-     *
-     * The container has to exist for that to be true at all — without a size query container the
-     * `cq` units silently fall back to the viewport, which is the very bound this replaced.
-     */
-    const heroSizes = visualizer.slice(visualizer.indexOf("  hero:"), visualizer.indexOf("compact:"));
-    const bound = /xl:size-\[min\((\d+)rem,(\d+)cqh,(\d+)cqw\)\]/.exec(heroSizes);
-    assert.ok(bound, `the widescreen presence is bounded by BOTH axes of its room (got: ${heroSizes.trim()})`);
-    const [, cap, tall, wide] = bound!;
-    assert.ok(Number(cap) >= 26, `the cap is substantial (got ${cap}rem)`);
-    assert.ok(Number(tall) >= 45 && Number(tall) <= 70,
-      `the height share leaves room for the caption and the dock (got ${tall}cqh)`);
-    assert.ok(Number(wide) >= 24 && Number(wide) <= 40,
-      `the width share leaves the peripheral labels their columns (got ${wide}cqw)`);
-    const css = read(CSS);
-    assert.ok(css.includes(".heby-hero-room {"), "the hero's room is a declared query container");
-    assert.ok(/\.heby-hero-room \{[^}]*container-type:\s*size/.test(css),
-      "and it is a container on BOTH axes — an inline-size container makes cqh a viewport fallback");
-    assert.ok(read(CANVAS).includes("heby-hero-room"), "and the canvas actually establishes it");
-
-    /*
-     * SUGGESTIONS WERE FIRST DEMOTED, AND THEN REMOVED FROM THIS SURFACE BY DIRECTION.
-     *
-     * G7 moved them from full-width cards under the orb to chips on the dock, and this assertion
-     * proved they survived as real controls. The Director has since removed them from the Full
-     * Workspace outright. That is a deliberate loss of an affordance, not an accident, so the
-     * assertion is inverted rather than deleted: nothing on this surface may quietly put example
-     * prompts back, and nothing may replace them with a substitute control or a line of helper
-     * text — the subtraction has to stay a subtraction.
-     */
-    assert.ok(!hero.includes("Summarize the current picture."), "the workspace renders no example prompt");
-    assert.ok(!hero.includes("What changed?"), "not one of them, whatever the caller supplies");
-    assert.ok(hero.includes('aria-label="Message Heby"'), "and the composer they would have filled is untouched");
+    /* The approved prototype offers the caller's own prompts on the empty screen; none is invented. */
+    assert.equal((hero.match(/<li/g) ?? []).length, 2, "exactly the prompts the caller supplied");
+    assert.ok(!renderCanvas({}).includes("data-heby-suggestions"), "and none when it supplies none");
 
     /* The honest framing line stayed. It says what Heby answers from — it is not a greeting. */
     const heroText = textOf(hero);
-    assert.ok(
-      heroText.includes("come from the current read models"),
-      "the hero still states where the answers come from",
-    );
-    assert.ok(
-      heroText.includes("a plain statement that there is none"),
-      "and what happens when there is no evidence — the half a greeting would have dropped",
-    );
+    assert.ok(heroText.includes("come from the current read models"), "the hero still states where the answers come from");
+    assert.ok(heroText.includes("a plain statement that there is none"), "and what happens when there is no evidence");
   }
 
   /* ═══════════════════════════════════════════════════════════════════════════
@@ -388,39 +222,28 @@ function main(): void {
     );
 
     /* ABSENT is a third thing: a canvas given no stream renders no rail at all. */
-    assert.ok(!renderCanvas({}).includes("Hebun Akışı"), "no stream, no rail frame");
+    assert.ok(!renderCanvas({}).includes("Decisions"), "no stream, no rail frame");
     assert.ok(
-      renderCanvas({ stream: { status: "empty" } }).includes("Hebun Akışı"),
+      renderCanvas({ stream: { status: "empty" } }).includes('aria-label="Decisions"'),
       "a stream that was read, and returned nothing, still shows the rail saying so",
     );
 
     /*
-     * AND HEBY CAN BE THE ONLY THING ON THE CANVAS. The rail is dismissible so the presence can own
-     * the surface outright. Dismissing is a WIDTH: it reads nothing, marks nothing, and asserts
-     * nothing about the records — there is no "mark seen" act anywhere near this control.
+     * THE PANEL CAN BE PUT AWAY. That is a WIDTH: it reads nothing, marks nothing, and asserts
+     * nothing about the records — there is no "mark seen" act anywhere near this control. It is open
+     * by default whatever the read returned; what differs between reads is what it SAYS.
      */
     const withRail = renderCanvas({ stream: { status: "empty" } });
-    assert.ok(withRail.includes("data-heby-rail-hide"), "the rail can be put away");
-    assert.ok(withRail.includes('aria-label="Hide Hebun Akışı"'), "the control names itself");
-    assert.ok(withRail.includes("aria-expanded"), "its state is announced, not colour-only");
+    assert.ok(withRail.includes('data-heby-toggle="decisions"'), "the panel can be put away");
+    assert.ok(withRail.includes('aria-expanded="true"'), "its state is announced, not colour-only");
     const canvasCode = codeOf(read(CANVAS));
-    const railBlock = canvasCode.slice(canvasCode.indexOf("data-heby-rail-hide"), canvasCode.indexOf("data-heby-rail-show"));
-    assert.ok(railBlock.includes("setRailOpen(false)"), "hiding sets a width");
+    const at = canvasCode.indexOf('data-heby-toggle="decisions"');
+    const toggle = canvasCode.slice(at, canvasCode.indexOf("</button>", at));
+    assert.ok(toggle.includes("onClick={() => setDecisionsOpen((open) => !open)}"), "the control sets a width");
     for (const act of ["onClose", "acknowledge", "dismissRecord", "markSeen", "resolve"]) {
-      assert.ok(!railBlock.includes(act), `hiding the rail must not "${act}"`);
+      assert.ok(!toggle.includes(act), `closing the panel must not "${act}"`);
     }
-    /*
-     * THE RAIL OPENS BY DEFAULT, AND WHAT DIFFERS BETWEEN READS IS WHAT IT SAYS.
-     *
-     * An earlier pass made the default itself adaptive — collapsed on an empty or failed read. The
-     * reference-locked composition needs the column present for the canvas to read as one space, so
-     * the default is a constant again and the read's truth is carried entirely by the rail's
-     * CONTENT: records, the empty sentence, or the failure and its reason, each distinct. That is
-     * not a weaker claim, but it is a different one, so it is stated here plainly rather than left
-     * to be inferred. The distinction survives collapsing too — see the focused-mode suite, where
-     * the collapsed strip still refuses to present a failed read as an empty one.
-     */
-    assert.ok(canvasCode.includes("useState(true)"), "the rail is present by default");
+    assert.ok(canvasCode.includes("[decisionsOpen, setDecisionsOpen] = useState(true)"), "the panel is present by default");
   }
 
   /* ═══════════════════════════════════════════════════════════════════════════
@@ -507,13 +330,13 @@ function main(): void {
       RAIL,
       SOURCE_PANEL,
       STREAM,
-      DOCK,
       PAGE,
       PANEL,
       "src/features/heby-stream/index.ts",
       "src/components/layout/heby/heby-thread.ts",
       "src/components/layout/heby/heby-turns.tsx",
       "src/components/layout/heby/heby-workspace-client.tsx",
+      "src/components/layout/pending-decisions.tsx",
     ];
 
     for (const file of G7_FILES) {
@@ -583,7 +406,7 @@ function main(): void {
 
     /* Heby's scope, and the amber inside it. */
     const hebyStart = css.indexOf(".heby-surface {");
-    const hebyBlock = css.slice(hebyStart, css.indexOf("}", css.indexOf("--heby-floor-lattice")));
+    const hebyBlock = css.slice(hebyStart, css.indexOf("}", hebyStart));
     assert.ok(hebyBlock.includes("--color-highlight:      #d4af37"), "Heby's accent is champagne gold");
     assert.ok(hebyBlock.includes("--heby-presence:        #d4af37"), "and so is its presence");
 

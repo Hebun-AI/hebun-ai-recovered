@@ -214,7 +214,7 @@ function noThrownActionLeavesAPlaceholder(): void {
   const check = affordance.slice(affordance.indexOf("const check = "), affordance.indexOf("const confirm = "));
   assert.match(check, /catch \{[\s\S]*temporarily-unavailable/, "the availability check cannot spin forever");
   const workState = stripComments(read("src/components/layout/heby/heby-work-state-affordance.tsx"));
-  assert.match(workState, /try \{\s*setResult\(await proposeWorkStateChangeAction[\s\S]*?\} catch \{/);
+  assert.match(workState, /try \{\s*const next = await proposeWorkStateChangeAction[\s\S]*?setResult\(next\);[\s\S]*?\} catch \{/);
 }
 
 commandLeadsToTheWorkRegister();

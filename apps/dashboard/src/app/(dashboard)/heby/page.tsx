@@ -1,3 +1,5 @@
+import { readAwaitingDecisionAggregate } from "@/features/action-authorization/awaiting-decision-aggregate.server";
+import { PublishPendingDecisions } from "@/components/layout/pending-decisions";
 import {
   HEBY_AUTHORITY_DESCRIPTORS,
   resolveHebyWorkspace,
@@ -5,7 +7,7 @@ import {
 } from "@/features/heby-integration";
 import { resolveHebyWorkspaceEntry } from "@/features/heby-workspace/context";
 import { resolveHebyReturnLabel, resolveHebyReturnRoute } from "@/features/heby-surface";
-import { toStreamItems, type HebyStreamState } from "@/features/heby-stream";
+import { HEBY_STREAM_LIMIT, toStreamItems, type HebyStreamState } from "@/features/heby-stream";
 import { readPendingActionRequests } from "@/features/action-authorization/read-action-authorizations.server";
 import { resolveTenantContext } from "@/features/auth-runtime/request-session.server";
 import { readCommandCapabilityView } from "@/features/heby-commands/command-capability-projection.server";
@@ -59,7 +61,7 @@ export const metadata = { title: "Heby — Hebun AI" };
  */
 async function readStream(): Promise<HebyStreamState> {
   const tenant = await resolveTenantContext();
-  const pending = await readPendingActionRequests(tenant);
+  const pending = await readPendingActionRequests(tenant, { limit: HEBY_STREAM_LIMIT });
   if (pending.status !== "read") return { status: "unavailable", reason: pending.reason };
   const items = toStreamItems(pending.items);
   return items.length === 0 ? { status: "empty" } : { status: "items", items };
@@ -119,21 +121,32 @@ export default async function HebyPage({
    * IT REACHES NO PROVIDER. The projection's authorities read the control plane and pure config,
    * so rendering `/help` can never become a request to GitHub or Google.
    */
-  const capabilityView = await readCommandCapabilityView(await resolveTenantContext());
+  const tenant = await resolveTenantContext();
+  /* The uncapped count, from the reader the menu, home and Decisions use. Unknown is not zero. */
+  const [capabilityView, awaiting, stream] = await Promise.all([
+    readCommandCapabilityView(tenant),
+    readAwaitingDecisionAggregate(tenant),
+    readStream(),
+  ]);
+  const pendingCount = awaiting.status === "read" ? awaiting.value.awaiting : null;
 
   return (
-    <HebyWorkspaceClient
-      capabilityView={capabilityView}
-      contextRoute={entry.route}
-      contextLabel={entry.label}
-      contextDetail={entry.detail}
-      authorityLabel={authorityLabel}
-      returnRoute={resolveHebyReturnRoute(report ? "operations" : rawFrom)}
-      returnLabel={resolveHebyReturnLabel(report ? "operations" : rawFrom)}
-      requestedConversationId={rawConversation || undefined}
-      stream={await readStream()}
-      report={report}
-      selection={selection ? <HebyWorkStateSelection selection={selection} /> : undefined}
-    />
+    <>
+      <PublishPendingDecisions count={pendingCount} />
+      <HebyWorkspaceClient
+        capabilityView={capabilityView}
+        contextRoute={entry.route}
+        contextLabel={entry.label}
+        contextDetail={entry.detail}
+        authorityLabel={authorityLabel}
+        returnRoute={resolveHebyReturnRoute(report ? "operations" : rawFrom)}
+        returnLabel={resolveHebyReturnLabel(report ? "operations" : rawFrom)}
+        requestedConversationId={rawConversation || undefined}
+        stream={stream}
+        pendingCount={pendingCount}
+        report={report}
+        selection={selection ? <HebyWorkStateSelection selection={selection} /> : undefined}
+      />
+    </>
   );
 }
