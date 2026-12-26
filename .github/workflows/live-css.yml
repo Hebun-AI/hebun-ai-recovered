@@ -1,0 +1,50 @@
+# LIVE-CSS-1 — after every production deployment: does the live site serve this commit's stylesheets?
+#
+# Not a pull request check, so it blocks no merge; a red run on the main commit is the signal.
+# Same boundary as the other workflows: contents: read, no secret, no environment, no expression. It reads public pages
+# of the live site (the address is in scripts/ci/live-css.mjs) and sends nothing. The event is read from its file, and
+# any event that is not a successful production deployment stops before repository code runs.
+#
+# A redeploy started by hand on the hosting dashboard reports no deployment event: start this workflow by hand then.
+
+name: live-css
+
+on:
+  deployment_status:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+defaults:
+  run:
+    shell: bash
+    working-directory: apps/dashboard
+
+jobs:
+  live-css:
+    name: live-css (production serves this commit's styles)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.16.0
+
+      - name: Compare the live stylesheets with a clean build
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
+            jq -e '.deployment_status.state == "success" and .deployment.environment == "Production"' "$GITHUB_EVENT_PATH" || { [ $? -eq 1 ] || exit 1; echo "not a successful production deployment"; exit 0; }
+          fi
+          npm ci --ignore-scripts --no-audit --no-fund
+          NEXT_FONT_GOOGLE_MOCKED_RESPONSES="$PWD/scripts/ci/google-fonts-mocked-responses.cjs" npx next build --experimental-build-mode compile
+          node scripts/ci/live-css.mjs

@@ -4644,3 +4644,5 @@ birincil ağaç artık bilgi kaybı riski olmadan Phase B2'de uzlaştırılabili
 - CSS `text-transform: uppercase`, `lang="en"` sayfada Türkçe `i` harfini `I` yapar ("BIRIM"). Kullanıcı veya model metninde büyük harfe CSS ile çevirme.
 - Koyu bir yüzeye açık tema eklerken onu saran kabuğu da ara: odak modu üst çubuğu temaya bakmadan siyah yapıyordu; testler yeşildi, ekran görüntüsü gösterdi.
 - `next dev`, uygulama klasörüne `AGENTS.md` ve `CLAUDE.md` üretir. Yerel ekran kontrolünden sonra `git status` ile bak, commit'e alma.
+- 2026-12-25 · LIVE-CSS-1: "deployment success" yeni sürümün yayında olduğunu kanıtlamaz. Yeni sınıfların yanında eski `globals.css` yayınlandı; önbelleksiz build düzeltti (en güçlü şüpheli derleme önbelleği, tam neden kanıtlanmadı). Kanıt, canlı sayfanın verdiği dosyadır: `scripts/ci/live-css.mjs`.
+- 2026-12-25 · LIVE-CSS-1: Tailwind bütün klasörü tarar; `.next-full` gibi kenara konmuş bir build çıktısı CSS'e fazladan sınıf ekler. Temiz karşılaştırmayı git worktree'de yap.

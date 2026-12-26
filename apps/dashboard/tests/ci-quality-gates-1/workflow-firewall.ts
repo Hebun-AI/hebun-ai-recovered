@@ -7,6 +7,8 @@
  *   nothing else; no secret, no environment, no expression a pull request can steer; every action
  *   pinned to a full commit SHA and every image to a digest; checkout keeps no credential; install
  *   scripts never run; the only database URL is the loopback service container.
+ *   One exception, for one file: live-css.yml (LIVE-CSS-1) starts after a deployment or by hand,
+ *   because what it reads exists only then. Every other rule applies to it unchanged.
  *
  * No check may be skipped or masked into a pass (Package 3 M2-R9H): continue-on-error is refused, a
  * job may not carry `if` (a skipped job reports success to a required check), a step's `if` may only
@@ -34,8 +36,10 @@ const RUNNER = path.join(DASHBOARD, "scripts/run-tests.mjs");
 /** Expressions a workflow may use. Anything else — above all github.event.* — is refused. */
 const ALLOWED_EXPRESSIONS = new Set(["github.ref"]);
 
+const LIVE = "live-css.yml", LIVE_TRIGGERS = ["deployment_status", "workflow_dispatch"] as const;
+
 /** The violations of one workflow text; empty means it meets every rule. */
-export function workflowViolations(text: string): string[] {
+export function workflowViolations(text: string, triggersAllowed: readonly string[] = ["pull_request"]): string[] {
   const v: string[] = [];
   const lines = text.split("\n").map((l) => l.replace(/\s+#.*$/, "").replace(/^\s*#.*$/, ""));
   const body = lines.join("\n");
@@ -52,7 +56,7 @@ export function workflowViolations(text: string): string[] {
 
   const on = topLevel("on");
   const triggers = (on ?? []).filter((l) => /^ {2}[a-z_]+:/.test(l)).map((l) => l.trim().replace(/:.*$/, ""));
-  if (on === null || triggers.length !== 1 || triggers[0] !== "pull_request") v.push(`trigger must be pull_request only, found ${JSON.stringify(triggers)}`);
+  if (on === null || JSON.stringify(triggers) !== JSON.stringify(triggersAllowed)) v.push(`trigger must be ${triggersAllowed.join(" and ")} only, found ${JSON.stringify(triggers)}`);
   if (/pull_request_target|workflow_run|repository_dispatch/.test(body)) v.push("forbidden trigger");
 
   const permissions = topLevel("permissions");
@@ -107,11 +111,11 @@ function workflowChecks(): void {
   const files = readdirSync(WORKFLOWS).filter((f) => /\.ya?ml$/.test(f));
   assert.ok(files.length >= 1, "at least one workflow");
   for (const f of files) {
-    const violations = workflowViolations(readFileSync(path.join(WORKFLOWS, f), "utf8"));
+    const violations = workflowViolations(readFileSync(path.join(WORKFLOWS, f), "utf8"), f === LIVE ? LIVE_TRIGGERS : undefined);
     assert.deepEqual(violations, [], `${f} breaks the CI security boundary`);
   }
 
-  assert.deepEqual(files.sort(), ["ci.yml", "full-suite.yml"], "the two workflows this test knows");
+  assert.deepEqual(files.sort(), ["ci.yml", "full-suite.yml", LIVE], "the three workflows this test knows");
   const read = (f: string) => readFileSync(path.join(WORKFLOWS, f), "utf8");
   const jobsOf = (text: string) => [...text.matchAll(/^ {2}([a-z][a-z0-9-]*):\n {4}name: /gm)].map((m) => m[1]!);
   const job = (text: string, file: string, name: string) => {
@@ -154,6 +158,14 @@ function workflowChecks(): void {
   assert.match(suite, /test "\$\(git rev-parse HEAD\)" = "\$GITHUB_SHA"/, "the tested tree is the commit the event names");
   assert.match(suite, /jq -r \.pull_request\.head\.sha "\$GITHUB_EVENT_PATH"/, "the head commit is recorded from the event file, not an expression");
   assert.match(suite, treeCheck, "a result from a changed tree is refused");
+
+  /* live-css.yml: any event but a successful production deployment ends before code of the repository runs. */
+  const live = read(LIVE);
+  assert.deepEqual(jobsOf(live), ["live-css"], "live-css.yml has one job");
+  const steps = live.slice(live.indexOf("        run: |\n"));
+  assert.equal((live.match(/^\s+(?:- )?run: /gm) ?? []).length, 1, "one script, so the event check cannot be stepped over");
+  assert.match(steps, /^ {8}run: \|\n {10}if \[ "\$GITHUB_EVENT_NAME" != workflow_dispatch \]; then\n {12}jq -e '\.deployment_status\.state == "success" and \.deployment\.environment == "Production"' "\$GITHUB_EVENT_PATH" \|\| \{ \[ \$\? -eq 1 \] \|\| exit 1; echo "[a-z ]+"; exit 0; \}\n {10}fi\n {10}npm ci --ignore-scripts/, "the event check comes first");
+  assert.match(steps, /\n {10}node scripts\/ci\/live-css\.mjs\n$/, "the comparison is last and nothing swallows its exit code");
   console.log(`PASS workflows: ${files.length} file(s) meet the boundary`);
 }
 
@@ -187,6 +199,21 @@ function negativeControls(): void {
     const violations = workflowViolations(text);
     assert.ok(violations.some((x) => expected.test(x)), `${label}: rejected by its own rule, got ${JSON.stringify(violations)}`);
   }
+  /* The exception is one file wide, and it lifts one rule. */
+  const live = readFileSync(path.join(WORKFLOWS, LIVE), "utf8");
+  assert.deepEqual(workflowViolations(live, LIVE_TRIGGERS), []);
+  assert.ok(workflowViolations(live).some((x) => /pull_request only/.test(x)), "another file may not use its triggers");
+  for (const [label, text, expected] of [
+    ["pull_request too", live.replace("  workflow_dispatch:\n", "  workflow_dispatch:\n  pull_request:\n"), /trigger/],
+    ["secret", live.replace("env:\n", "env:\n  KEY: ${{ secrets.X }}\n"), /secrets/],
+    ["write", live.replace("\n  contents: read\n", "\n  contents: write\n"), /permissions/],
+    ["event expression", live.replace("live-css.mjs\n", "live-css.mjs ${{ github.event.deployment.sha }}\n"), /expression/],
+    ["masked", live.replace("    timeout-minutes: 15\n", "    timeout-minutes: 15\n    continue-on-error: true\n"), /continue-on-error/],
+  ] as const) {
+    assert.notEqual(text, live, `${label}: the mutation applies`);
+    assert.ok(workflowViolations(text, LIVE_TRIGGERS).some((x) => expected.test(x)), `live-css ${label}: rejected`);
+  }
+
   const guard = "run: node scripts/ci/public-content-guard.mjs --ci";
   for (const [label, text] of Object.entries({
     "guard removed": real.replace(guard, "run: true"), "guard masked": real.replace(guard, `${guard} || true`),
