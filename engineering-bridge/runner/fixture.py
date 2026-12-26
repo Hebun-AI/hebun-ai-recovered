@@ -51,7 +51,7 @@ class Work:
         self.sh(f"git switch -q -C asus/{task.lower()} {at or self.base}")
 
     def task(self, task="EB-001", goal=None, extra="", **over):
-        t = {"id": task, "owner": "asus/claude", "reviewer": "mac/codex", "branch": f"asus/{task.lower()}", "base": self.base, "paths": ["out/"], "cwd": ".",
+        t = {"id": task, "owner": "asus/claude", "reviewer": "mac/claude-reviewer", "branch": f"asus/{task.lower()}", "base": self.base, "paths": ["out/"], "cwd": ".",
              "commands": ["python3 ok.py"], "minutes": 5, "memory_mb": 400, **over}
         t["needs_approval"] = over.get("needs_approval", [c for c in t["commands"] if not c.startswith("git diff")])
         self.text = "---\n" + "\n".join(f"{k}: {json.dumps(v) if isinstance(v, (list, int)) else v}" for k, v in t.items()) + f"\n---\n## Hedef\n{goal or task}\n## Kabul\nx\n## Kapsam dışı\ny\n{extra}"

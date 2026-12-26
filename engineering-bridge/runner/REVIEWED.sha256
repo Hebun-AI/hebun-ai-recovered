@@ -1,7 +1,7 @@
-# Hebun runner: files reviewed by Codex (synthetic ASUS trial TRIAL OK, hebun-runner-trial.MZLXaR). setup.sh since then: REAL_SHA256 gate, TRIAL PATHS line, ExecPaths for the package unit (2026-12-21; Codex READY). test_runner.py: unused task id per test (2026-12-21; Codex READY; ASUS real trial #3 TRIAL OK). bridge.py: sign() verifies its own signature (2026-12-21; Codex PASS). bridge.py: roles, claude-reviewer and written review report (2026-12-22; separate Claude reviewer). This bridge.py is NOT the one installed on ASUS.
+# Hebun runner: files reviewed by Codex (synthetic ASUS trial TRIAL OK, hebun-runner-trial.MZLXaR). setup.sh since then: REAL_SHA256 gate, TRIAL PATHS line, ExecPaths for the package unit (2026-12-21; Codex READY). test_runner.py: unused task id per test (2026-12-21; Codex READY; ASUS real trial #3 TRIAL OK). bridge.py: sign() verifies its own signature (2026-12-21; Codex PASS). bridge.py: roles, claude-reviewer and written review report (2026-12-22; separate Claude reviewer). bridge.py and fixture.py: ASUS tasks reviewed by mac/claude-reviewer (2026-12-22; separate Claude reviewer; NOT yet tried on ASUS). This bridge.py is NOT the one installed on ASUS.
 # Verify from the repository root: shasum -a 256 -c engineering-bridge/runner/REVIEWED.sha256  (Linux: sha256sum -c)
 # real.bundle is not listed: setup.sh trial checks it against REAL_SHA256 = e70a5025984c2d12a2fd50caef207e9db2ca0044a7c80a6328357dc5eb67da7b
-4d3c4dee22216e20cf10e9663245e0ca8a069c0b8e5cf9945c3ffda6927d7d42  engineering-bridge/bridge.py
+9ae54c2b55cba30a5fd144260163f8d43d0fb4abbfa3afb7e1231465650df488  engineering-bridge/bridge.py
 54daa7308281dad4b1f4b481ee28a19f8d779b8c87a9f758680d540a1e8f94cb  engineering-bridge/runner/gate.py
 21805d8ccc36d538ba75c5ffca357909aac9b6ed00368d107b5cefad0c695eab  engineering-bridge/runner/launch.py
 acc07b357fb4fa642aa665232361c0f6f9c7656d67901197d566a83a82d162fb  engineering-bridge/runner/job.py
@@ -14,6 +14,6 @@ b60e7549830a4c821063eae5dbf9715ba885450d236ed2f019ee0f744cb74d70  engineering-br
 64aedb2bc393fcfd8664b740c05477464344b50d3405f824b7a17750d9d7891e  engineering-bridge/runner/hebun-launch.socket
 daa79fa54c12b0a0b4c712f7d5c6fcaa8cdba40468fb3fb23e1bed4b0888432b  engineering-bridge/runner/hebun-launch@.service
 cb9bf1290820bfc95e0b654c246e817d484b0e322e37e0cfe822c7807a20f5ad  engineering-bridge/runner/test_runner.py
-773279e0232793c831f629a729200c01af234d94405dbf248a276ba783636935  engineering-bridge/runner/fixture.py
+16057449d733b1a4a886ba8ce1a722ddff6cbfa9dd86da43109542338daa6522  engineering-bridge/runner/fixture.py
 294b25c26969b45dd777cd5b6f0f7e0cd2256e4c89ce77a2241544646c4f96d3  apps/dashboard/package.json
 acc45a69b2803e611ec5d1fd6cd1d0a7d47bd86201f35f2fca8124103481cf06  apps/dashboard/package-lock.json
