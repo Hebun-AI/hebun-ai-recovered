@@ -293,7 +293,7 @@ function main(): void {
   {
     const page = codeOf(read(HEBY_PAGE));
     assert.ok(
-      page.includes("readCommandCapabilityView(await resolveTenantContext())"),
+      page.includes("const tenant = await resolveTenantContext();") && page.includes("readCommandCapabilityView(tenant)"),
       "the page resolves the tenant from the session seam and passes it straight through",
     );
     /*

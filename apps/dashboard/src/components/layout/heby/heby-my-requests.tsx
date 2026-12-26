@@ -58,6 +58,7 @@ export function HebyMyRequests() {
     <div ref={anchor} className="relative">
       <button
         type="button"
+        aria-label="Your requests"
         aria-expanded={open}
         onClick={() => {
           const next = !open;
@@ -65,10 +66,10 @@ export function HebyMyRequests() {
           if (next) position();
           if (next) load();
         }}
-        className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border px-3.5 py-2 text-xs font-medium text-fg-secondary transition-colors duration-(--dur-fast) hover:border-highlight/50 hover:bg-highlight/5 hover:text-highlight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight"
+        className="inline-flex size-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border text-xs font-medium text-fg-secondary transition-colors duration-(--dur-fast) hover:border-highlight/50 hover:bg-highlight/5 hover:text-highlight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight md:h-10 md:w-auto md:min-w-10 md:px-3"
       >
-        <ListChecks className="size-3.5" aria-hidden="true" />
-        <span className="hidden sm:inline">Your requests</span>
+        <ListChecks className="size-4" aria-hidden="true" />
+        <span data-heby-words="" className="hidden md:inline">Your requests</span>
       </button>
       {open ? (
         <div

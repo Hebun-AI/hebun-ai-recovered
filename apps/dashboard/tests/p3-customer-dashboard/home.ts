@@ -59,6 +59,8 @@ test("the route reads only released, tenant-scoped seams, server-side", () => {
   const imports = [...page.matchAll(/from "([^"]+)"/g)].map((m) => m[1]).sort();
   assert.deepEqual(imports, [
     "@/components/customer-home/customer-home",
+    /* EXPERIENCE-2-F2A — hands the page's own count to the menu; reads nothing. */
+    "@/components/layout/pending-decisions",
     "@/features/action-authorization/awaiting-decision-aggregate.server",
     "@/features/action-authorization/read-action-authorizations.server",
     "@/features/auth-runtime/human-label-read.server",

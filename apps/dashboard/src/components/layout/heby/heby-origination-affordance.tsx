@@ -25,6 +25,7 @@
  * browser also send that agent's id — a lookup key the server verifies. With a single agent nothing
  * extra is sent, so that path is exactly what it was.
  */
+import { useRefreshDecisions } from "@/components/layout/pending-decisions";
 import { useState, useTransition, useId } from "react";
 import Link from "next/link";
 import { originateHebyActionProposalAction } from "@/app/(dashboard)/heby/actions";
@@ -241,6 +242,7 @@ export function HebyOriginationAffordance({
   /* AP-4B — the work scope the HUMAN chooses. No default, even when only one is eligible. */
   const [workScope, setWorkScope] = useState("");
   const [, startTransition] = useTransition();
+  const refreshDecisions = useRefreshDecisions();
   /* More than one offer can be open at once (one per plan recommendation): each needs its own id. */
   const scopeSelectId = useId();
 
@@ -284,9 +286,11 @@ export function HebyOriginationAffordance({
               }
             : { kind: "refused", agentName, reason: result.reason, detail: result.detail },
         );
+        if (result.status === "proposed") refreshDecisions();
       } catch {
         /* The call did not answer. Whether a proposal was filed is not known here, so say exactly that. */
         setState({ kind: "unknown", agentName });
+        refreshDecisions();
       }
     });
   };

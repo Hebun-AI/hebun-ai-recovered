@@ -1,5 +1,6 @@
 import { RoleProvider } from "./role-context";
 import { WorkspaceRail } from "./workspace-rail";
+import { PendingDecisionsProvider, type PendingDecisions } from "./pending-decisions";
 import { TopBar } from "./topbar";
 import type { ShellAccount } from "./account-menu";
 import type { ShellExperience } from "@/config/customer-nav";
@@ -63,18 +64,25 @@ import { HebyFocusProvider } from "./heby/heby-focus-mode";
  * are the same tree. The fixed `role="director"` stays: tenant role ids are tenant-defined and no
  * released mapping to UI roles exists, so nothing here guesses one.
  */
+/* One object, so a re-render without a value is not mistaken for a new read. */
+const UNKNOWN_DECISIONS: PendingDecisions = { count: null };
+
 export function HebunShell({
   children,
   account = null,
   experience = "director",
+  pendingDecisions = UNKNOWN_DECISIONS,
 }: {
   children: React.ReactNode;
   /** Who is signed in, resolved by the authenticated layout. Null in the pre-auth build. */
   account?: ShellAccount | null;
   experience?: ShellExperience;
+  /** Decisions waiting in this organization, read by the authenticated layout. Null when unknown. */
+  pendingDecisions?: PendingDecisions;
 }) {
   return (
     <RoleProvider role="director" experience={experience}>
+      <PendingDecisionsProvider initial={pendingDecisions}>
       <HebySurfaceProvider>
         <HebyVoiceProvider>
           <HebyFocusProvider>
@@ -92,6 +100,7 @@ export function HebunShell({
           </HebyFocusProvider>
         </HebyVoiceProvider>
       </HebySurfaceProvider>
+      </PendingDecisionsProvider>
     </RoleProvider>
   );
 }

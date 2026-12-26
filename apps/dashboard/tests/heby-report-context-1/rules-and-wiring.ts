@@ -32,7 +32,7 @@ async function surfaceBehaviour(): Promise<void> {
     "./heby-workspace": { HebyWorkspace: () => null },
     "./heby-origination-affordance": { HebyOriginationAffordance: () => null },
     "./heby-my-requests": { HebyMyRequests: () => null },
-    "./heby-conversations": { HebyConversations: () => null },
+    "./heby-conversations": { HebyConversations: () => null, useHebyConversationList: () => null },
   };
   const loader = Module as unknown as { _load: (request: string, ...rest: unknown[]) => unknown };
   const load = loader._load;
@@ -84,6 +84,7 @@ function sendsExcerpts(contextRoute: string): boolean | undefined {
   internals.H = {
     useState: (first: unknown) => [typeof first === "function" ? (first as () => unknown)() : first, () => {}],
     useRef: (current: unknown) => ({ current }), useEffect() {}, useCallback: (fn: unknown) => fn, useMemo: (fn: () => unknown) => fn(),
+ useContext: (context: { _currentValue: unknown }) => context._currentValue,
   };
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- must load after the action stubs are in place

@@ -131,8 +131,7 @@ for (const i of [...mr.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]!)) {
  */
 assert.equal((mr.match(/<HebyExecuteAuthorized view=\{item\} onExecuted=\{load\} \/>/g) ?? []).length, 1, "the one execution control, re-reading the list after it");
 assert.ok(!/approve|execute\(|revoke/i.test(mr.replace(/Approvals/g, "").replace(/HebyExecuteAuthorized/g, "")), "the list itself offers no decision, execution or revocation");
-/* HEBY-CONVERSATION-CONTINUITY-1 put the conversation list beside it, in the same top-bar slot. */
-assert.match(code("src/components/layout/heby/heby-workspace-client.tsx"), /headerAction=\{\s*<>[^]*?<HebyMyRequests \/>\s*<\/>\s*\}/, "mounted in the Heby top bar");
+assert.match(code("src/components/layout/heby/heby-workspace-client.tsx"), /headerAction=\{<HebyMyRequests \/>\}/, "mounted in the Heby top bar");
 
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async () => {

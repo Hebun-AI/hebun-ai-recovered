@@ -1,18 +1,16 @@
 "use client";
 
 /*
- * heby-conversations.tsx — HEBY-CONVERSATION-CONTINUITY-1: "where was I?", from Heby's top bar.
+ * heby-conversations.tsx — HEBY-CONVERSATION-CONTINUITY-1: "where was I?", in the chat's left panel.
  *
- * Closed, it is one button and reads nothing. Opening it runs ONE owner-scoped read of this
- * person's own conversations, newest activity first; "Show older" follows the server's keyset
- * cursor. Selecting one hands its id to the shared conversation seam, which re-checks ownership
- * before a single message is shown. Same placement and states as `heby-my-requests.tsx`.
+ * ONE owner-scoped read of this person's own conversations, newest activity first; "Show older"
+ * follows the server's keyset cursor. Selecting one hands its id to the shared conversation seam,
+ * which re-checks ownership before a single message is shown.
  *
  * It shows only the owner's own subject (their first question) and a time — no message text, no
  * summary, and nothing Heby inferred. It deletes, renames and shares nothing.
  */
-import { useRef, useState, useTransition, type CSSProperties } from "react";
-import { MessagesSquare } from "lucide-react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { listHebyConversationsAction, type ListConversationsResult } from "@/app/(dashboard)/heby/actions";
 import { utcInstant } from "@/lib/format";
 
@@ -22,12 +20,12 @@ type Item = Listed["items"][number];
 const UNREADABLE = "Hebun could not read your conversations right now. Nothing was changed.";
 
 type ListState =
-  | { readonly status: "idle" }
   | { readonly status: "checking" }
   | { readonly status: "unavailable" }
   | { readonly status: "listed"; readonly items: readonly Item[]; readonly nextCursor: string | null; readonly loadingMore: boolean; readonly moreFailed: boolean };
 
 export interface HebyConversationsProps {
+  readonly conversations: HebyConversationList;
   /** The conversation on screen, marked in the list. */
   readonly currentId: string | null;
   /** The seam is busy; switching would race the in-flight request, so it is refused. */
@@ -40,90 +38,85 @@ function when(iso: string): string {
   return Number.isNaN(date.getTime()) ? "" : utcInstant(iso);
 }
 
-export function HebyConversations(props: HebyConversationsProps) {
-  const [open, setOpen] = useState(false);
-  const [list, setList] = useState<ListState>({ status: "idle" });
-  const [, startTransition] = useTransition();
-  /* `fixed` and clamped to a 16px gutter for the same reason as the requests panel. */
-  const anchor = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState<CSSProperties>({});
-  const position = () => {
-    const rect = anchor.current?.getBoundingClientRect();
-    if (!rect) return;
-    const top = rect.bottom + 8;
-    const vw = document.documentElement.clientWidth;
-    const width = Math.min(416, vw - 32);
-    const left = Math.min(Math.max(16, rect.right - width), vw - 16 - width);
-    setPlace({ top, left, width, maxHeight: `calc(100dvh - ${top + 16}px)` });
-  };
+export interface HebyConversationList {
+  readonly list: ListState;
+  readonly load: () => void;
+  readonly loadMore: () => void;
+}
 
-  const load = () => {
-    setList({ status: "checking" });
+/** The one owner of the list, shared by the column and the narrow-screen layer. */
+export function useHebyConversationList(currentId: string | null): HebyConversationList {
+  const [list, setList] = useState<ListState>({ status: "checking" });
+  const [, startTransition] = useTransition();
+
+  /* `keep` adds what is new and leaves the pages the person already opened; without it, start over. */
+  const read = useCallback((keep: boolean) => {
     startTransition(async () => {
+      let next: ListState = { status: "unavailable" };
       try {
-        const read = await listHebyConversationsAction();
-        setList(read.status === "listed" ? { ...read, loadingMore: false, moreFailed: false } : { status: "unavailable" });
+        const result = await listHebyConversationsAction();
+        if (result.status === "listed") next = { ...result, loadingMore: false, moreFailed: false };
       } catch {
-        setList({ status: "unavailable" });
+        /* Stays unavailable. */
       }
+      setList((prev) => {
+        if (prev.status !== "listed") return next;
+        /* A failed read says so and leaves the list that is on screen. */
+        if (next.status !== "listed") return { ...prev, moreFailed: true };
+        if (!keep) return next;
+        const fresh = new Set(next.items.map((item) => item.id));
+        return { ...prev, items: [...next.items, ...prev.items.filter((item) => !fresh.has(item.id))] };
+      });
     });
-  };
+  }, []);
+
+  /* Read once, and again only when the conversation on screen is one the list does not hold. */
+  const known = list.status === "listed" && (currentId === null || list.items.some((item) => item.id === currentId));
+  const wanted = list.status === "checking" ? null : currentId;
+  useEffect(() => {
+    if (!known) read(true);
+  }, [read, known, wanted]);
 
   const loadMore = () => {
     if (list.status !== "listed" || !list.nextCursor || list.loadingMore) return;
     const cursor = list.nextCursor;
     setList({ ...list, loadingMore: true, moreFailed: false });
     startTransition(async () => {
-      let read: ListConversationsResult | null = null;
+      let result: ListConversationsResult | null = null;
       try {
-        read = await listHebyConversationsAction({ cursor });
+        result = await listHebyConversationsAction({ cursor });
       } catch {
-        read = null;
+        result = null;
       }
       setList((prev) => {
-        if (prev.status !== "listed") return prev;
-        if (!read || read.status !== "listed") return { ...prev, loadingMore: false, moreFailed: true };
+        /* The list was read again meanwhile: this page follows a list that is gone. */
+        if (prev.status !== "listed" || prev.nextCursor !== cursor) return prev;
+        if (!result || result.status !== "listed") return { ...prev, loadingMore: false, moreFailed: true };
         const seen = new Set(prev.items.map((item) => item.id));
         return {
           ...prev,
-          items: [...prev.items, ...read.items.filter((item) => !seen.has(item.id))],
-          nextCursor: read.nextCursor,
+          items: [...prev.items, ...result.items.filter((item) => !seen.has(item.id))],
+          nextCursor: result.nextCursor,
           loadingMore: false,
         };
       });
     });
   };
 
+  return { list, load: () => read(false), loadMore };
+}
+
+export function HebyConversations(props: HebyConversationsProps) {
+  const { list, load, loadMore } = props.conversations;
+
   return (
-    <div ref={anchor} className="relative">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => {
-          const next = !open;
-          setOpen(next);
-          if (next) position();
-          if (next) load();
-        }}
-        className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border px-3.5 py-2 text-xs font-medium text-fg-secondary transition-colors duration-(--dur-fast) hover:border-highlight/50 hover:bg-highlight/5 hover:text-highlight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight"
-      >
-        <MessagesSquare className="size-3.5" aria-hidden="true" />
-        <span className="hidden sm:inline">Your conversations</span>
-      </button>
-      {open ? (
-        <div
-          role="region"
-          aria-label="Your conversations"
-          data-heby-conversations=""
-          style={place}
-          className="fixed z-(--z-dropdown) overflow-y-auto rounded-xl border border-border bg-surface p-3 text-xs leading-5 text-fg-secondary shadow-lg"
-        >
-          {list.status === "idle" || list.status === "checking" ? (
-            <p aria-live="polite">Reading your conversations…</p>
+    <div role="region" aria-label="Your conversations" data-heby-conversations="" className="text-sm text-fg-secondary">
+          {list.status === "checking" ? (
+            <p aria-live="polite" className="px-2.5 py-2">Reading your conversations…</p>
           ) : list.status === "unavailable" ? (
-            <p>{UNREADABLE}</p>
+            <p className="px-2.5 py-2">{UNREADABLE}</p>
           ) : list.items.length === 0 ? (
-            <p>You have no Heby conversations in this organization yet.</p>
+            <p className="px-2.5 py-2">You have no Heby conversations in this organization yet.</p>
           ) : (
             <ol className="flex flex-col gap-1">
               {list.items.map((item) => {
@@ -136,27 +129,26 @@ export function HebyConversations(props: HebyConversationsProps) {
                       disabled={props.disabled || current}
                       onClick={() => {
                         props.onSelect(item.id);
-                        setOpen(false);
                       }}
-                      className="flex w-full flex-col items-start rounded-lg px-2 py-1.5 text-left hover:bg-highlight/5 disabled:cursor-default disabled:opacity-60 aria-[current=true]:bg-highlight/10"
+                      className="flex min-h-11 w-full flex-col items-start justify-center rounded-lg px-2.5 py-2 text-left transition-colors duration-(--dur-fast) hover:bg-surface-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-highlight disabled:cursor-default aria-[current=true]:bg-highlight/10"
                     >
                       <span className="line-clamp-2 font-medium text-fg">{item.subject ?? "Untitled conversation"}</span>
-                      <span className="text-fg-muted">{when(item.lastActivityAt)}</span>
+                      <span className="text-xs text-fg-muted">{when(item.lastActivityAt)}</span>
                     </button>
                   </li>
                 );
               })}
             </ol>
           )}
-          {list.status === "listed" && list.moreFailed ? <p className="mt-2">{UNREADABLE}</p> : null}
+          {list.status === "listed" && list.moreFailed ? <p className="mt-2 px-2.5">{UNREADABLE}</p> : null}
           {props.disabled && list.status === "listed" && list.items.length > 0 ? (
-            <p className="mt-2 text-fg-muted">Heby is busy. You can switch when it finishes.</p>
+            <p className="mt-2 px-2.5 text-xs text-fg-muted">Heby is busy. You can switch when it finishes.</p>
           ) : null}
-          <div className="mt-2 flex items-center gap-3">
+          <div className="mt-1 flex items-center gap-1">
             {list.status === "listed" && list.nextCursor ? (
               <button
                 type="button"
-                className="rounded text-[0.72rem] text-fg-muted hover:text-fg-secondary disabled:opacity-50"
+                className="min-h-11 rounded px-2.5 text-xs text-fg-muted hover:text-fg disabled:opacity-50 lg:min-h-8"
                 disabled={list.loadingMore}
                 onClick={loadMore}
               >
@@ -165,15 +157,13 @@ export function HebyConversations(props: HebyConversationsProps) {
             ) : null}
             <button
               type="button"
-              className="rounded text-[0.72rem] text-fg-muted hover:text-fg-secondary disabled:opacity-50"
+              className="min-h-11 rounded px-2.5 text-xs text-fg-muted hover:text-fg disabled:opacity-50 lg:min-h-8"
               disabled={list.status === "checking"}
               onClick={load}
             >
               Refresh
             </button>
           </div>
-        </div>
-      ) : null}
     </div>
   );
 }

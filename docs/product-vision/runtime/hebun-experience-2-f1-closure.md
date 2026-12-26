@@ -31,15 +31,15 @@ permission was involved. LIVE-CSS-1 holds the investigation and the check that n
 
 - Phase: EXPERIENCE-2-F1
 - Owner: `apps/dashboard/src/components/layout/heby/heby-markdown.tsx` with `apps/dashboard/src/app/globals.css`
-- Reached state: DEPLOYED
+- Reached state: PRODUCTION-ACCEPTED
 - Implementation commit: e256d45d
 - Verification level: V2 — one presentation seam shared by the full workspace and the quick panel, plus the default theme of the customer workspace
 - Verification evidence: the 83 test files that touch this area pass: 76 suites, five of them over a disposable PostgreSQL cluster, and 7 bite-proof files in a separate copy. tsc, eslint on the changed files and the production build are clean. Both themes were looked at on 1440 and 390 px with no page overflow, and six other workspace pages were opened in Dark: no text under 3:1. A separate review found no P0 or P1; its P2 and P3 findings are fixed and pinned by tests. Not run locally: the full suite; its label starts it on the pull request
 - Test environment: local macOS, Node 24, throwaway PostgreSQL 18 cluster with locale C, Chrome at 1440 and 390 px; no model call and no production access
 - Deployment evidence: GitHub Production deployment 8840151126 of merge commit f37cef2d, success, 2026-12-25. That build served the old stylesheet; the Director redeployed without the build cache, and at 09:01 UTC the live stylesheets equalled a clean build of the same commit
-- Production acceptance evidence: N/A — the signed-in Heby screen was not looked at on the live site
+- Production acceptance evidence: 2026-12-26, deployment 8861279980 of merge commit 85edc27f: signed in, Heby shows the new palette at desktop and 375 px width. A stored light choice was honoured. The dark palette (#0b0d12) was seen by switching the theme attribute in the page only; no message was sent
 - Deferred risks: HEBY-TABLE-RENDER-1 (CLOSED)
-- Director approvals: building F1 with the dark default, 2026-12-25. Local commit, 2026-12-25. Push and pull request, merge and production deploy, and the redeploy without the cache, 2026-12-25.
+- Director approvals: building F1 with the dark default, 2026-12-25. Local commit, 2026-12-25. Push and pull request, merge and production deploy, and the redeploy without the cache, 2026-12-25. Closing after the live check, 2026-12-26.
 
 ## Weekly three questions
 

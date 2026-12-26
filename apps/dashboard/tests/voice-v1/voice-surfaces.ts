@@ -20,7 +20,6 @@ import { HebyQuickPanel, type HebyQuickPanelProps } from "../../src/components/l
 import {
   HebyVisualizer,
   type HebyPresenceState,
-  type HebyPresenceSize,
 } from "../../src/components/layout/heby/heby-visualizer";
 import type { HebyVoiceView } from "../../src/components/layout/heby/heby-voice-control";
 import { resolveHebyPresence } from "../../src/components/layout/heby/heby-presence";
@@ -92,8 +91,8 @@ function panel(overrides: Partial<HebyQuickPanelProps>): string {
   return renderToStaticMarkup(createElement(HebyQuickPanel, props));
 }
 
-function visualizer(state: HebyPresenceState, audioLevel?: number, size?: HebyPresenceSize): string {
-  return renderToStaticMarkup(createElement(HebyVisualizer, { state, audioLevel, size }));
+function visualizer(state: HebyPresenceState, audioLevel?: number): string {
+  return renderToStaticMarkup(createElement(HebyVisualizer, { state, audioLevel }));
 }
 
 /** Visible copy only — attributes and utility classes are not what the operator reads. */
@@ -117,19 +116,17 @@ const ALL_VOICE_STATES: readonly HebyVoiceState[] = [
 ];
 
 function main(): void {
-  /* ── 10. THE ORB USES THE REAL SUPPLIED LEVEL ────────────────────────────── */
+  /* ── 10. THE MARK USES THE REAL SUPPLIED LEVEL ────────────────────────────── */
   {
     for (const level of [0, 0.25, 0.5, 0.87, 1]) {
       const html = visualizer("listening", level);
-      assert.ok(html.includes(`data-heby-audio="${level}"`), `the measured level ${level} reaches the field`);
+      assert.ok(html.includes(`data-heby-audio="${level}"`), `the measured level ${level} reaches the mark`);
       assert.ok(html.includes("--heby-audio:" + level) || html.includes(`--heby-audio:${level}`),
         "the level is published as the one CSS variable");
     }
-    // The three reactive elements all exist while listening, and all read the same variable.
-    const listening = visualizer("listening", 0.6, "hero");
-    assert.ok(listening.includes("heby-audio-scale"), "the nucleus answers to the measurement");
-    assert.ok(listening.includes("heby-audio-scale-soft"), "the field answers, far more faintly");
-    assert.ok(listening.includes("heby-audio-aura"), "the atmosphere answers");
+    // One element answers to the measurement.
+    const listening = visualizer("listening", 0.6);
+    assert.ok(listening.includes("heby-audio-scale"), "the dot answers to the measurement");
     // And the state is stated in words, not only in movement.
     assert.ok(textOf(listening).includes("Listening"), "listening says so");
     assert.ok(listening.includes('aria-label="Heby is listening to your microphone"'), "and says so accessibly");
@@ -142,7 +139,6 @@ function main(): void {
       const html = visualizer(state, 0.95);
       assert.ok(html.includes('data-heby-audio="0"'), `${state} must report no measurement`);
       assert.ok(!html.includes("heby-audio-scale"), `${state} must not react to an amplitude`);
-      assert.ok(!html.includes("heby-audio-aura"), `${state} must not react to an amplitude`);
     }
     // Out-of-range and non-finite values become silence, not motion.
     for (const bad of [-1, 4, Number.NaN, Number.POSITIVE_INFINITY]) {
@@ -165,23 +161,14 @@ function main(): void {
     const speaking = visualizer("speaking", 0.9);
     assert.ok(textOf(speaking).includes("Speaking the answer"), "speaking says so");
     assert.ok(speaking.includes('data-heby-audio="0"'), "with no amplitude claimed");
-    assert.ok(speaking.includes("--heby-orbit"), "it has its own cadence");
-    assert.notEqual(
-      /--heby-orbit:\s*([\d.]+)s/.exec(speaking)?.[1],
-      /--heby-orbit:\s*([\d.]+)s/.exec(visualizer("responding"))?.[1],
-      "speaking is distinguishable from waiting for the model",
-    );
+    assert.ok(!/animate-|\[animation:/.test(speaking), "and no movement that could pass for a waveform");
+    assert.notEqual(textOf(speaking), textOf(visualizer("responding")), "distinguishable, in words, from waiting for the model");
   }
 
   /* ── 12. REDUCED MOTION IS PRESERVED, AND VOICE STILL WORKS ──────────────── */
   {
     for (const state of ["listening", "speaking"] as const) {
-      for (const size of ["hero", "compact", "inline"] as const) {
-        const html = visualizer(state, 0.7, size);
-        for (const match of html.matchAll(/[\s"']([a-z-]*:)*\[animation:/g)) {
-          assert.ok(match[0].includes("motion-safe:"), `unguarded animation in ${state}/${size}: ${match[0]}`);
-        }
-      }
+      assert.ok(!/(?<!motion-safe:)animate-|\[animation:/.test(visualizer(state, 0.7)), `unguarded animation in ${state}`);
     }
     for (const html of [
       workspace({ presence: "listening", audioLevel: 0.5, voice: voiceView({ state: "listening" }) }),
@@ -199,7 +186,7 @@ function main(): void {
     const css = readFileSync("src/app/globals.css", "utf8");
     const audioBlockStart = css.indexOf(".heby-audio-scale {");
     const reduced = css.slice(audioBlockStart, css.indexOf("@keyframes heby-turn-in", audioBlockStart));
-    assert.match(reduced, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.heby-audio-scale,[\s\S]*transform: none;/,
+    assert.match(reduced, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.heby-audio-scale \{[\s\S]*transform: none;/,
       "reduced motion cancels the amplitude transform");
     assert.ok(!/@media \(prefers-reduced-motion: reduce\)[\s\S]*display:\s*none/.test(reduced),
       "reduced motion must not remove the voice affordance");

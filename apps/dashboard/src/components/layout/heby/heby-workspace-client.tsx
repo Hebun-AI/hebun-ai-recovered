@@ -23,7 +23,8 @@ import { useHebyVoiceSurface } from "./use-heby-voice-surface";
 import { HebyWorkspace } from "./heby-workspace";
 import { HebyOriginationAffordance } from "./heby-origination-affordance";
 import { HebyMyRequests } from "./heby-my-requests";
-import { HebyConversations } from "./heby-conversations";
+import { useHebyConversationList } from "./heby-conversations";
+import { HebyHistoryPanel } from "./heby-history-panel";
 import { HebySelectedReport } from "./heby-selected-report";
 import type { CommandCapabilityView } from "@/features/heby-commands/contracts";
 import type { ReportSelection } from "@/features/work-artifacts/selected-report";
@@ -47,6 +48,8 @@ export interface HebyWorkspaceClientProps {
    * authority — only what a reader may see, plus a route the projection fixed.
    */
   readonly stream: HebyStreamState;
+  /** Every pending decision, from the uncapped aggregate; `null` when it could not be read. */
+  readonly pendingCount: number | null;
   /**
    * HEBY-CAP1 — tenant-resolved command capability, composed SERVER-SIDE.
    *
@@ -68,7 +71,7 @@ const reportKey = (report: ReportSelection) => (report.status === "selected" ? r
 
 export function HebyWorkspaceClient(props: HebyWorkspaceClientProps) {
   const {
-    contextRoute, contextLabel, contextDetail, authorityLabel, returnRoute, returnLabel, stream,
+    contextRoute, contextLabel, contextDetail, authorityLabel, returnRoute, returnLabel, stream, pendingCount,
     capabilityView, selection, requestedConversationId,
   } = props;
   /* What is shown as selected is what is sent: one value drives both, and removing it ends both. */
@@ -100,6 +103,8 @@ export function HebyWorkspaceClient(props: HebyWorkspaceClientProps) {
     onNavigate: (route) => router.push(route),
   });
 
+  const conversations = useHebyConversationList(conversation.conversationId);
+
   /*
    * Voice attaches through the one shared binding, to the one runtime the shell mounts. The
    * workspace does not own a microphone and cannot open one — it renders whatever the binding
@@ -113,6 +118,7 @@ export function HebyWorkspaceClient(props: HebyWorkspaceClientProps) {
       authorityLabel={authorityLabel}
       returnLabel={returnLabel}
       stream={stream}
+      pendingCount={pendingCount}
       /*
        * Leaving is a PRESENTATION transition, routed through the same planner the rail control
        * uses, so both exits behave identically. It ends no conversation, deletes nothing, and
@@ -120,16 +126,19 @@ export function HebyWorkspaceClient(props: HebyWorkspaceClientProps) {
        */
       onClose={() => operate("rail")}
       userTurnAction={(content) => <HebyOriginationAffordance goal={content} />}
-      headerAction={
-        <>
-          <HebyConversations
-            currentId={conversation.conversationId}
-            disabled={conversation.busy}
-            onSelect={conversation.onSelectConversation}
-          />
-          <HebyMyRequests />
-        </>
-      }
+      history={(close) => (
+        <HebyHistoryPanel
+          conversations={conversations}
+          currentId={conversation.conversationId}
+          busy={conversation.busy}
+          returnLabel={returnLabel}
+          onSelect={conversation.onSelectConversation}
+          onNew={conversation.onNewConversation}
+          onBack={() => operate("rail")}
+          onDone={close}
+        />
+      )}
+      headerAction={<HebyMyRequests />}
       selection={
         report ? (
           <HebySelectedReport

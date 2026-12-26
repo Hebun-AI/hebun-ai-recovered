@@ -23,11 +23,12 @@ evidence of the redeploy, and the exact fault inside it is **not proven**. The h
 
 ## Limits
 
-- A redeploy started by hand on the hosting dashboard reported no deployment event on 2026-12-25. The workflow is started by
-  hand then.
+- A redeploy started by hand on the hosting dashboard adds a new success status to the existing GitHub deployment, seen on
+  2026-12-25, so it should start the workflow too. That has not been observed yet; starting it by hand always works.
 - When `main` already holds a newer commit, a difference is left to that commit's run. If that deployment fails, start the workflow
   by hand.
-- The cache setting depends on the host giving the build its `VERCEL_ENV`. The first production build log shows whether it did.
+- The cache setting depends on the host giving the build its `VERCEL_ENV`. It did on 2026-12-26; if that ever stops, the cache is
+  back without a word and only the live check stands.
 - The check reports; it does not roll back. GitHub may send nobody a mail for a run that a deployment started.
 - It sees the stylesheets of the public pages, which today are the stylesheets of the whole application. Scripts are not compared.
   A test fails when a source file other than the root layout imports a stylesheet or a font.
@@ -36,15 +37,15 @@ evidence of the redeploy, and the exact fault inside it is **not proven**. The h
 
 - Phase: LIVE-CSS-1
 - Owner: `apps/dashboard/scripts/ci/live-css.mjs` with `apps/dashboard/next.config.ts`
-- Reached state: VERIFIED
+- Reached state: PRODUCTION-ACCEPTED
 - Implementation commit: 01e6138c
 - Verification level: V2 — the production build and the boundary test of every workflow
-- Verification evidence: `apps/dashboard/tests/ci-quality-gates-1/live-css.ts` (an old colour, a missing rule, another order and an unknown or unlinked stylesheet are refused, and so is a deployment that replaces a matching one; an unreachable page or an absent build is no pass; the setting per environment) and `apps/dashboard/tests/ci-quality-gates-1/workflow-firewall.ts`; the continuity test, three other tests that read the build setup, tsc, eslint and a production build pass. The step of the workflow, run word for word in a Linux container, found both live stylesheets equal: no false alarm. An independent review left no open finding. The workflow itself has not run on GitHub
+- Verification evidence: `apps/dashboard/tests/ci-quality-gates-1/live-css.ts` (an old colour, a missing rule, another order and an unknown or unlinked stylesheet are refused, and so is a deployment that replaces a matching one; an unreachable page or an absent build is no pass; the setting per environment) and `apps/dashboard/tests/ci-quality-gates-1/workflow-firewall.ts`; the continuity test, three other tests that read the build setup, tsc, eslint and a production build pass. The step of the workflow, run word for word in a Linux container, found both live stylesheets equal: no false alarm. An independent review left no open finding. The full suite passed on a9eb1d49 (1198 passed, 0 failed, 2 excluded). On pull requests the workflow is green without comparing anything, because a preview deployment ends it first; only a production run is evidence
 - Test environment: local macOS and a Linux container, Node 24; the check itself also read the public pages of the live site; no provider and no database
-- Deployment evidence: N/A — not deployed
-- Production acceptance evidence: N/A — not deployed
+- Deployment evidence: GitHub Production deployment 8861279980 of merge commit 85edc27f, success, 2026-12-26. Workflow run 51942761228 checked out that commit, built it clean and reported two live stylesheets equal; a second clean build on macOS agreed
+- Production acceptance evidence: 2026-12-26, deployment 8861279980: the live stylesheets equal a clean build twice over (workflow run 51942761228 and a local build). The Director read `⨯ turbopackFileSystemCacheForBuild` in the build log of that deployment; it compiled in 10.6 s. Landing, sign-in, home and Heby were seen at 375 px, and landing, sign-in and Heby at desktop width, without a console error
 - Deferred risks: STALE-BUILD-CACHE-1 (DEFERRED)
-- Director approvals: preparing this change, 2026-12-25. Local commit, push and pull request, 2026-12-25. Merge and production deploy are NOT approved.
+- Director approvals: preparing this change, local commit, push and pull request, 2026-12-25. Merge and production deploy, and closing the phase after these checks, 2026-12-26.
 
 ## Weekly three questions
 

@@ -16,11 +16,12 @@
  * rendered; no secret can reach this layer because none is ever passed to it.
  */
 
-import { Sparkles, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { HebySourceEvidenceGroup } from "@/features/heby-runtime";
 import type { RetrievalEvidenceSet } from "@/features/knowledge-retrieval";
 import { HebyEvidenceNotRetained, HebyEvidencePanel } from "./heby-evidence";
 import { HebySourceEvidencePanel } from "./heby-source-evidence";
+import { HebyMark } from "./heby-visualizer";
 import { HebyMarkdown } from "./heby-markdown";
 import type { ProvenanceBadge, ProvenanceTone } from "./heby-provenance";
 import { splitModelDiagnostics } from "./heby-provenance";
@@ -166,7 +167,7 @@ export function HebyBubble({ turn }: { turn: HebyTurnView }) {
           className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full border border-highlight/25 bg-highlight/10 text-highlight"
           aria-hidden="true"
         >
-          <Sparkles className="size-3.5" />
+          <HebyMark className="size-3.5" />
         </span>
         <div className="min-w-0 flex-1 border-l border-highlight/15 pl-4">
           {/* HEBY-TRUTH-UX-REPAIR-1 — the answer's Markdown, rendered as elements; never as HTML. */}
@@ -343,7 +344,7 @@ export function HebyTurnList({
             className="inline-flex size-7 shrink-0 items-center justify-center rounded-full border border-highlight/25 bg-highlight/10 text-highlight"
             aria-hidden="true"
           >
-            <Sparkles className="size-3.5 motion-safe:animate-pulse" />
+            <HebyMark className="size-3.5 motion-safe:animate-pulse" />
           </span>
           Heby is responding…
         </li>
