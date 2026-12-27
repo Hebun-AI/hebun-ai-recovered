@@ -109,6 +109,11 @@ export type TaskGrantWriteResult =
   | { readonly status: "recorded"; readonly grant: TaskGrantRecord }
   | { readonly status: "refused"; readonly reason: TaskGrantWriteRefusal };
 
+/** `withdrawn` counts what did end when another permission of the same work could not be ended. */
+export type TaskGrantWithdrawResult =
+  | { readonly status: "withdrawn"; readonly grants: readonly TaskGrantRecord[] }
+  | { readonly status: "refused"; readonly reason: TaskGrantWriteRefusal; readonly withdrawn: number };
+
 /** What a person chooses from. Titles are for the person; only the reference is stored. */
 export interface TaskGrantCandidate {
   readonly ref: string;

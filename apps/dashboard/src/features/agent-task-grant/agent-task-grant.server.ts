@@ -22,7 +22,7 @@ import { readEffectiveAgentMandate } from "@/features/agent-mandate/read-agent-m
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import { recordGovernanceEventWithin } from "@/features/governance-audit/governance-decision-audit.server";
 import { readTaskGrantCharges, readTaskGrantLastUsage } from "@/features/governance-audit/task-grant-charges.server";
-import { resolveGovernanceAuthority, type GovernanceAuthorityResolution } from "@/features/governance-decision/authority-read.server";
+import { readGovernanceAuthority, resolveGovernanceAuthority, type GovernanceAuthorityResolution } from "@/features/governance-decision/authority-read.server";
 import { writeGovernanceDecisionWithin } from "@/features/governance-decision/decision-authority.server";
 import { validateJustification } from "@/features/governance-decision/persistence.server";
 import {
@@ -57,10 +57,11 @@ import {
   type TaskGrantRunRefusal,
   type TaskGrantState,
   type TaskGrantWriteRefusal,
+  type TaskGrantWithdrawResult,
   type TaskGrantWriteResult,
 } from "./contracts";
 import { readDraftOrigin } from "./draft-origin.server";
-import { readLatestTaskGrant } from "./read-task-grant.server";
+import { readLatestTaskGrant, readLatestTaskGrantsOfWork } from "./read-task-grant.server";
 
 export interface TaskGrantDeps {
   readonly getDb?: () => ControlPlaneDatabase | null;
@@ -97,8 +98,18 @@ const isUniqueViolation = (error: unknown): boolean => {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const isUuid = (value: unknown): value is string => typeof value === "string" && UUID.test(value);
 
-const authorityOf = (tenant: TenantContext, deps: TaskGrantDeps) =>
-  (deps.resolveAuthority ?? ((t: TenantContext) => resolveGovernanceAuthority(t, { getDb: deps.getDb })))(tenant);
+/**
+ * The person's authority. The shared resolution answers a failed read as "no authority"; here the two are told
+ * apart, because telling the real authority that they have none would keep them from withdrawing again. An
+ * organization with an authority on record that the resolution did not see was not read. Throws then.
+ */
+async function authorityOf(tenant: TenantContext, deps: TaskGrantDeps): Promise<GovernanceAuthorityResolution> {
+  const resolved = await (deps.resolveAuthority ?? ((t: TenantContext) => resolveGovernanceAuthority(t, { getDb: deps.getDb })))(tenant);
+  if (resolved.authorized || resolved.bootstrapDecisionId !== null) return resolved;
+  const known = await readGovernanceAuthority(tenant, { getDb: deps.getDb });
+  if (known.status !== "read" || known.authority.bootstrap) throw new Error("The Governance authority could not be read.");
+  return resolved;
+}
 
 /* ═══ THE RECORDS — what the named references resolve to now, or nothing at all ═══════════════════ */
 
@@ -259,14 +270,13 @@ export async function readTaskGrantPanel(
     );
     if (reviews.status !== "read") return { status: "unavailable" };
     const accepted = inService.filter((artifact) => reviews.states[artifact.id]?.decision === "accepted");
-    /* ponytail: one small read per accepted draft; batch it when an organization holds hundreds. */
-    const offered = await Promise.all(
-      accepted.map(async ({ id, currentRevision }) => {
-        const { artifact, revision } = await resolveWorkArtifactReference(tenant, formatWorkArtifactRef(id, currentRevision), { getDb: deps.getDb });
-        if (!artifact || !revision) throw new Error("An accepted draft could not be read for the panel.");
-        return sendable(artifact.title, revision.content) && (await readDraftOrigin(db, tenant.tenantId, revision)) !== null;
-      }),
-    );
+    /* One at a time: the comparison can be slow, and it must not hold every connection a withdrawal needs. */
+    const offered: boolean[] = [];
+    for (const { id, currentRevision } of accepted) {
+      const { artifact, revision } = await resolveWorkArtifactReference(tenant, formatWorkArtifactRef(id, currentRevision), { getDb: deps.getDb });
+      if (!artifact || !revision) throw new Error("An accepted draft could not be read for the panel.");
+      offered.push(sendable(artifact.title, revision.content) && (await readDraftOrigin(db, tenant.tenantId, revision)) !== null);
+    }
     const candidates: TaskGrantCandidate[] = [
       ...(universe ?? [])
         .filter((record) => sendable(record.title, record.statement ?? ""))
@@ -323,7 +333,12 @@ export interface GrantTaskDataInput {
   readonly observedGrantRevision: unknown;
 }
 
-export type WithdrawTaskDataInput = Pick<GrantTaskDataInput, "workItemId" | "agentId" | "justification" | "observedGrantRevision">;
+export interface WithdrawTaskDataInput {
+  readonly workItemId: unknown;
+  /** One agent, or null for every agent that has a permission on this work item. */
+  readonly agentId: unknown;
+  readonly justification: unknown;
+}
 
 type Scope = Pick<TaskGrantRecord, "includeRole" | "roleMandateId" | "inputRefs" | "notBefore" | "notAfter" | "maxCalls" | "maxCostMicroUsd">;
 
@@ -352,14 +367,60 @@ export function grantTaskData(tenant: TenantContext | null, input: GrantTaskData
   return writeRevision(tenant, "active", input, (now) => parseScope(input, now), deps);
 }
 
-export function withdrawTaskData(tenant: TenantContext | null, input: WithdrawTaskDataInput, deps: TaskGrantDeps = {}): Promise<TaskGrantWriteResult> {
-  return writeRevision(tenant, "withdrawn", input, () => null, deps);
+/**
+ * Ends a permission. It reads the grant table and the person's authority, nothing else: no draft, no Knowledge,
+ * no agent, no model, and nothing the person must have loaded first. It needs no observed revision, because
+ * ending whatever is in force can only narrow; when somebody writes at the same moment it asks again.
+ */
+export async function withdrawTaskData(
+  tenant: TenantContext | null,
+  input: WithdrawTaskDataInput,
+  deps: TaskGrantDeps = {},
+): Promise<TaskGrantWithdrawResult> {
+  assertServerOnly();
+  const { workItemId, justification } = input;
+  const withdrawOne = async (agentId: unknown): Promise<TaskGrantWriteResult> => {
+    let result: TaskGrantWriteResult = { status: "refused", reason: "concurrent-grant-change" };
+    for (let attempt = 0; attempt < 5 && result.status === "refused" && result.reason === "concurrent-grant-change"; attempt += 1) {
+      result = await writeRevision(tenant, "withdrawn", { workItemId, agentId, justification }, () => null, deps);
+    }
+    return result;
+  };
+
+  let agentIds: readonly unknown[] = [input.agentId];
+  if (input.agentId === null) {
+    const db = resolveDbOrNull(deps);
+    if (!tenant?.tenantId || !tenant.userId) return { status: "refused", reason: "unauthenticated", withdrawn: 0 };
+    if (!isUuid(workItemId)) return { status: "refused", reason: "invalid-grant", withdrawn: 0 };
+    if (!db) return { status: "refused", reason: "persistence-unavailable", withdrawn: 0 };
+    try {
+      /* Asked before the list, so the answer tells a person without authority nothing about it. */
+      if (!(await authorityOf(tenant, deps)).authorized) return { status: "refused", reason: "not-the-governance-authority", withdrawn: 0 };
+      const now = (deps.now ?? (() => new Date()))();
+      agentIds = (await readLatestTaskGrantsOfWork(db, tenant.tenantId, workItemId))
+        .filter((grant) => ["in-force", "not-started"].includes(taskGrantStanding(grant, now)))
+        .map((grant) => grant.agentId);
+    } catch {
+      return { status: "refused", reason: "persistence-unavailable", withdrawn: 0 };
+    }
+  }
+
+  const grants: TaskGrantRecord[] = [];
+  let failure: TaskGrantWriteRefusal | null = null;
+  /* Every one is tried: a failure on one agent never keeps another's permission in force. */
+  for (const agentId of agentIds) {
+    const result = await withdrawOne(agentId);
+    if (result.status === "recorded") grants.push(result.grant);
+    else if (result.reason !== "no-active-grant") failure = result.reason;
+  }
+  if (failure) return { status: "refused", reason: failure, withdrawn: grants.length };
+  return grants.length > 0 ? { status: "withdrawn", grants } : { status: "refused", reason: "no-active-grant", withdrawn: 0 };
 }
 
 async function writeRevision(
   tenant: TenantContext | null,
   nextState: TaskGrantState,
-  input: WithdrawTaskDataInput,
+  input: WithdrawTaskDataInput & Partial<Pick<GrantTaskDataInput, "observedGrantRevision">>,
   scopeAt: (now: Date) => Scope | null,
   deps: TaskGrantDeps,
 ): Promise<TaskGrantWriteResult> {
@@ -391,7 +452,7 @@ async function writeRevision(
     return await db.transaction(async (rawTx) => {
       const tx = rawTx as unknown as ControlPlaneDatabase;
       const latest = await readLatestTaskGrant(tx, person.tenantId, workItemId, agentId);
-      if (observedGrantRevision !== (latest?.grantRevision ?? null)) throw new Abort("stale-grant-revision");
+      if (nextState === "active" && observedGrantRevision !== (latest?.grantRevision ?? null)) throw new Abort("stale-grant-revision");
       if (nextState === "withdrawn" && latest?.state !== "active") throw new Abort("no-active-grant");
       /* A withdrawal CARRIES FORWARD what it ends; it can never name another record or a later time. */
       const body = scope ?? latest!;

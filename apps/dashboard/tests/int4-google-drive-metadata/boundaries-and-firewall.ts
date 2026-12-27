@@ -70,6 +70,12 @@ function main(): void {
     const withFetch = collect("src").filter((f) =>
       /(?<![\w.])fetch\b|globalThis\.fetch\b/.test(codeOnly(withoutStrings(read(f)))),
     );
+    const panel = codeOnly(read("src/components/layout/heby/agent-task-grant-panel.tsx"));
+    assert.deepEqual(
+      [[...panel.matchAll(/\bfetch\b(?!:)/g)].length, [...panel.matchAll(/\bsend\(([^,]*),/g)].map((m) => m[1])],
+      [2, ['"/api/agent-task-grant/withdraw"']],
+      "the grant panel's only request goes to Hebun's own withdrawal route",
+    );
 
     /*
      * ── AMENDED BY GITHUB-2: THE CLAIM IS PER PROVIDER ─────────────────────
@@ -119,6 +125,11 @@ function main(): void {
          * repository with unlisted outbound HTTP, which is the exact thing this pin exists to deny.
          */
         "src/features/action-execution-live/resend-email-transport.server.ts",
+        /*
+         * AGENT-TASK-GRANT-1 — not outbound: the browser asks Hebun's own server to end a permission. Named because
+         * the detector sees `fetch`, and pinned below to that one same-origin address.
+         */
+        "src/components/layout/heby/agent-task-grant-panel.tsx",
         /*
          * AEO-1-PROD-DELIVERY-1 — authentication mail names `globalThis.fetch` once, as the base of
          * a wrapper it hands the Resend transport above so a failed send can report its HTTP status.

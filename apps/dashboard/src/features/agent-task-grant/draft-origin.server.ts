@@ -39,19 +39,52 @@ async function recordedOrigin(db: Reader, tenantId: string, revision: Revision):
 
 const bare = (text: SQLWrapper) => sql`regexp_replace(${text}, '\\s+', '', 'g')`;
 
-export async function readDraftOrigin(db: Reader, tenantId: string, revision: Revision): Promise<DraftOrigin> {
+const COMPARISON_LIMIT_MS = 10_000;
+
+/**
+ * One comparison at a time in this process: several slow ones together would take every database connection. Each
+ * has a time limit, so a stuck one cannot hold the others back; past it the origin is unread and this throws.
+ */
+let turn: Promise<unknown> = Promise.resolve();
+export function readDraftOrigin(
+  db: Pick<ControlPlaneDatabase, "transaction">,
+  tenantId: string,
+  revision: Revision,
+  limitMs = COMPARISON_LIMIT_MS,
+): Promise<DraftOrigin> {
+  const mine = turn.then(async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    /* The database ends a slow statement itself; the timer is for a connection that no longer answers. */
+    const silent = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("The draft comparison did not answer.")), limitMs * 2 + 1_000);
+    });
+    const traced = db.transaction(async (tx) => {
+      await tx.execute(sql.raw(`set local statement_timeout = ${Math.trunc(limitMs)}`));
+      return traceOrigin(tx, tenantId, revision, Date.now() + limitMs);
+    });
+    return Promise.race([traced, silent]).finally(() => clearTimeout(timer));
+  });
+  turn = mine.catch(() => undefined);
+  return mine;
+}
+
+async function traceOrigin(db: Reader, tenantId: string, revision: Revision, deadline: number): Promise<DraftOrigin> {
   /*
    * Filing a text does not make it a person's. Every earlier revision a person's text may have been edited from,
    * and every stored text it repeats (spacing aside), must be verified too, and so must whatever THOSE rest on.
    * A model text nobody filed counts as well.
    * ponytail: compares against the tenant's stored texts one draft at a time; store a normalized digest when that is slow.
    */
+  const inTime = () => {
+    if (Date.now() > deadline) throw new Error("The draft comparison took too long.");
+  };
   const pending: Revision[] = [revision];
   const seen = new Set<string>();
   for (let next = pending.pop(); next; next = pending.pop()) {
     const key = `${next.artifactId}/${next.revisionNo}`;
     if (seen.has(key)) continue;
     seen.add(key);
+    inTime();
     if ((await recordedOrigin(db, tenantId, next)) === null) return null;
     if (next.authoredByActorType !== "human") continue;
     const same = bare(sql`${next.content}::text`);
@@ -73,7 +106,10 @@ export async function readDraftOrigin(db: Reader, tenantId: string, revision: Re
       .select({ id: messages.id })
       .from(messages)
       .where(and(eq(messages.tenantId, tenantId), eq(messages.origin, "model"), sql`${bare(messages.content)} = ${same}`));
-    for (const { id } of repeated) if ((await readTaskGrantOfMessage(db, tenantId, id)) === null) return null;
+    for (const { id } of repeated) {
+      inTime();
+      if ((await readTaskGrantOfMessage(db, tenantId, id)) === null) return null;
+    }
   }
   return recordedOrigin(db, tenantId, revision);
 }

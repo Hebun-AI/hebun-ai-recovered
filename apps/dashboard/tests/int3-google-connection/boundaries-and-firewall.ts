@@ -661,6 +661,8 @@ function main(): void {
       [
         CALLBACK,
         START,
+        /* AGENT-TASK-GRANT-1 — a person's own withdrawal, decided by session and Governance authority; no machine door. */
+        "src/app/api/agent-task-grant/withdraw/route.ts",
         /* COMMERCIAL-ACTIVATION-1 — Stripe's webhook: a machine door authenticated by its signature, named not matched. */
         "src/app/api/billing/stripe/webhook/route.ts",
         "src/app/api/integrations/github/setup/route.ts",
@@ -687,7 +689,15 @@ function main(): void {
     );
     /* COMMERCIAL-ACTIVATION-1: Stripe delivers webhooks by POST, so that ONE route is the exception, pinned by name. */
     const STRIPE_WEBHOOK = "src/app/api/billing/stripe/webhook/route.ts";
-    for (const route of routes.filter((r) => r !== STRIPE_WEBHOOK)) {
+    /* AGENT-TASK-GRANT-1: a person's withdrawal changes state, so it is POST, and refuses another site before the session. */
+    const GRANT_WITHDRAWAL = "src/app/api/agent-task-grant/withdraw/route.ts";
+    {
+      const code = read(GRANT_WITHDRAWAL).replace(/\/\*[\s\S]*?\*\//g, "");
+      assert.ok(/export async function POST/.test(code) && !/export async function (GET|PUT|PATCH|DELETE)/.test(code), "the withdrawal exposes POST only");
+      const [site, session] = [code.indexOf('"sec-fetch-site") !== "same-origin"'), code.indexOf("await resolveTenantContext()")];
+      assert.ok(site > 0 && session > site, "…and refuses another site's request before it reads the session");
+    }
+    for (const route of routes.filter((r) => r !== STRIPE_WEBHOOK && r !== GRANT_WITHDRAWAL)) {
       const code = codeOnly(read(route));
       assert.ok(/export async function GET/.test(code), `${route} must expose only GET`);
       assert.ok(!/export async function (POST|PUT|PATCH|DELETE)/.test(code), `${route} must not mutate over POST`);

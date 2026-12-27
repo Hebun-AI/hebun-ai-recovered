@@ -383,6 +383,8 @@ function main(): void {
       /* P6-4 (D7, D9) — the 08:00 standing research tick: its own bearer secret, inert while research-schedule is off. */
       /* P5-5 — the Monday agent-task tick. */ "src/app/api/standing-agent-task/scan/route.ts",
       "src/app/api/standing-research/scan/route.ts",
+      /* AGENT-TASK-GRANT-1 — a person's own withdrawal, decided by session and Governance authority; no machine door. */
+      "src/app/api/agent-task-grant/withdraw/route.ts",
       /* COMMERCIAL-ACTIVATION-1 — Stripe's webhook, authenticated by signature; not an R4A route. */
       "src/app/api/billing/stripe/webhook/route.ts",
     ].sort();

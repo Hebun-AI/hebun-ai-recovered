@@ -7,7 +7,9 @@
  *
  * It holds no writer and reads no content. Server-only.
  */
+import { and, eq } from "drizzle-orm";
 import type { ControlPlaneDatabase } from "@/db/client.server";
+import { agentTaskDataGrants } from "@/db/schema/agent-task-data-grant";
 import { readTaskGrantCharges } from "@/features/governance-audit/task-grant-charges.server";
 import { estimateModelCostUsd } from "@/features/heby-provider-ops/model-cost";
 import type { ModelGenerationRequest } from "@/features/heby-runtime/contracts";
@@ -21,6 +23,15 @@ export async function taskGrantAdmits(
   ref: TaskGrantRef,
   costMicroUsd: number,
 ): Promise<boolean> {
+  /*
+   * A new revision names the one it ends, and that foreign key waits for this row lock. So a withdrawal and an
+   * admission have an order: once the withdrawal is recorded, no call is admitted, and none is halfway through.
+   */
+  await db
+    .select({ id: agentTaskDataGrants.id })
+    .from(agentTaskDataGrants)
+    .where(and(eq(agentTaskDataGrants.tenantId, tenantId), eq(agentTaskDataGrants.id, ref.grantId)))
+    .for("update");
   /* Read after the lock was waited for, so a grant that ended during the wait is over. */
   const grant = await readNamedGrantInForce(db, tenantId, ref, new Date());
   if (!grant || !Number.isSafeInteger(costMicroUsd) || costMicroUsd < 1) return false;

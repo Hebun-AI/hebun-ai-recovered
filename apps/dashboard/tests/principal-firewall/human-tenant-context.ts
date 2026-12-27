@@ -359,6 +359,9 @@ function main(): void {
   assert.deepEqual(
     routes.sort(),
     [
+      /* AGENT-TASK-GRANT-1 — a HUMAN door, not a machine one: the signed-in person's own withdrawal, session and
+       * Governance authority resolved on the server. Not a server action, because those wait in line. */
+      "src/app/api/agent-task-grant/withdraw/route.ts",
       /* COMMERCIAL-ACTIVATION-1 — Stripe's webhook: a machine door authenticated by its signature, named not matched. */
       "src/app/api/billing/stripe/webhook/route.ts",
       "src/app/api/integrations/github/setup/route.ts",

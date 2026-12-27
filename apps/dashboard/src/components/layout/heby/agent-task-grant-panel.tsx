@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import {
   grantAgentTaskDataAction,
   readAgentTaskGrantPanelAction,
-  withdrawAgentTaskDataAction,
 } from "@/app/(dashboard)/heby/work-state-origination-actions";
 import {
   MAX_TASK_GRANT_CALLS,
@@ -14,6 +13,7 @@ import {
   type TaskGrantPanel,
   type TaskGrantRunRefusal,
   type TaskGrantStanding,
+  type TaskGrantWithdrawResult,
   type TaskGrantWriteRefusal,
   type TaskGrantWriteResult,
 } from "@/features/agent-task-grant/contracts";
@@ -64,15 +64,102 @@ const usd = (microUsd: number): string => `$${(microUsd / 1_000_000).toFixed(2)}
 const field = "rounded-md border border-border bg-surface p-1.5 text-xs text-fg-primary";
 const COSTS_MICRO_USD = [50_000, 100_000, 250_000, 500_000, 1_000_000] as const;
 
+/** Between the click and the answer nothing else is waited for; after this long the person is told it is unknown. */
+const WITHDRAW_TIMEOUT_MS = 15_000;
+
+/** A plain request, never a server action: those wait in line behind a running model call or a slow list. */
+export async function requestTaskGrantWithdrawal(
+  input: { readonly workItemId: string; readonly agentId: string | null; readonly justification: string },
+  send: typeof fetch = fetch,
+): Promise<string> {
+  try {
+    const response = await send("/api/agent-task-grant/withdraw", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+      signal: AbortSignal.timeout(WITHDRAW_TIMEOUT_MS),
+    });
+    const result = (await response.json()) as TaskGrantWithdrawResult;
+    if (result.status === "withdrawn") {
+      const { length } = result.grants;
+      return `You withdrew ${length === 1 ? "the permission" : `${length} permissions`}. No new model call starts under ${
+        length === 1 ? "it" : "them"
+      }. A call that had already started cannot be called back; its draft, if one comes, waits for review.`;
+    }
+    const sentence = TASK_GRANT_WRITE_WORDING[result.reason];
+    if (!sentence) throw new Error("Not an answer from Hebun.");
+    return result.withdrawn > 0 ? `${result.withdrawn} withdrawn, but at least one other could not be. Withdraw again.` : sentence;
+  } catch {
+    return "The request did not complete, so Hebun cannot say whether the permission ended. Withdraw it again; that is always safe.";
+  }
+}
+
+/** Shown without reading anything first, so no list, model call or failed read can hide it. */
+export function TaskGrantWithdraw({
+  workItemId,
+  agentId,
+  label,
+  onSettled,
+}: {
+  readonly workItemId: string;
+  readonly agentId: string | null;
+  readonly label: string;
+  /** Told what the person was told, for a caller that may remove this control when it reads again. */
+  readonly onSettled?: (message: string) => void;
+}) {
+  const [justification, setJustification] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  return (
+    <div data-task-grant-withdraw={agentId ? "agent" : "work"} className="space-y-1.5">
+      <textarea
+        value={justification}
+        onChange={(event) => setJustification(event.target.value)}
+        placeholder="Reason (at least 24 characters)"
+        aria-label={`Reason: ${label}`}
+        rows={2}
+        disabled={asking}
+        className={`w-full ${field}`}
+      />
+      <Button
+        type="button"
+        size="sm"
+        disabled={asking || justification.trim().length < 24}
+        onClick={async () => {
+          setAsking(true);
+          setMessage(null);
+          const told = await requestTaskGrantWithdrawal({ workItemId, agentId, justification });
+          setMessage(told);
+          setAsking(false);
+          onSettled?.(told);
+        }}
+      >
+        {label}
+      </Button>
+      {message ? (
+        <p role="status" className="text-fg">
+          {message}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /** Mount with a key of the work item and agent, so one agent's choices never carry over to another. */
 export function AgentTaskGrantPanel({
   workItemId,
   agentId,
   agentName,
+  refresh,
+  onWithdrawn,
 }: {
   readonly workItemId: string;
   readonly agentId: string;
   readonly agentName: string;
+  /** Changes when a permission of this work was withdrawn elsewhere on the page; the panel then reads again. */
+  readonly refresh: number;
+  /** Raises `refresh`, so every panel of this work reads again. */
+  readonly onWithdrawn: () => void;
 }) {
   const [panel, setPanel] = useState<TaskGrantPanel | null>(null);
   const [includeRole, setIncludeRole] = useState(false);
@@ -92,12 +179,16 @@ export function AgentTaskGrantPanel({
     return () => {
       live = false;
     };
-  }, [workItemId, agentId]);
+  }, [workItemId, agentId, refresh]);
 
   if (panel === null) return <p className="text-fg-muted">Reading this task’s data permission…</p>;
   if (panel.status === "refused") return null;
   if (panel.status === "unavailable") {
-    return <p className="text-fg-secondary">This task’s data permission could not be read right now. This is unknown, not absent.</p>;
+    return (
+      <p className="text-fg-secondary">
+        This task’s data permission could not be read right now. This is unknown, not absent. You can still withdraw it above.
+      </p>
+    );
   }
 
   const { grant, standing, usage, lastCall, role, candidates, knowledgeRead, withheldDrafts } = panel;
@@ -165,22 +256,15 @@ export function AgentTaskGrantPanel({
         )}
 
         {grant?.state === "active" ? (
-          <>
-            {reason}
-            <Button
-              type="button"
-              size="sm"
-              disabled={pending || !reasonOk}
-              onClick={() =>
-                write(
-                  () => withdrawAgentTaskDataAction({ workItemId, agentId, justification, observedGrantRevision }),
-                  `You withdrew the permission. ${agentName} is not asked to draft or revise this work here until it is given again.`,
-                )
-              }
-            >
-              Withdraw permission
-            </Button>
-          </>
+          <TaskGrantWithdraw
+            workItemId={workItemId}
+            agentId={agentId}
+            label={`Withdraw ${agentName}’s permission`}
+            onSettled={(told) => {
+              setMessage(told);
+              onWithdrawn();
+            }}
+          />
         ) : null}
 
         {standing === "in-force" ? null : (
@@ -254,7 +338,7 @@ export function AgentTaskGrantPanel({
               {refs.length > 0 ? `, ${refs.map(titleOf).join(", ")}` : ""}. Nothing else from your workspace. Each call sets aside its
               highest possible cost, estimated from list prices, before it is sent.
             </p>
-            {grant?.state === "active" ? null : reason}
+            {reason}
             <Button
               type="button"
               size="sm"

@@ -24,6 +24,19 @@ records sent, for at most 24 hours, within a call and a cost limit.
   the audit row of its call and the grant. A missing, doubled or different record blocks the draft; a failed read is
   reported as a failed read. Every agent draft older than grants is therefore blocked. No draft is changed or deleted, and
   the panel says how many accepted drafts are not offered.
+- **Withdrawing does not depend on the draft list** (ATG1-DRAFT-SCAN-1). A control at the top of the work card ends every agent's
+  permission for that work. It is there as soon as the card is, before the card reads anything, and stays when the agents, drafts, Knowledge or the
+  panel cannot be read. The server reads only the grant table and the person's Governance authority. An unreadable authority is reported
+  as unreadable, not as missing. Draft comparisons run one at a time in a process, so they never take every database
+  connection. It needs no loaded revision: when two people write at once it asks again. If one agent's permission cannot
+  be ended, the others still are, and the person is told. The request goes to `/api/agent-task-grant/withdraw`, not to a server action, because a browser
+  sends the server actions of one tab one at a time, so a withdrawal would have waited for the running model call.
+- **What a withdrawal does to calls:**
+  - Not yet admitted: refused, whatever was read before. Admission and withdrawal take the same grant row, so once a
+    withdrawal is recorded no call is admitted. A withdrawal can wait for one admission, a short database step without a
+    model call.
+  - Already admitted: it cannot be called back. The provider has, or is about to get, the request; there is no retry and
+    no second request. Its charge stays counted, its answer is filed as a draft, and that draft waits for a person's review.
 - The panel sits beside the existing assign and revise controls. Nothing is preselected.
 
 What stays: the organization's own authorization, its withdrawal, the platform policy, the processor attestation and the
@@ -32,6 +45,8 @@ A grant widens no action an agent may take.
 
 ## Existing tests that changed, and why
 
+- Twelve censuses name the withdrawal route. Two of them also pin it: POST only, another site refused before the session
+  is read, and the panel's only request goes to that address.
 - 66 files pin the migration count, the newest migration or the release digest: 94 to 95, digest `47d4ee3a…`.
 - Census files name the new table, its human-only check, the new seam and the new audit reader.
 - Bite-proof anchors and source pins in `apf5-egress-continuity`, `ap3-dispatch-safety-cap`, `agent-execution-1`, `heby-workflow-1`,
@@ -59,10 +74,18 @@ A grant widens no action an agent may take.
   text that may not be shared. An unchanged copy, or any revision of the unverified draft itself, stays blocked.
 - A person's draft stops being sendable if a model later returns exactly the same text outside a grant. It fails closed.
 - Comparing texts reads every stored text of the organization at least once per accepted draft a person wrote, and
-  again for each earlier or matching text (ATG1-DRAFT-SCAN-1). With tens of
-  thousands of long messages the panel, and with it the withdraw button, can take seconds or fail. A grant ends within 24
-  hours, and withdrawing the organization's own authorization still stops every call. Withdrawing a grant must stop
-  depending on this comparison before production (Director decision 2026-12-27); it does today.
+  again for each earlier or matching text. Comparisons wait for one another within a server process, for all
+  organizations, so many open panels make a grant or a run that names a draft wait: measured in the review with 20,000
+  long messages, about 7 seconds behind eight panels. One comparison is ended after 10 to 21 seconds and the
+  draft counts as unread: the panel, the grant or the run is refused as unavailable. Withdrawing does not wait for any
+  of this. A stored digest of each text would remove the cost.
+- Withdrawing still needs a database connection and the person's browser. When every connection stays taken, it
+  is refused after some seconds as unavailable, the permission stays in force, and the person must ask again. Browsers
+  that do not send `Sec-Fetch-Site` (Safari before 16.4) cannot withdraw.
+- The control is on the card of a selected, in-service work item. For a retired item, or when the page cannot read its
+  work items, there is no control; the permission still ends by itself within 24 hours, and the organization's own
+  authorization can be withdrawn at any time.
+- A panel that was open in another tab or window shows the old state until it is read again. The server decides.
 - An accepted draft written under one grant and named in another travels as it was accepted. The first grant's records are
   not checked again at that moment.
 - Work that never had a grant is unchanged: its revision still follows the organization's own authorization, which covers
@@ -87,11 +110,11 @@ Release order, failure cases and rollback: `hebun-agent-task-grant-1-release-pla
 - Reached state: VERIFIED
 - Implementation commit: THIS COMMIT
 - Verification level: V3 — authority, schema, external model disclosure and tenant isolation change
-- Verification evidence: the full suite on the final source, 1202 passed, 0 failed, 2 excluded by the released manifest, in five parallel copies. `tests/agent-task-grant-1/` runs the real gate, admission and transport over a real database with a captured network: 24 requests read as bytes, and concurrent requests stopped at the call and the cost limit. 55 guards were removed one at a time in a separate copy and each removal failed that test; the script is not in the repository. tsc, eslint and the production build are clean. The panel was rendered with invented data at 390 px. An independent review found one high, two medium and three low findings: the high one (another author's unaccepted draft could be revised under a grant) and the shared-budget one are fixed and tested, the wording is corrected, and the rest are listed under Limits. A second review confirmed the fixes. A new reviewer then read the whole final change: nothing blocked a commit; granted Knowledge missing from the draft's evidence, a failed read recorded as an absence, and a too wide test exception were fixed, and the suite, the removals and the build were run again on that source. The same reviewer confirmed those fixes. The draft-origin check was added after the first local commit, 816dcf29, on the Director's decision, and the counts above are from the source with that check: 1200 passed in the parallel run, and the two backup drills that need pg_dump 18 passed when run again with it on the path. An independent reviewer of that check showed that text blocked as an agent's draft passed when a person filed it again; copies, edits and copies of edits are now blocked, and the reviewer confirmed that nothing in the code blocks a push
+- Verification evidence: the full suite on the final source, 1202 passed, 0 failed, 2 excluded by the released manifest, in five parallel copies. `tests/agent-task-grant-1/` runs the real gate, admission and transport over a real database with a captured network: 24 requests read as bytes, and concurrent requests stopped at the call and the cost limit. 55 guards were removed one at a time in a separate copy and each removal failed that test; the script is not in the repository. tsc, eslint and the production build are clean. The panel was rendered with invented data at 390 px. An independent review found one high, two medium and three low findings: the high one (another author's unaccepted draft could be revised under a grant) and the shared-budget one are fixed and tested, the wording is corrected, and the rest are listed under Limits. A second review confirmed the fixes. A new reviewer then read the whole final change: nothing blocked a commit; granted Knowledge missing from the draft's evidence, a failed read recorded as an absence, and a too wide test exception were fixed, and the suite, the removals and the build were run again on that source. The same reviewer confirmed those fixes. The draft-origin check was added after the first local commit, 816dcf29, on the Director's decision, and the counts above are from the source with that check: 1200 passed in the parallel run, and the two backup drills that need pg_dump 18 passed when run again with it on the path. An independent reviewer of that check showed that text blocked as an agent's draft passed when a person filed it again; copies, edits and copies of edits are now blocked, and the reviewer confirmed that nothing in the code blocks a push. Withdrawal was then separated from the draft comparison (ATG1-DRAFT-SCAN-1), and these counts replace the ones above. Full suite: 1184 passed and 18 failed, all 18 because lists of routes and network callers did not name the new route and its control. The lists were corrected without changing the product source, and the 18, every changed test and every test that reads the test folder passed on the corrected tree, 165 in all; one of them, `github4-repository-activity/bite-proofs`, timed out once for an unknown reason and passed when run alone. The other tests were not repeated. 72 guards removed one at a time, each removal caught; 38 requests read as bytes. Tested for withdrawal: every other record unreadable, authority unreadable, one of two failing, three calls held at the provider, a call halfway through admission, twelve calls against four withdrawals, granting at the same moment, five panels comparing 2,000 long messages, a blocked and a silent database connection, another site, another organization, a member without authority. An independent reviewer found that a full connection pool told the real authority they had none, that several panels could take every connection, and that a stuck comparison would hold up all later ones; all three are fixed, and the reviewer confirmed that the risk may be closed and nothing blocks a push. After that confirmation one deadline check, which the reviewer had asked for, was added inside a loop; it has no test of its own. Not checked: a real browser and session
 - Test environment: local macOS, Node 24, throwaway PostgreSQL 18 clusters with locale C, a captured network instead of the provider; no model call and no production access
 - Deployment evidence: N/A — not deployed
 - Production acceptance evidence: N/A — not deployed
-- Deferred risks: ATG1-PROD-MIGRATION-1 (DEFERRED); ATG1-OTHER-DOORS-1 (DEFERRED); ATG1-TEST1-COUNT-1 (DEFERRED); ATG1-OWN-DRAFT-1 (CLOSED); ATG1-DRAFT-SCAN-1 (DEFERRED); ATG1-HUMAN-COPY-1 (DEFERRED)
+- Deferred risks: ATG1-PROD-MIGRATION-1 (DEFERRED); ATG1-OTHER-DOORS-1 (DEFERRED); ATG1-TEST1-COUNT-1 (DEFERRED); ATG1-OWN-DRAFT-1 (CLOSED); ATG1-DRAFT-SCAN-1 (CLOSED); ATG1-HUMAN-COPY-1 (DEFERRED)
 - Director approvals: development in a separate worktree and free local tests, 2026-12-27. Local commit on `feat/agent-task-grant-1`, 2026-12-27. Push of 816dcf29 and 3837c61c together, 2026-12-27. Pull request, production migration, merge and release are separate gates.
 
 ## Weekly three questions

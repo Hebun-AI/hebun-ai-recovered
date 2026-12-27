@@ -13,9 +13,8 @@ production at once, so the migration must be complete and verified before the me
 
 ## Before anything reaches production
 
-- **Withdrawing a grant must not depend on the draft comparison (ATG1-DRAFT-SCAN-1).** Today the panel shows the withdraw
-  button only after every accepted draft was compared, so a slow or failed comparison hides it. Fixed and tested first;
-  until then steps 3 to 6 do not start.
+- **Withdrawing a grant does not depend on the draft comparison (ATG1-DRAFT-SCAN-1).** Release only a branch head that
+  contains `/api/agent-task-grant/withdraw`; 3837c61c does not.
 - **816dcf29 is never released by itself.** It was pushed only together with its fix 3837c61c. The pull request is opened
   from the branch head and merged as a squash, so that 816dcf29 is never a commit on `main` that can be deployed.
 

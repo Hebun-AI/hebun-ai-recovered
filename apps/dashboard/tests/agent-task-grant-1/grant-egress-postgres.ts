@@ -16,6 +16,7 @@
  *  10  content drafts: only the granted Knowledge travels, never the whole public universe
  *  11  a failed read is recorded as a failed read
  *  12  a draft's own origin: one written outside a grant, or under a wider one, or of unproven origin, never leaves
+ *  13  withdrawing: needs no list, no loaded panel and no model; holds against running calls, load and races
  */
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -58,6 +59,8 @@ import { authorizeExternalAiDisclosure } from "../../src/features/external-ai-da
 import { resolvePublicKnowledgeEvidence, type PublicKnowledgeDeps } from "../../src/features/heby-answer/knowledge-evidence.server";
 import type { KnowledgeSourceRecord } from "../../src/features/knowledge/contracts";
 import type { DurableKnowledgeRepository } from "../../src/features/knowledge/durable-knowledge-repository.server";
+import { eq, getTableName } from "drizzle-orm";
+import { readDraftOrigin } from "../../src/features/agent-task-grant/draft-origin.server";
 import { messages } from "../../src/db/schema/conversation";
 import { decisionRecords } from "../../src/db/schema/governance";
 import { workArtifacts, workArtifactRevisions } from "../../src/db/schema/work-artifact";
@@ -257,8 +260,11 @@ async function main(): Promise<void> {
     /* ═══ THE NETWORK SEAM ═══════════════════════════════════════════════════════════════════════ */
     const sent: string[] = [];
     let reply = "Feature list: audit trail; human review.";
+    /* A provider that has the request and has not answered yet. */
+    let provider: Promise<void> = Promise.resolve();
     const fetchImpl: FetchLike = async (_url, init) => {
       sent.push(init.body);
+      await provider;
       return { ok: true, status: 200, json: async () => ({ id: `msg_${sent.length}`, model: MODEL, content: [{ type: "text", text: reply }], stop_reason: "end_turn", usage: { input_tokens: 900, output_tokens: 40, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } }) };
     };
     const live = () => createLiveClaudeTransport({ apiKey: "sk-fake-grant", spendBudget: createLiveSpendBudget(999), fetchImpl });
@@ -493,17 +499,17 @@ async function main(): Promise<void> {
     const ended = await give(w8, engineer);
     await runs("8 in force", () => assign(w8, engineer));
     const withdraw = async (workItemId: string, agentId: string, ctx = acme) =>
-      withdrawTaskData(ctx, { workItemId, agentId, justification: WHY, observedGrantRevision: await latest(workItemId, agentId) }, grantDeps);
-    assert.deepEqual(await withdraw(w8, engineer, member), { status: "refused", reason: "not-the-governance-authority" });
+      withdrawTaskData(ctx, { workItemId, agentId, justification: WHY }, grantDeps);
+    assert.deepEqual(await withdraw(w8, engineer, member), { status: "refused", reason: "not-the-governance-authority", withdrawn: 0 });
     const withdrawn = await withdraw(w8, engineer);
-    assert.ok(withdrawn.status === "recorded" && withdrawn.grant.state === "withdrawn" && withdrawn.grant.notAfter === ended.notAfter, "8: a withdrawal carries the scope forward");
+    assert.ok(withdrawn.status === "withdrawn" && withdrawn.grants[0]!.state === "withdrawn" && withdrawn.grants[0]!.notAfter === ended.notAfter, "8: a withdrawal carries the scope forward");
     await stays("8 withdrawn", () => assign(w8, engineer), "task-grant-withdrawn");
     assert.deepEqual(await atGate(refOf(ended)), REFUSED, "8: the grant that was withdrawn");
     /* Asked alone, before any limit is counted: a class the organization itself allows is refused too. */
     const alone = await authorizeExternalAiDisclosure({ tenantId: acme.tenantId, actorUserId: acme.userId, purpose: "assistance", dataClasses: ["conversation"], taskGrant: refOf(ended) }, true, MODEL, db);
     assert.notEqual(alone.disposition, "authorized", "8: authorization itself refuses a withdrawn grant");
-    assert.deepEqual(await atGate(refOf((withdrawn as { grant: TaskGrantRecord }).grant)), REFUSED, "8: nor its withdrawal row");
-    assert.deepEqual(await withdraw(w8, engineer), { status: "refused", reason: "no-active-grant" });
+    assert.deepEqual(await atGate(refOf((withdrawn as { grants: readonly TaskGrantRecord[] }).grants[0]!)), REFUSED, "8: nor its withdrawal row");
+    assert.deepEqual(await withdraw(w8, engineer), { status: "refused", reason: "no-active-grant", withdrawn: 0 });
 
     /* Revising after a change request is the same permission: the agent's own draft, and nothing wider. */
     const wr = await work();
@@ -581,9 +587,10 @@ async function main(): Promise<void> {
     assert.ok(!content.includes("complete set of Knowledge") && content.includes("a person selected"), "10: the model is told the same");
 
     /* ═══ 11 · A FAILED READ IS NOT AN ABSENCE ═══════════════════════════════════════════════════ */
-    const without = (table: unknown) => new Proxy(handle.db, {
+    const without = (table: unknown, db: typeof handle.db = handle.db): typeof handle.db => new Proxy(db, {
       get(target, key) {
         const value = Reflect.get(target, key) as unknown;
+        if (key === "transaction") return (run: (tx: typeof handle.db) => unknown) => target.transaction((tx) => run(without(table, tx as unknown as typeof handle.db)) as Promise<unknown>);
         if (key !== "select") return typeof value === "function" ? value.bind(target) : value;
         return (...args: unknown[]) => {
           const query = (value as (...a: unknown[]) => { from: (t: unknown) => unknown }).apply(target, args);
@@ -777,6 +784,203 @@ async function main(): Promise<void> {
     assert.ok(unread.status === "refused" && unread.reason === "task-grant-unavailable", "12: an unreadable origin is not an unverified one");
     assert.ok(!sent.slice(sentBefore).some((body) => /CANARY-WIDE/.test(body)), "12: no text of a draft written outside a grant ever left under one");
 
+    /* ═══ 13 · WITHDRAWING ═══════════════════════════════════════════════════════════════════════ */
+    const end = (workItemId: string, agentId: string | null, ctx: TenantContext | null = acme, over: object = {}) =>
+      withdrawTaskData(ctx, { workItemId, agentId, justification: WHY }, { ...grantDeps, ...over });
+    const states = async (workItemId: string) =>
+      (await rows<{ agent_id: string; state: string }>(`select distinct on (agent_id) agent_id, state from agent_task_data_grants where work_item_id = $1 order by agent_id, grant_revision desc`, [workItemId]))
+        .map((row) => `${row.agent_id === engineer ? "engineer" : "writer"}:${row.state}`).sort();
+
+    /* Nothing but the grant and the person's authority is read: every other record may be unreadable. */
+    const w13 = await work();
+    const accepted13 = await draft(acme, "Thirteenth", "An accepted text for thirteen.", true);
+    await give(w13, engineer, { inputRefs: [accepted13.ref] });
+    const readTables = new Set<string>();
+    const broken = (target: typeof handle.db): typeof handle.db => new Proxy(target, {
+      get(db0, key) {
+        const value = Reflect.get(db0, key) as unknown;
+        if (key === "transaction") return (run: (tx: typeof handle.db) => unknown) => db0.transaction((tx) => run(broken(tx as unknown as typeof handle.db)) as Promise<unknown>);
+        if (key !== "select") return typeof value === "function" ? value.bind(db0) : value;
+        return (...args: unknown[]) => {
+          const query = (value as (...a: unknown[]) => { from: (t: unknown) => unknown }).apply(db0, args);
+          return { from: (t: unknown) => {
+            const name = getTableName(t as Parameters<typeof getTableName>[0]);
+            if (/artifact|message|conversation|knowledge|mandate|^agents$|audit/.test(name)) throw new Error(`${name} read failed`);
+            readTables.add(name);
+            return query.from(t);
+          } };
+        };
+      },
+    }) as typeof handle.db;
+    const allBroken = { getDb: () => broken(handle.db), knowledge: new Proxy({}, { get() { throw new Error("Knowledge read failed"); } }) };
+    assert.equal((await readTaskGrantPanel(acme, { workItemId: w13, agentId: engineer }, { ...grantDeps, ...allBroken })).status, "unavailable", "13: the panel and its lists cannot be read");
+    const blind = await end(w13, null, acme, allBroken);
+    assert.ok(blind.status === "withdrawn" && blind.grants.length === 1, `13: and the permission still ends: ${JSON.stringify(blind)}`);
+    assert.ok(readTables.has("agent_task_data_grants"), "13: the probe saw the reads");
+    await stays("13 after it", () => assign(w13, engineer), "task-grant-withdrawn");
+
+    /* Who, where and how many. */
+    const [w13b, w13c, w13d0] = [await work(), await work(), await work()];
+    for (const [w, a] of [[w13b, engineer], [w13b, writer], [w13c, engineer]] as const) await give(w, a);
+    const refusedAs = (reason: string) => ({ status: "refused", reason, withdrawn: 0 });
+    assert.deepEqual(await end(w13b, null, null), refusedAs("unauthenticated"));
+    assert.deepEqual(await end(w13b, null, member), refusedAs("not-the-governance-authority"));
+    assert.deepEqual(await end(w13d0, null, member), refusedAs("not-the-governance-authority"), "13: and is not told whether there was one");
+    assert.deepEqual(await end(w13b, null, globex), refusedAs("no-active-grant"), "13: another organization's authority finds nothing");
+    assert.deepEqual(await end(w13b, engineer, globex), refusedAs("no-active-grant"));
+    assert.deepEqual(await withdrawTaskData(acme, { workItemId: w13b, agentId: undefined, justification: WHY }, grantDeps), refusedAs("invalid-grant"), "13: a missing agent is not every agent");
+    assert.deepEqual(await withdrawTaskData(acme, { workItemId: w13b, agentId: null, justification: "short" }, grantDeps), refusedAs("justification-required"));
+    assert.deepEqual(await states(w13b), ["engineer:active", "writer:active"], "13: no refusal changed anything");
+    /* The same agent's longer history on other work, already ended, does not hide the permission of this one. */
+    const elsewhere13 = await work();
+    for (let i = 0; i < 15; i += 1) await give(elsewhere13, engineer);
+    assert.equal((await end(elsewhere13, null)).status, "withdrawn");
+    const all = await end(w13b, null);
+    assert.ok(all.status === "withdrawn" && all.grants.length === 2);
+    assert.deepEqual([await states(w13b), await states(w13c)], [["engineer:withdrawn", "writer:withdrawn"], ["engineer:active"]], "13: every agent of this work, and no other work");
+    assert.deepEqual(await end(w13b, null), refusedAs("no-active-grant"), "13: repeating it is safe");
+
+    /* An authority that could not be read is not an absent one: the person is told to try again, not that they may not. */
+    await give(w13b, engineer);
+    for (const agentId of [null, engineer]) {
+      assert.deepEqual(await end(w13b, agentId, acme, { getDb: () => without(decisionRecords) }), refusedAs("persistence-unavailable"), "13: an unreadable authority");
+    }
+    assert.equal((await readTaskGrantPanel(acme, { workItemId: w13b, agentId: engineer }, { ...grantDeps, getDb: () => without(decisionRecords) })).status, "unavailable");
+
+    /* A failure on one agent is reported and does not keep the other's permission alive. */
+    await give(w13b, writer);
+    let transactions = 0;
+    const once = new Proxy(handle.db, { get(target, key) {
+      const value = Reflect.get(target, key) as unknown;
+      if (key === "transaction" && (transactions += 1) === 1) return async () => { throw new Error("connection lost"); };
+      return typeof value === "function" ? value.bind(target) : value;
+    } }) as typeof handle.db;
+    assert.deepEqual(await end(w13b, null, acme, { getDb: () => once }), { status: "refused", reason: "persistence-unavailable", withdrawn: 1 });
+    assert.equal((await states(w13b)).filter((state) => state.endsWith("withdrawn")).length, 1);
+    assert.equal((await end(w13b, null)).status, "withdrawn");
+
+    /* A CALL THAT IS RUNNING. The request is with the provider; three at once, as many as one process can hold. */
+    const running = [await work(), await work(), await work()];
+    for (const w of running) await give(w, engineer);
+    let answer = () => {};
+    provider = new Promise<void>((resolve) => { answer = resolve; });
+    const reached = async (label: string, done: () => boolean | Promise<boolean>) => {
+      for (let i = 0; i < 400; i += 1) { if (await done()) return; await new Promise((wake) => setTimeout(wake, 25)); }
+      assert.fail(`${label}: not reached`);
+    };
+    const beforeRunning = sent.length;
+    let answered = 0;
+    const calls = running.map((w) => assign(w, engineer).finally(() => { answered += 1; }));
+    await reached("13 three calls at the provider", () => sent.length === beforeRunning + 3);
+    for (const w of running) assert.equal((await end(w, null)).status, "withdrawn", "13: a running call does not delay the withdrawal");
+    assert.equal(answered, 0, "13: the calls were still running when the permission had ended");
+    const second = await atGate(refOf((await rows<TaskGrantRecord>(`select id as "grantId", work_item_id as "workItemId", agent_id as "agentId" from agent_task_data_grants where work_item_id = $1 and state = 'active'`, [running[0]]))[0]!));
+    assert.deepEqual(second, REFUSED, "13: no second call starts beside the running one");
+    answer();
+    provider = Promise.resolve();
+    for (const result of await Promise.all(calls)) assert.equal(result.status, "prepared", "13: what was already sent is answered, and its draft is filed");
+    assert.equal(sent.length, beforeRunning + 3, "13: a running call sends nothing more");
+    for (const w of running) {
+      assert.equal(await n(`select count(*)::int n from audit_log where action = 'external-ai.disclosure.authorized' and metadata->'taskGrant'->>'workItemId' = $1`, [w]), 1, "13: one charge for one call");
+      await stays("13 after the running call", () => assign(w, engineer), "task-grant-withdrawn");
+    }
+
+    /* BETWEEN the seam's read of the grant and the gate: resolved as in force, then withdrawn, then asked. */
+    const w13d = await work();
+    await give(w13d, engineer);
+    const late = depsFor(acme);
+    const lateRun = () => assignWorkDraft(
+      { workItemId: w13d, agentId: engineer, prompt: "List them.", title: "Late", artifactType: "operational-plan" },
+      { ...late, preparation: { ...late.preparation, generate: async (request: ModelGenerationRequest, d: Parameters<typeof generateHebyModelAnswer>[1]) => {
+        assert.equal((await end(w13d, engineer)).status, "withdrawn");
+        return generateHebyModelAnswer(request, { ...d, ...gate });
+      } } } as unknown as AssignWorkDraftDeps,
+    ) as ReturnType<typeof assign>;
+    await stays("13 withdrawn just before the gate", lateRun, "not-prepared:DATA_USE_NOT_AUTHORIZED");
+
+    /* INSIDE the admission: whichever holds the grant's row first is first. A half-admitted call delays the withdrawal. */
+    const w13e = await work();
+    const g13e = await give(w13e, engineer);
+    let admit = () => {};
+    const paused = new Promise<void>((resolve) => { admit = resolve; });
+    let admitting = false;
+    const order: string[] = [];
+    const slowGate = generateHebyModelAnswer(
+      { correlationId: randomUUID(), tenantId: acme.tenantId, systemInstructions: hebunInstruction("sys"), userPrompt: "ping", evidence: [], modelId: "", maxOutputTokens: 0 },
+      { ...gate, recordDisclosure: async (e, d) => { admitting = true; await paused; order.push("admitted"); return gate.recordDisclosure!(e, d); }, transport: live(), disclosure: { tenantId: acme.tenantId, actorUserId: acme.userId, purpose: "assistance", dataClasses: ["conversation"], taskGrant: refOf(g13e) } },
+    );
+    await reached("13 an admission halfway", () => admitting);
+    const waiting = end(w13e, engineer).then((result) => { order.push("withdrawn"); return result; });
+    await reached("13 the withdrawal waits for the row", async () => (await n(`select count(*)::int n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)) > 0).catch((error) => { admit(); throw error; });
+    admit();
+    assert.equal((await slowGate).status, "generated");
+    assert.equal((await waiting).status, "withdrawn");
+    assert.deepEqual(order, ["admitted", "withdrawn"], "13: no call is admitted after a withdrawal was recorded");
+    assert.deepEqual(await atGate(refOf(g13e)), REFUSED);
+
+    /* AT THE SAME MOMENT: twelve calls, four withdrawals. The calls admitted first are the only ones ever sent. */
+    const w13f = await work();
+    const g13f = await give(w13f, engineer, { maxCalls: 10 });
+    const beforeRace = sent.length;
+    const racing = Array.from({ length: 12 }, () => atGate(refOf(g13f)));
+    await reached("13 the first of twelve is sent", () => sent.length > beforeRace);
+    const ending = await Promise.all(Array.from({ length: 4 }, () => end(w13f, engineer).then((r) => (r.status === "refused" ? r.reason : r.status))));
+    const sentAtEnd = await n(`select count(*)::int n from audit_log where action = 'external-ai.disclosure.authorized' and metadata->'taskGrant'->>'grantId' = $1`, [g13f.grantId]);
+    const raced = await Promise.all(racing);
+    assert.deepEqual(ending.sort(), ["no-active-grant", "no-active-grant", "no-active-grant", "withdrawn"], "13: one withdrawal is recorded, however many ask");
+    const charges = await n(`select count(*)::int n from audit_log where action = 'external-ai.disclosure.authorized' and metadata->'taskGrant'->>'grantId' = $1`, [g13f.grantId]);
+    assert.equal(sent.length - beforeRace, charges, "13: every request sent was admitted and charged");
+    assert.equal(charges, sentAtEnd, "13: and none was admitted after the withdrawal was recorded");
+    assert.ok(charges >= 1 && raced.filter((r) => r.state === "generated").length === charges, "13: the calls that were first are answered");
+    assert.deepEqual(await Promise.all(Array.from({ length: 8 }, () => atGate(refOf(g13f)))), Array(8).fill(REFUSED), "13: eight more at once, none starts");
+
+    /* Giving and withdrawing at once: the withdrawal asks again and never answers that it lost a race. */
+    const w13g = await work();
+    await give(w13g, engineer);
+    const again13 = await input(w13g, engineer);
+    const [, ...ends] = await Promise.all([grantTaskData(acme, again13, grantDeps), end(w13g, engineer), end(w13g, engineer), end(w13g, engineer)]);
+    assert.ok(ends.every((r) => r.status === "withdrawn" || r.reason === "no-active-grant"), JSON.stringify(ends));
+
+    /* MUCH DATA: the comparison the panel makes is slow, and the withdrawal does not wait for it. */
+    const w13h = await work();
+    const g13h = await give(w13h, engineer);
+    const typed13 = await draft(acme, "Typed by a person", "A text nobody else wrote, thirteen.", true);
+    const [bulkConversation] = await rows<{ id: string }>(`insert into conversations (tenant_id) values ($1) returning id`, [acme.tenantId]);
+    await setup.query(
+      `insert into messages (tenant_id, conversation_id, role, content, origin) select $1, $2, 'assistant', (select string_agg(md5(g::text || i::text), ' ') from generate_series(1, 120) i), 'model' from generate_series(1, 2000) g`,
+      [acme.tenantId, bulkConversation!.id],
+    );
+    let listed = false;
+    /* Five panels at once, more than the process has connections. */
+    const panels = Array.from({ length: 5 }, () => readTaskGrantPanel(acme, { workItemId: w13h, agentId: engineer }, grantDeps));
+    const slowPanel = Promise.race(panels).then((panel13) => { listed = true; return panel13; });
+    await new Promise((wake) => setTimeout(wake, 100));
+    let comparing = 0;
+    await reached("13 a comparison is running", async () => (comparing = await n(`select count(*)::int n from pg_stat_activity where datname = current_database() and state = 'active' and pid <> pg_backend_pid() and query like '%regexp_replace%'`)) > 0);
+    assert.equal(comparing, 1, "13: one comparison at a time");
+    const startedAt = Date.now();
+    assert.equal((await end(w13h, null)).status, "withdrawn");
+    const took = Date.now() - startedAt;
+    assert.equal(listed, false, "13: the list was still being compared when the permission had ended");
+    assert.ok(took < 2_000, `13: withdrawing beside 2,000 long messages took ${took} ms`);
+    assert.deepEqual(await atGate(refOf(g13h)), REFUSED);
+    const slow = await slowPanel;
+    assert.ok(slow.status === "read" && slow.candidates.some((c) => c.ref === typed13.ref), "13: and the list is still right");
+    await setup.query(`delete from messages where conversation_id = $1`, [bulkConversation!.id]);
+    assert.ok((await Promise.all(panels)).every((p) => p.status === "read"), "13: every panel is answered");
+
+    /* A STUCK COMPARISON ends by itself, is an error and never an origin, and the next one runs. */
+    const [byHand13] = await handle.db.select().from(workArtifactRevisions).where(eq(workArtifactRevisions.content, "A text nobody else wrote, thirteen."));
+    const origin13 = (db: Pick<typeof handle.db, "transaction">, limitMs?: number) => readDraftOrigin(db, acme.tenantId, byHand13!, limitMs);
+    await setup.query("begin; lock table messages in access exclusive mode");
+    const stuck = origin13(handle.db, 1_000).then(() => "read", () => "failed");
+    assert.equal(await Promise.race([stuck, new Promise((wake) => setTimeout(() => wake("still waiting"), 2_200))]), "failed", "13: the database ends a blocked comparison, before the timer would");
+    await setup.query("rollback");
+    const silent = origin13({ transaction: () => new Promise<never>(() => {}) }, 100).then(() => "read", () => "failed");
+    const after = origin13(handle.db);
+    assert.equal(await Promise.race([silent, new Promise((wake) => setTimeout(() => wake("still waiting"), 5_000))]), "failed", "13: a connection that never answers ends");
+    assert.equal(await after, "person", "13: and the comparison behind it still runs");
+
     /* ═══ 9 · THE OTHER AUTHORITIES STILL WIN ════════════════════════════════════════════════════ */
     const w9 = await work();
     const live9 = await give(w9, writer);
@@ -794,7 +998,7 @@ async function main(): Promise<void> {
     const callers = (readdirSync(root, { recursive: true }) as string[])
       .filter((f) => /\.tsx?$/.test(f) && /\b(grantTaskData|withdrawTaskData)\b/.test(readFileSync(path.join(root, f), "utf8")))
       .sort();
-    assert.deepEqual(callers, ["app/(dashboard)/heby/work-state-origination-actions.ts", "features/agent-task-grant/agent-task-grant.server.ts"], "no agent, schedule or model path reaches the writer");
+    assert.deepEqual(callers, ["app/(dashboard)/heby/work-state-origination-actions.ts", "app/api/agent-task-grant/withdraw/route.ts", "features/agent-task-grant/agent-task-grant.server.ts"], "no agent, schedule or model path reaches the writer");
 
     assert.equal(networkCalls, 0, "no real network");
     finished = true;

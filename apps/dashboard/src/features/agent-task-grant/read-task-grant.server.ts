@@ -50,6 +50,16 @@ export async function readLatestTaskGrant(
   return row ? toTaskGrantRecord(row) : null;
 }
 
+/** The latest revision for EVERY agent that ever had a grant for this work item. Reads the grant table alone. */
+export async function readLatestTaskGrantsOfWork(reader: Reader, tenantId: string, workItemId: string): Promise<readonly TaskGrantRecord[]> {
+  const rows = await reader
+    .select()
+    .from(agentTaskDataGrants)
+    .where(and(eq(agentTaskDataGrants.tenantId, tenantId), eq(agentTaskDataGrants.workItemId, workItemId)))
+    .orderBy(desc(agentTaskDataGrants.grantRevision));
+  return rows.filter((row, index) => rows.findIndex((other) => other.agentId === row.agentId) === index).map(toTaskGrantRecord);
+}
+
 /** One grant row by id, whatever its state; null when this tenant has none. */
 export async function readTaskGrantById(reader: Reader, tenantId: string, grantId: string): Promise<TaskGrantRecord | null> {
   const [row] = await reader
