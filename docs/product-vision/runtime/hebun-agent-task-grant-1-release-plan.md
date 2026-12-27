@@ -11,6 +11,14 @@ two triggers. It changes no existing table and no row.
 schema: every assignment and revision of agent work is refused until the table exists. A merge to `main` deploys to
 production at once, so the migration must be complete and verified before the merge.
 
+## Before anything reaches production
+
+- **Withdrawing a grant must not depend on the draft comparison (ATG1-DRAFT-SCAN-1).** Today the panel shows the withdraw
+  button only after every accepted draft was compared, so a slow or failed comparison hides it. Fixed and tested first;
+  until then steps 3 to 6 do not start.
+- **816dcf29 is never released by itself.** It was pushed only together with its fix 3837c61c. The pull request is opened
+  from the branch head and merged as a squash, so that 816dcf29 is never a commit on `main` that can be deployed.
+
 ## Order
 
 1. Push the branch, open the pull request, wait for the required checks (`quick`, `targeted`, `full-suite`).

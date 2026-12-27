@@ -51,14 +51,18 @@ A grant widens no action an agent may take.
 - The person's instruction is sent as written.
 - A draft made under a grant can be revised only under a grant for the same work item and agent that names at least the
   same records and the same role revision. After a narrower grant, retire it and ask for a new draft: an open draft blocks a new one.
-- **A person vouches for a new draft.** Model text copied into a NEW draft with any change beyond spacing, and without
-  naming a model message, counts as that person's; Hebun cannot tell. An unchanged copy, or any revision of an unverified
-  draft, stays blocked. A person must then accept the draft and name it in a grant before it travels.
+- **Data leak risk: model text a person changes and files again (ATG1-HUMAN-COPY-1).** An older agent draft can hold text
+  from the organization's wider context. If a person copies it into a NEW draft with any change beyond spacing, even one
+  character, and names no model message, Hebun records it as that person's text and cannot tell that it is not. Once a
+  person accepts that draft and names it in a grant, the wider text can reach the external model. Nothing in the code
+  stops this; the only protection is the person who writes, accepts and names the draft, so that person must read it for
+  text that may not be shared. An unchanged copy, or any revision of the unverified draft itself, stays blocked.
 - A person's draft stops being sendable if a model later returns exactly the same text outside a grant. It fails closed.
 - Comparing texts reads every stored text of the organization at least once per accepted draft a person wrote, and
   again for each earlier or matching text (ATG1-DRAFT-SCAN-1). With tens of
   thousands of long messages the panel, and with it the withdraw button, can take seconds or fail. A grant ends within 24
-  hours, and withdrawing the organization's own authorization still stops every call.
+  hours, and withdrawing the organization's own authorization still stops every call. Withdrawing a grant must stop
+  depending on this comparison before production (Director decision 2026-12-27); it does today.
 - An accepted draft written under one grant and named in another travels as it was accepted. The first grant's records are
   not checked again at that moment.
 - Work that never had a grant is unchanged: its revision still follows the organization's own authorization, which covers
@@ -87,8 +91,8 @@ Release order, failure cases and rollback: `hebun-agent-task-grant-1-release-pla
 - Test environment: local macOS, Node 24, throwaway PostgreSQL 18 clusters with locale C, a captured network instead of the provider; no model call and no production access
 - Deployment evidence: N/A — not deployed
 - Production acceptance evidence: N/A — not deployed
-- Deferred risks: ATG1-PROD-MIGRATION-1 (DEFERRED); ATG1-OTHER-DOORS-1 (DEFERRED); ATG1-TEST1-COUNT-1 (DEFERRED); ATG1-OWN-DRAFT-1 (CLOSED); ATG1-DRAFT-SCAN-1 (DEFERRED)
-- Director approvals: development in a separate worktree and free local tests, 2026-12-27. Local commit on `feat/agent-task-grant-1`, 2026-12-27. Push, pull request, production migration and release are separate gates.
+- Deferred risks: ATG1-PROD-MIGRATION-1 (DEFERRED); ATG1-OTHER-DOORS-1 (DEFERRED); ATG1-TEST1-COUNT-1 (DEFERRED); ATG1-OWN-DRAFT-1 (CLOSED); ATG1-DRAFT-SCAN-1 (DEFERRED); ATG1-HUMAN-COPY-1 (DEFERRED)
+- Director approvals: development in a separate worktree and free local tests, 2026-12-27. Local commit on `feat/agent-task-grant-1`, 2026-12-27. Push of 816dcf29 and 3837c61c together, 2026-12-27. Pull request, production migration, merge and release are separate gates.
 
 ## Weekly three questions
 
