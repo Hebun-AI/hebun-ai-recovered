@@ -981,6 +981,29 @@ async function main(): Promise<void> {
     assert.equal(await Promise.race([silent, new Promise((wake) => setTimeout(() => wake("still waiting"), 5_000))]), "failed", "13: a connection that never answers ends");
     assert.equal(await after, "person", "13: and the comparison behind it still runs");
 
+    /* MANY SHORT READS: no single one is slow, so only the deadline between them ends the comparison, in either loop. */
+    for (const many of ["repeated messages", "filed texts"]) {
+      let reads = 0;
+      const answer = async (table: unknown, joined: boolean) => {
+        reads += 1;
+        await new Promise((wake) => setTimeout(wake, 20));
+        if (joined) return [{ grantId: g13h.grantId, content: "x" }];
+        if (table === workArtifactRevisions) return many === "filed texts" && reads === 1 ? Array.from({ length: 500 }, (_, i) => ({ ...byHand13!, revisionNo: 1_000 + i })) : [];
+        return many === "repeated messages" ? Array.from({ length: 500 }, () => ({ id: randomUUID() })) : [];
+      };
+      const short = { execute: async () => {}, select: () => ({ from: (table: unknown) => ({
+        where: () => answer(table, false),
+        innerJoin: () => ({ where: () => ({ limit: () => answer(table, true) }) }),
+      }) }) };
+      const began = Date.now();
+      const ended = await origin13({ transaction: (run: (tx: never) => unknown) => run(short as never) } as never, 300).then(() => "read", (error: Error) => error.message);
+      assert.equal(ended, "The draft comparison took too long.", `13: ${many}: the deadline ends it, not the timer, and it is never an origin`);
+      assert.ok(Date.now() - began < 1_500, `13: ${many}: near the limit`);
+      const readsAtEnd = reads;
+      await new Promise((wake) => setTimeout(wake, 150));
+      assert.ok(reads === readsAtEnd && reads > 2, `13: ${many}: nothing keeps reading after it ended`);
+    }
+
     /* ═══ 9 · THE OTHER AUTHORITIES STILL WIN ════════════════════════════════════════════════════ */
     const w9 = await work();
     const live9 = await give(w9, writer);

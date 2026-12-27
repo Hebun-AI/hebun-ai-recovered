@@ -18,6 +18,16 @@ production at once, so the migration must be complete and verified before the me
 - **816dcf29 is never released by itself.** It was pushed only together with its fix 3837c61c. The pull request is opened
   from the branch head and merged as a squash, so that 816dcf29 is never a commit on `main` that can be deployed.
 
+## Acceptance criteria of the pull request
+
+The pull request names these, and it is not merged until each has a recorded result.
+
+- **Withdrawing in a real browser with a signed-in session.** On a test database with invented data, no model call and
+  no production data: a signed-in Governance authority gives a permission and withdraws it from the work card; the same
+  works while the lists are still loading and when they fail; a signed-in member without authority is refused. The
+  recorded grant, not only the message on the screen, shows the withdrawal. Status: PENDING.
+- The required checks `quick`, `targeted` and `full-suite` pass on the head commit.
+
 ## Order
 
 1. Push the branch, open the pull request, wait for the required checks (`quick`, `targeted`, `full-suite`).
