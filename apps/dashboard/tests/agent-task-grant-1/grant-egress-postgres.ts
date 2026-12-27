@@ -1,0 +1,649 @@
+/*
+ * AGENT-TASK-GRANT-1 — a person's data permission for ONE agent on ONE work item, proven at the network seam.
+ * Real disposable PostgreSQL, the released writers, the real assignment and preparation seams, the REAL live
+ * Anthropic transport with a captured fetch, the REAL three-authority gate and the REAL dispatch admission.
+ * No network, no credential, synthetic records only.
+ *
+ *   1  closed by default: no grant ⇒ the role is not covered and nothing is sent
+ *   2  who may grant: only a person holding Governance authority; the table refuses a non-human and any change
+ *   3  what may be named: bounds, exact accepted revisions, public Knowledge; everything else is refused
+ *   4  what is sent under a grant: the role, the named records, the instruction — and nothing else
+ *   5  what is recorded: ids and numbers, never text
+ *   6  other agent, other work, other tenant: the grant does not reach them
+ *   7  limits: calls and worst-case cost hold for concurrent requests
+ *   8  withdrawn, expired, superseded, role revised, record revised, Knowledge no longer cleared: nothing is sent
+ *   9  the organization's withdrawal and the operator switch still win over a grant
+ *  10  content drafts: only the granted Knowledge travels, never the whole public universe
+ */
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { Client } from "pg";
+import { createDisposablePostgresHarness } from "../helpers/disposable-postgres";
+import { seedLocalIdentity } from "../helpers/r1-identity-seed";
+import { seedGovernanceAuthority } from "../helpers/agent-mandate-seed";
+import { createControlPlaneDb } from "../../src/db/client.server";
+import { asHumanTenantContext, type TenantContext } from "../../src/features/auth/tenant/tenant-context";
+import { generateHebyModelAnswer } from "../../src/features/heby-model";
+import { createLiveClaudeTransport, type FetchLike } from "../../src/features/heby-model-live/claude-http-transport.server";
+import { createLiveSpendBudget } from "../../src/features/heby-model-live/live-spend-budget.server";
+import { hebunInstruction } from "../../src/features/heby-runtime/instruction-channel";
+import type { ModelGenerationRequest } from "../../src/features/heby-runtime/contracts";
+import { createDurableConversationRepository } from "../../src/features/heby-conversation/durable-conversation-repository.server";
+import { resolveWorkArtifactSource } from "../../src/features/work-artifacts/work-artifact-evidence.server";
+import { createWorkArtifact, retireWorkArtifact, reviseWorkArtifact } from "../../src/features/work-artifacts/write-work-artifacts.server";
+import { readWorkArtifactHistory } from "../../src/features/work-artifacts/read-work-artifacts.server";
+import { formatWorkArtifactRef } from "../../src/features/work-artifacts/artifact-ref";
+import { acceptArtifactRevision, requestArtifactRevisionChanges } from "../../src/features/work-artifact-review/review-revision.server";
+import { createDurableAgentIdentity } from "../../src/features/agent-identity/create-durable-agent-identity.server";
+import { establishAgentMandateWithResponsibility } from "../../src/features/agent-mandate/establish-agent-mandate.server";
+import { recordWorkDomain } from "../../src/features/work-domain/write-work-domain.server";
+import { proposeRecordWorkAction } from "../../src/features/heby-action-inlet/record-work-proposal.server";
+import { approveActionRequest } from "../../src/features/action-authorization/decide-action-request.server";
+import { executeRecordWork } from "../../src/features/governed-internal-action/execute-record-work.server";
+import { declareWorkEvidenceReference } from "../../src/features/organizational-work/write-work.server";
+import { assignWorkDraft, reviseWorkDraft, type AssignWorkDraftDeps } from "../../src/features/agent-work/assign-work-draft.server";
+import { admitAiDispatch } from "../../src/features/ai-dispatch-cap/ai-dispatch-safety-cap.server";
+import { checkTenantIdentityAddresses } from "../../src/features/auth-runtime/identity-address-guard.server";
+import { recordExternalAiDisclosureDecision } from "../../src/features/governance-audit/external-ai-disclosure-audit.server";
+import { recordModelCallUsage } from "../../src/features/governance-audit/model-call-usage-audit.server";
+import {
+  authorizeTenantExternalAiDataUse,
+  withdrawTenantExternalAiDataUse,
+} from "../../src/features/external-ai-data-use/authorize-tenant-external-ai-data-use.server";
+import { authorizeExternalAiDisclosure } from "../../src/features/external-ai-data-use/authorize-external-ai-disclosure.server";
+import { resolvePublicKnowledgeEvidence, type PublicKnowledgeDeps } from "../../src/features/heby-answer/knowledge-evidence.server";
+import type { KnowledgeSourceRecord } from "../../src/features/knowledge/contracts";
+import type { DurableKnowledgeRepository } from "../../src/features/knowledge/durable-knowledge-repository.server";
+import { decisionRecords } from "../../src/db/schema/governance";
+import { workArtifacts, workArtifactRevisions } from "../../src/db/schema/work-artifact";
+import { agentTaskDataGrants } from "../../src/db/schema/agent-task-data-grant";
+import { grantTaskData, readTaskGrantPanel, resolveGrantedTask, withdrawTaskData, type GrantTaskDataInput } from "../../src/features/agent-task-grant/agent-task-grant.server";
+import { worstCaseCostMicroUsd } from "../../src/features/agent-task-grant/task-grant-gate.server";
+import { formatKnowledgeVersionRef, taskGrantStanding, type TaskGrantRecord } from "../../src/features/agent-task-grant/contracts";
+import { appendProcessorAttestation, parseAttestationRecord } from "../../scripts/lib/processor-attestation";
+
+const RECORD_PATH = "docs/product-vision/runtime/hebun-external-ai-data-use-b1b-anthropic-processor-attestation-record.md";
+const MODEL = "claude-haiku-4-5-20251001";
+const ENV = {
+  HEBUN_MODEL_CONNECTIVITY_ENABLED: "true",
+  HEBUN_MODEL_PROVIDER: "claude",
+  HEBUN_MODEL_ID: MODEL,
+  HEBUN_MODEL_CREDENTIAL: "sk-fake-grant",
+  HEBUN_MODEL_MAX_OUTPUT_TOKENS: "200",
+  HEBUN_AI_DISPATCH_CAP_MODEL_PER_TENANT_DAY: "500",
+};
+const WHY = "This task needs exactly these records and nothing else.";
+const ENGINEER_ROLE = "CANARY-ROLE-ENGINEER list product features from records and flag what is unknown.";
+const WRITER_ROLE = "CANARY-ROLE-WRITER write plain introductions from accepted feature lists.";
+
+let networkCalls = 0;
+globalThis.fetch = (() => {
+  networkCalls++;
+  throw new Error("REAL NETWORK REACHED");
+}) as typeof fetch;
+
+interface Seeded {
+  readonly tenantId: string;
+  readonly userId: string;
+  readonly authIdentityId: string;
+  readonly membershipId: string;
+  readonly roleId: string;
+}
+
+async function sessionRow(client: Client, s: Seeded, tag: string): Promise<string> {
+  const row = await client.query<{ id: string }>(
+    `insert into user_session_contexts
+       (auth_identity_id, provider_session_reference_hash, provider_session_reference_digest_version,
+        user_id, active_tenant_id, active_membership_id, membership_version, assurance_level,
+        mfa_verified, authenticated_at, issued_at, last_activity_at, absolute_expires_at, inactivity_expires_at)
+     values ($1, $2, 1, $3, $4, $5, 1, 'aal1', false, now(), now(), now(), now() + interval '1 day', now() + interval '1 hour')
+     returning id`,
+    [s.authIdentityId, createHash("sha256").update(tag).digest("hex"), s.userId, s.tenantId, s.membershipId],
+  );
+  return row.rows[0]!.id;
+}
+
+const contextFor = (s: Seeded, sessionContextId: string): TenantContext =>
+  asHumanTenantContext({
+    tenantId: s.tenantId, userId: s.userId, authIdentityId: s.authIdentityId, membershipId: s.membershipId,
+    membershipVersion: 1, roleId: s.roleId, sessionContextId, provider: "local", assuranceLevel: "aal1",
+    mfaVerified: false, requestId: "atg1-request", authenticatedAt: new Date().toISOString(),
+  });
+
+/* A second person in the same organization, holding no Governance authority. */
+async function addMember(client: Client, tenantId: string, email: string): Promise<Seeded> {
+  const one = async (sql: string, params: unknown[]) => (await client.query<{ id: string }>(sql, params)).rows[0]!.id;
+  const userId = await one(`insert into users (email, name) values ($1, $1) returning id`, [email]);
+  const authIdentityId = await one(
+    `insert into auth_identities (user_id, provider, issuer, subject, status, is_primary, verified_at)
+     values ($1, 'local', 'hebun-local', $2, 'active', true, now()) returning id`,
+    [userId, `local:${email}`],
+  );
+  const roleId = await one(`insert into roles (tenant_id, name, type) values ($1, $2, 'owner') returning id`, [tenantId, `Role ${email}`]);
+  const membershipId = await one(`insert into memberships (tenant_id, user_id, role_id, status) values ($1, $2, $3, 'active') returning id`, [tenantId, userId, roleId]);
+  return { tenantId, userId, authIdentityId, membershipId, roleId };
+}
+
+/* ── Knowledge: one public, one second public, one private, one whose clearance is unknown ── */
+const NODE = { public: "bb000000-0000-4000-8000-000000000001", other: "bb000000-0000-4000-8000-000000000002", private: "bb000000-0000-4000-8000-000000000003", unknown: "bb000000-0000-4000-8000-000000000004", unratified: "bb000000-0000-4000-8000-000000000005", contact: "bb000000-0000-4000-8000-000000000006", rejected: "bb000000-0000-4000-8000-000000000007" } as const;
+const fact = (key: keyof typeof NODE, statement: string): KnowledgeSourceRecord =>
+  ({
+    factId: NODE[key].replace("bb", "aa"), factKey: key, domainKey: "company", scope: "organization", title: `Fact ${key}`, statement,
+    lifecycleStatus: key === "unratified" ? "draft" : "ratified", authorityClass: null, health: null, ratified: key !== "unratified", ratifiedAt: null,
+    ratificationDecisionId: "d", governanceSessionId: null, ratifiedByActorId: null, activeKnowledgeNodeId: NODE[key], effectiveFrom: null,
+    effectiveUntil: null, nextReviewAt: null, knowledgeVersion: 1, factVersion: 1, freshness: "unknown",
+  }) as unknown as KnowledgeSourceRecord;
+const FACTS = [
+  fact("public", "CANARY-KNOWLEDGE-PUBLIC the product keeps an audit trail."),
+  fact("other", "CANARY-KNOWLEDGE-OTHER also public, never named."),
+  fact("private", "CANARY-KNOWLEDGE-PRIVATE margins."),
+  fact("unknown", "CANARY-KNOWLEDGE-UNKNOWN never cleared."),
+  fact("unratified", "CANARY-KNOWLEDGE-UNRATIFIED a draft."),
+  fact("contact", `Write to ${["buyer", "outside-firm.com"].join("@")}.`),
+  fact("rejected", "CANARY-KNOWLEDGE-REJECTED"),
+];
+const cleared = new Map<string, "allowed" | "denied">([
+  [NODE.public, "allowed"], [NODE.other, "allowed"], [NODE.private, "denied"], [NODE.unratified, "allowed"], [NODE.contact, "allowed"], [NODE.rejected, "allowed"],
+]);
+let knowledgeReadable = true;
+const knowledge: PublicKnowledgeDeps = {
+  getRepo: () =>
+    ({
+      listFacts: async () => ({ records: FACTS, incomplete: [], truncated: false }),
+      searchFacts: async () => ({ rows: [], incomplete: [], truncated: false, trigramAvailable: false }),
+      hasTrigram: async () => false,
+    }) as unknown as DurableKnowledgeRepository,
+  readRejectedKnowledgeVersions: async () => ({ status: "read", rejectedNodeIds: new Set([NODE.rejected]) }),
+  readPublicUse: async () => (knowledgeReadable ? { status: "read", states: cleared } : { status: "unavailable", reason: "read-failed" }),
+};
+
+let finished = false;
+process.on("exit", (code) => {
+  if (code === 0 && !finished) {
+    console.error("agent-task-grant-1/grant-egress-postgres: exited before completing");
+    process.exitCode = 1;
+  }
+});
+
+async function main(): Promise<void> {
+  const parsed = parseAttestationRecord(readFileSync(path.resolve(__dirname, "../../../..", RECORD_PATH), "utf8"));
+  if (parsed.status !== "parsed") throw new Error(`the reviewed record did not parse: ${parsed.reason}`);
+  const harness = createDisposablePostgresHarness("hebun_agent_task_grant_1");
+  await harness.createDatabase();
+  harness.migrateDatabase();
+  const setup = new Client({ connectionString: harness.dbUrl });
+  await setup.connect();
+  const handle = createControlPlaneDb(harness.dbUrl);
+  const db = { getDb: () => handle.db };
+  const deps = db as never;
+  const rows = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await setup.query(sql, params)).rows as T[];
+  const n = async (sql: string, params: unknown[] = []) => Number((await rows<{ n: number }>(sql, params))[0]!.n);
+
+  try {
+    /* ═══ FIXTURES ═══════════════════════════════════════════════════════════════════════════════ */
+    const acmeSeed = (await seedLocalIdentity(setup, { companyName: "Acme", companySlug: "acme-atg1", email: "director@acme.test" })) as Seeded;
+    const globexSeed = (await seedLocalIdentity(setup, { companyName: "Globex", companySlug: "globex-atg1", email: "director@globex.test" })) as Seeded;
+    const acme = contextFor(acmeSeed, await sessionRow(setup, acmeSeed, "atg1-acme"));
+    const globex = contextFor(globexSeed, await sessionRow(setup, globexSeed, "atg1-globex"));
+    await seedGovernanceAuthority(setup, acmeSeed, deps, { ctx: acme, sessionContextId: acme.sessionContextId });
+    await seedGovernanceAuthority(setup, globexSeed, deps, { ctx: globex, sessionContextId: globex.sessionContextId });
+    const memberSeed = await addMember(setup, acmeSeed.tenantId, "member@acme.test");
+    const member = contextFor(memberSeed, await sessionRow(setup, memberSeed, "atg1-member"));
+
+    assert.equal(
+      (await appendProcessorAttestation(setup, { verb: "admit", record: parsed.record, reviewedRecordRef: `${RECORD_PATH}@${"1".repeat(40)}`, controlSource: "local-operator-ceremony", expectedHead: null })).status,
+      "appended",
+    );
+    const attestationId = (await rows<{ id: string }>(`select id from processor_attestations`))[0]!.id;
+    /* What the organization allows: NOT the agents' roles. */
+    const allow = async (ctx: TenantContext, observedRevision: number | null) =>
+      authorizeTenantExternalAiDataUse(
+        ctx,
+        { attestationId, scopes: (["conversation", "knowledge", "work-artifact"] as const).map((dataClass) => ({ purpose: "assistance" as const, dataClass })), justification: "This test organization agrees that these three classes may be processed by the reviewed processor.", observedRevision },
+        db,
+      );
+    assert.equal((await allow(acme, null)).status, "written");
+    assert.equal((await allow(globex, null)).status, "written");
+
+    const agent = async (ctx: TenantContext, name: string) => {
+      const r = await createDurableAgentIdentity(ctx, { name, justification: `Register ${name} for the task grant proof.` }, deps);
+      assert.equal(r.status, "established", JSON.stringify(r));
+      return r.status === "established" ? r.identity.agentId : "";
+    };
+    const mandateRevision = new Map<string, number>();
+    const mandate = async (ctx: TenantContext, agentId: string, purpose: string, responsibility: unknown[]) => {
+      const r = await establishAgentMandateWithResponsibility(
+        ctx,
+        { agentId, purpose, proposalScope: ["record-work"], justification: "Bounding what this agent may do for the task grant proof.", observedMandateRevision: mandateRevision.get(agentId) ?? null, responsibility },
+        deps,
+      );
+      assert.equal(r.status, "established", JSON.stringify(r));
+      mandateRevision.set(agentId, (mandateRevision.get(agentId) ?? 0) + 1);
+    };
+    const domain = ((await recordWorkDomain(acme, { slug: "product", name: "Product" }, deps)) as { workDomain: { workDomainId: string } }).workDomain.workDomainId;
+    const product = [{ kind: "domain", workDomainId: domain }];
+    const engineer = await agent(acme, "Engineering Agent");
+    await mandate(acme, engineer, ENGINEER_ROLE, product);
+    const writer = await agent(acme, "Content Agent");
+    await mandate(acme, writer, WRITER_ROLE, product);
+
+    let titles = 0;
+    const work = async (): Promise<string> => {
+      const p = await proposeRecordWorkAction(acme, { title: `CANARY-WORK-TITLE ${++titles}`, department: { kind: "organization-level" }, workScope: { kind: "domain", workDomainId: domain } } as never, deps);
+      const a = await approveActionRequest(acme, { requestId: p.status === "proposed" ? p.receipt.requestId : "", justification: "I have read this proposal and authorize it for this proof." }, deps);
+      const e = await executeRecordWork(acme, { permitId: a.status === "authorized" ? a.permitId : "" }, deps);
+      assert.ok(e.status === "executed" && e.outcome.status === "recorded", JSON.stringify(e));
+      return e.outcome.workItem.workItemId;
+    };
+    const draft = async (ctx: TenantContext, title: string, content: string, accept: boolean) => {
+      const made = await createWorkArtifact(ctx, { artifactType: "operational-plan", title, content }, "operations", deps);
+      assert.equal(made.status, "created");
+      const id = (made as { artifactId: string }).artifactId;
+      if (accept) await acceptCurrent(ctx, id);
+      return { id, ref: formatWorkArtifactRef(id, 1) };
+    };
+    async function acceptCurrent(ctx: TenantContext, artifactId: string) {
+      const revision = (await readWorkArtifactHistory(ctx, artifactId, deps)).find((r) => r.current)!;
+      const r = await acceptArtifactRevision(ctx, { artifactId, revisionId: revision.id, justification: "Accepted for the next step of this proof." }, deps);
+      assert.equal(r.status, "reviewed", JSON.stringify(r));
+    }
+
+    /* ═══ THE NETWORK SEAM ═══════════════════════════════════════════════════════════════════════ */
+    const sent: string[] = [];
+    const fetchImpl: FetchLike = async (_url, init) => {
+      sent.push(init.body);
+      return { ok: true, status: 200, json: async () => ({ id: `msg_${sent.length}`, model: MODEL, content: [{ type: "text", text: "Feature list: audit trail; human review." }], stop_reason: "end_turn", usage: { input_tokens: 900, output_tokens: 40, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } }) };
+    };
+    const live = () => createLiveClaudeTransport({ apiKey: "sk-fake-grant", spendBudget: createLiveSpendBudget(999), fetchImpl });
+    let operatorOn = true;
+    const gate = {
+      env: ENV,
+      resolveOperatorEnabled: async () => operatorOn,
+      authorizeDisclosure: ((d, o, m, a) => authorizeExternalAiDisclosure(d, o, m, db, a)) as NonNullable<Parameters<typeof generateHebyModelAnswer>[1]>["authorizeDisclosure"],
+      recordDisclosure: ((e, d) => recordExternalAiDisclosureDecision(e, d ?? db)) as NonNullable<Parameters<typeof generateHebyModelAnswer>[1]>["recordDisclosure"],
+      admitDispatch: ((input) => admitAiDispatch(input, { ...db, env: ENV })) as typeof admitAiDispatch,
+      checkIdentityAddresses: (t: string | undefined, text: string) => checkTenantIdentityAddresses(t, text, db),
+      recordUsage: (e: Parameters<typeof recordModelCallUsage>[0]) => recordModelCallUsage(e, db),
+    };
+    const repo = createDurableConversationRepository(handle.db);
+    const depsFor = (ctx: TenantContext): AssignWorkDraftDeps => ({
+      resolveTenant: async () => ctx,
+      getDb: () => handle.db,
+      grantKnowledge: knowledge,
+      preparation: {
+        readOverview: () => undefined,
+        env: ENV,
+        resolveDirectorEnabled: async () => true,
+        selectTransport: () => ({ transport: live(), transportProvenance: "live" as const }),
+        generate: (request: ModelGenerationRequest, d: Parameters<typeof generateHebyModelAnswer>[1]) => generateHebyModelAnswer(request, { ...d, ...gate }),
+        getConversationRepo: () => repo,
+        resolvePublicKnowledge: (t: Parameters<typeof resolvePublicKnowledgeEvidence>[0], q: string) => resolvePublicKnowledgeEvidence(t, q, knowledge),
+        resolveWorkArtifacts: (t: TenantContext | null) => resolveWorkArtifactSource(t, deps),
+        write: deps,
+        read: deps,
+        agentIdentity: deps,
+      } as unknown as AssignWorkDraftDeps["preparation"],
+    });
+    const assign = (workItemId: string, agentId: string, ctx = acme, extra: Record<string, unknown> = {}) =>
+      assignWorkDraft({ workItemId, agentId, prompt: "List the product features in two lines.", title: `Draft ${randomUUID().slice(0, 6)}`, artifactType: "operational-plan", ...extra }, depsFor(ctx));
+    const runs = async (label: string, run: () => ReturnType<typeof assign>): Promise<string> => {
+      const before = sent.length;
+      const r = await run();
+      assert.equal(r.status, "prepared", `${label}: ${JSON.stringify(r)}`);
+      assert.equal(sent.length, before + 1, `${label}: exactly one request`);
+      return sent.at(-1)!;
+    };
+    const stays = async (label: string, run: () => ReturnType<typeof assign>, expected: string) => {
+      const before = [sent.length, await n("select count(*)::int n from work_artifact_revisions")];
+      const r = await run();
+      const got = r.status === "refused" ? r.reason : r.status === "not-prepared" ? `not-prepared:${r.modelFallback?.kind === "unavailable" ? r.modelFallback.state : r.reason}` : r.status;
+      assert.equal(got, expected, `${label}: ${JSON.stringify(r)}`);
+      assert.deepEqual([sent.length, await n("select count(*)::int n from work_artifact_revisions")], before, `${label}: nothing sent, nothing written`);
+    };
+
+    /* ═══ THE PERSON'S ACT ═══════════════════════════════════════════════════════════════════════ */
+    const grantDeps = { ...db, knowledge };
+    const roleOf = async (agentId: string) =>
+      (await rows<{ id: string }>(`select id from agent_mandates where agent_id = $1 order by mandate_revision desc limit 1`, [agentId]))[0]!.id;
+    const latest = async (workItemId: string, agentId: string): Promise<number | null> =>
+      (await rows<{ r: number }>(`select max(grant_revision) r from agent_task_data_grants where work_item_id = $1 and agent_id = $2`, [workItemId, agentId]))[0]!.r;
+    const input = async (workItemId: string, agentId: string, over: Partial<GrantTaskDataInput> = {}): Promise<GrantTaskDataInput> => ({
+      workItemId, agentId, roleMandateId: await roleOf(agentId), inputRefs: [], hours: 1, maxCalls: 10, maxCostMicroUsd: 1_000_000,
+      justification: WHY, observedGrantRevision: await latest(workItemId, agentId), ...over,
+    });
+    const give = async (workItemId: string, agentId: string, over: Partial<GrantTaskDataInput> = {}, now?: Date): Promise<TaskGrantRecord> => {
+      const r = await grantTaskData(acme, await input(workItemId, agentId, over), { ...grantDeps, ...(now ? { now: () => now } : {}) });
+      assert.equal(r.status, "recorded", JSON.stringify(r));
+      return (r as { grant: TaskGrantRecord }).grant;
+    };
+    const notGiven = async (label: string, ctx: TenantContext | null, value: GrantTaskDataInput, reason: string, extra: object = {}) => {
+      const before = [await n("select count(*)::int n from agent_task_data_grants"), await n("select count(*)::int n from decision_records")];
+      const r = await grantTaskData(ctx, value, { ...grantDeps, ...extra });
+      assert.equal(r.status === "refused" ? r.reason : r.status, reason, label);
+      assert.deepEqual([await n("select count(*)::int n from agent_task_data_grants"), await n("select count(*)::int n from decision_records")], before, `${label}: nothing recorded`);
+    };
+
+    /* One request at the gate alone, naming whatever grant the caller chooses. */
+    const atGate = async (taskGrant: { grantId: string; workItemId: string; agentId: string } | undefined, ctx = acme, prompt = "ping", transport = live()) => {
+      const before = sent.length;
+      const outcome = await generateHebyModelAnswer(
+        { correlationId: randomUUID(), tenantId: ctx.tenantId, systemInstructions: hebunInstruction("sys"), userPrompt: prompt, evidence: [], modelId: "", maxOutputTokens: 0 },
+        { ...gate, transport, disclosure: { tenantId: ctx.tenantId, actorUserId: ctx.userId, purpose: "assistance", dataClasses: ["conversation", "agent-mandate"], ...(taskGrant ? { taskGrant } : {}) } },
+      );
+      return { state: outcome.status === "generated" ? "generated" : outcome.state, sent: sent.length - before };
+    };
+    const refOf = (g: TaskGrantRecord) => ({ grantId: g.grantId, workItemId: g.workItemId, agentId: g.agentId });
+    const REFUSED = { state: "DATA_USE_NOT_AUTHORIZED", sent: 0 };
+
+    const features = await draft(acme, "Feature list", "CANARY-ACCEPTED audit trail, human review.", true);
+    const unaccepted = await draft(acme, "Second list", "CANARY-UNACCEPTED rumours.", false);
+
+    /* ═══ 1 · CLOSED BY DEFAULT ══════════════════════════════════════════════════════════════════ */
+    const w1 = await work();
+    await stays("1 no grant", () => assign(w1, engineer), "not-prepared:DATA_USE_NOT_AUTHORIZED");
+    assert.deepEqual(await atGate(undefined), REFUSED, "1: the role is not covered without a grant");
+    assert.equal(await n(`select count(*)::int n from audit_log where metadata ? 'taskGrant'`), 0, "1: an ungranted run records no grant field");
+
+    /* ═══ 2 · WHO MAY GRANT ══════════════════════════════════════════════════════════════════════ */
+    await notGiven("2 nobody", null, await input(w1, engineer), "unauthenticated");
+    await notGiven("2 a member without authority", member, await input(w1, engineer), "not-the-governance-authority");
+    await notGiven("2 another organization's authority", globex, await input(w1, engineer), "role-changed");
+    await notGiven("2 another organization, no role", globex, await input(w1, engineer, { roleMandateId: null }), "persistence-unavailable");
+    const g1 = await give(w1, engineer, { inputRefs: [features.ref, formatKnowledgeVersionRef(NODE.public)] });
+    const decision = (await rows(
+      `select s.governance_domain, d.outcome, d.actor_type from decision_records d join governance_sessions s on s.id = d.session_id where d.subject_id = $1`, [g1.grantId],
+    ))[0];
+    assert.deepEqual(decision, { governance_domain: "agent-task-data-grant", outcome: "agent-task-data-grant-authorized", actor_type: "human" }, "2: it is a Governance decision of its own kind, by a person");
+    for (const [label, sql] of [
+      ["update", `update agent_task_data_grants set max_calls = 9`],
+      ["delete", `delete from agent_task_data_grants`],
+      ["truncate", `truncate agent_task_data_grants`],
+    ] as const) {
+      await assert.rejects(setup.query(sql), /insert-only/, `2: the table refuses ${label}`);
+    }
+    const insert = (over: Record<string, string>) => {
+      const cols: Record<string, string> = {
+        tenant_id: "tenant_id", work_item_id: "work_item_id", agent_id: "agent_id", grant_revision: "2", state: "'active'", include_role: "include_role", role_mandate_id: "role_mandate_id",
+        input_refs: "input_refs", not_before: "not_before", not_after: "not_after", max_calls: "max_calls", max_cost_micro_usd: "max_cost_micro_usd",
+        governance_decision_id: "(select id from decision_records where id not in (select governance_decision_id from agent_task_data_grants) limit 1)", governance_session_id: "governance_session_id",
+        authorized_by_actor_type: "authorized_by_actor_type", authorized_by_actor_id: "authorized_by_actor_id", authorized_at: "authorized_at", supersedes_grant_id: "id", ...over,
+      };
+      return setup.query(`insert into agent_task_data_grants (${Object.keys(cols).join(", ")}) select ${Object.values(cols).join(", ")} from agent_task_data_grants where id = '${g1.grantId}'`);
+    };
+    for (const [constraint, over] of [
+      ["human_authorizer_chk", { authorized_by_actor_type: "'agent'" }],
+      ["window_chk", { not_after: "not_before + interval '25 hours'" }],
+      ["limits_chk", { max_calls: "11" }],
+      ["limits_chk", { max_cost_micro_usd: "1000001" }],
+      ["inputs_chk", { input_refs: "array['a','b','c','d','e','f']" }],
+      ["role_chk", { include_role: "false" }],
+      ["tenant_agent_fk", { agent_id: `'${randomUUID()}'` }],
+      ["tenant_work_item_fk", { work_item_id: `'${randomUUID()}'` }],
+      ["lineage_chk", { supersedes_grant_id: "null" }],
+    ] as const) {
+      await assert.rejects(insert(over as Record<string, string>), new RegExp(constraint), `2: the table itself refuses ${JSON.stringify(over)}`);
+    }
+
+    /* ═══ 3 · WHAT MAY BE NAMED ══════════════════════════════════════════════════════════════════ */
+    const w3 = await work();
+    const foreign = await draft(globex, "Foreign", "CANARY-FOREIGN", true);
+    const retired = await draft(acme, "Retired", "CANARY-RETIRED", true);
+    assert.equal((await retireWorkArtifact(acme, { artifactId: retired.id }, deps)).status, "retired");
+    const contact = await draft(acme, "Contact", `Write to ${["buyer", "outside-firm.com"].join("@")}.`, true);
+    const long = await draft(acme, "Long", "x".repeat(12_001), true);
+    for (const [label, over, reason] of [
+      ["eleven calls", { maxCalls: 11 }, "invalid-grant"],
+      ["no calls", { maxCalls: 0 }, "invalid-grant"],
+      ["calls as text", { maxCalls: "3" }, "invalid-grant"],
+      ["over a dollar", { maxCostMicroUsd: 1_000_001 }, "invalid-grant"],
+      ["two days", { hours: 48 }, "invalid-grant"],
+      ["six records", { inputRefs: [1, 2, 3, 4, 5, 6].map((r) => formatWorkArtifactRef(features.id, r)) }, "invalid-grant"],
+      ["the same record twice", { inputRefs: [features.ref, features.ref] }, "invalid-grant"],
+      ["an invented record kind", { inputRefs: ["governance/all"] }, "invalid-grant"],
+      ["an unversioned draft", { inputRefs: [features.id] }, "invalid-grant"],
+      ["no reason", { justification: "short" }, "justification-required"],
+      ["a role nobody read", { roleMandateId: randomUUID() }, "role-changed"],
+      ["another agent's role", { roleMandateId: await roleOf(writer) }, "role-changed"],
+      ["a revision nobody saw", { observedGrantRevision: 4 }, "stale-grant-revision"],
+      ["an unaccepted draft", { inputRefs: [unaccepted.ref] }, "input-not-sendable"],
+      ["a revision that does not exist", { inputRefs: [formatWorkArtifactRef(features.id, 7)] }, "input-not-sendable"],
+      ["another organization's draft", { inputRefs: [foreign.ref] }, "input-not-sendable"],
+      ["a retired draft", { inputRefs: [retired.ref] }, "input-not-sendable"],
+      ["a draft with contact details", { inputRefs: [contact.ref] }, "input-not-sendable"],
+      ["a draft too long to send whole", { inputRefs: [long.ref] }, "input-not-sendable"],
+      ...(["private", "unknown", "unratified", "contact", "rejected"] as const).map((k) => [`${k} Knowledge`, { inputRefs: [formatKnowledgeVersionRef(NODE[k])] }, "input-not-sendable"] as const),
+      ["one good and one private", { inputRefs: [features.ref, formatKnowledgeVersionRef(NODE.private)] }, "input-not-sendable"],
+    ] as const) {
+      await notGiven(`3 ${label}`, acme, await input(w3, engineer, over as Partial<GrantTaskDataInput>), reason);
+    }
+    const panel = await readTaskGrantPanel(acme, { workItemId: w1, agentId: engineer }, grantDeps);
+    assert.ok(panel.status === "read" && panel.standing === "in-force" && panel.role?.text === ENGINEER_ROLE, JSON.stringify(panel));
+    const offered = panel.candidates.map((c) => c.ref);
+    assert.deepEqual(offered.filter((r) => r.startsWith("knowledge/")).sort(), [NODE.public, NODE.other].map(formatKnowledgeVersionRef).sort(), "3: only public Knowledge is offered");
+    assert.ok(offered.includes(features.ref) && ![unaccepted, foreign, retired].some((d) => offered.includes(d.ref)), "3: only accepted drafts are offered");
+    assert.deepEqual(await readTaskGrantPanel(member, { workItemId: w1, agentId: engineer }, grantDeps), { status: "refused", reason: "not-the-governance-authority" });
+
+    /* ═══ 4 · WHAT IS SENT ═══════════════════════════════════════════════════════════════════════ */
+    const body = await runs("4 granted", () => assign(w1, engineer));
+    for (const text of ["CANARY-ROLE-ENGINEER", "CANARY-ACCEPTED", "CANARY-KNOWLEDGE-PUBLIC", "List the product features"]) assert.ok(body.includes(text), `4: ${text} is sent`);
+    const allowedCanaries = new Set(["CANARY-ROLE-ENGINEER", "CANARY-ACCEPTED", "CANARY-KNOWLEDGE-PUBLIC"]);
+    assert.deepEqual((body.match(/CANARY-[A-Z-]*[A-Z]/g) ?? []).filter((c) => !allowedCanaries.has(c)), [], "4: no other record, role, title or work name is sent");
+    for (const id of [g1.grantId, engineer, w1, acme.tenantId, acme.userId, NODE.public]) assert.ok(!body.includes(id), "4: no internal id is sent");
+
+    /* ═══ 5 · WHAT IS RECORDED ═══════════════════════════════════════════════════════════════════ */
+    const audited = await rows<{ action: string; metadata: { taskGrant: Record<string, unknown> } }>(`select action, metadata from audit_log where metadata->'taskGrant'->>'grantId' = $1 order by occurred_at`, [g1.grantId]);
+    assert.equal(audited.length, 2, "5: the charge and the measured usage");
+    const charge = audited.find((r) => r.metadata.taskGrant.reservedCostMicroUsd !== undefined)!.metadata.taskGrant;
+    assert.deepEqual(Object.keys(charge).sort(), ["agentId", "grantId", "reservedCostMicroUsd", "workItemId"]);
+    assert.deepEqual([charge.agentId, charge.workItemId], [engineer, w1]);
+    assert.equal(await n(`select count(*)::int n from audit_log where metadata::text like '%CANARY%'`), 0, "5: no audit row holds content");
+    assert.equal(await n(`select count(*)::int n from decision_records where evidence::text like '%CANARY%' and subject_id = $1`, [g1.grantId]), 0, "5: nor the decision");
+    const used = await readTaskGrantPanel(acme, { workItemId: w1, agentId: engineer }, grantDeps);
+    assert.ok(used.status === "read" && used.usage?.calls === 1 && used.lastCall?.inputTokens === 900 && used.lastCall.outputTokens === 40, JSON.stringify(used));
+    assert.ok(used.usage!.reservedMicroUsd > (used.lastCall!.estimatedCostUsd ?? Infinity) * 1_000_000, "5: the reserve is above what the call cost");
+
+    /* ═══ 6 · ONE AGENT, ONE WORK ITEM, ONE ORGANIZATION ═════════════════════════════════════════ */
+    await stays("6 the other agent", () => assign(w1, writer), "not-prepared:DATA_USE_NOT_AUTHORIZED");
+    await stays("6 other work", () => assign(w3, engineer), "not-prepared:DATA_USE_NOT_AUTHORIZED");
+    assert.deepEqual(await atGate({ ...refOf(g1), agentId: writer }), REFUSED, "6: the grant named for another agent");
+    assert.deepEqual(await atGate({ ...refOf(g1), workItemId: w3 }), REFUSED, "6: for other work");
+    assert.deepEqual(await atGate(refOf(g1), globex), REFUSED, "6: from another organization");
+    assert.deepEqual(await atGate({ ...refOf(g1), grantId: randomUUID() }), REFUSED, "6: an invented grant");
+    const bare = await give(w3, writer, { roleMandateId: null, inputRefs: [features.ref] });
+    const noRole = await runs("6 a grant without the role", () => assign(w3, writer));
+    assert.ok(noRole.includes("CANARY-ACCEPTED") && !noRole.includes("CANARY-ROLE"), "6: no role unless it was granted");
+    assert.deepEqual(await atGate(refOf(bare)), REFUSED, "6: a grant without the role does not cover the role");
+
+    /* ═══ 7 · THE LIMITS HOLD FOR CONCURRENT REQUESTS ════════════════════════════════════════════ */
+    const w7 = await work();
+    const three = await give(w7, engineer, { maxCalls: 3 });
+    const rush = await Promise.all(Array.from({ length: 12 }, () => atGate(refOf(three)).then((r) => r.state)));
+    assert.deepEqual([rush.filter((s) => s === "generated").length, rush.filter((s) => s === "TASK_GRANT_EXHAUSTED").length], [3, 9], "7: twelve at once, three allowed");
+    assert.equal(await n(`select count(*)::int n from audit_log where action = 'external-ai.disclosure.authorized' and metadata->'taskGrant'->>'grantId' = $1`, [three.grantId]), 3);
+    await stays("7 no call left", () => assign(w7, engineer), "task-grant-limit-reached");
+    const one = Number((await rows<{ c: string }>(`select metadata->'taskGrant'->>'reservedCostMicroUsd' c from audit_log where action = 'external-ai.disclosure.authorized' and metadata->'taskGrant'->>'grantId' = $1 limit 1`, [three.grantId]))[0]!.c);
+    const w7b = await work();
+    const two = await give(w7b, engineer, { maxCostMicroUsd: one * 2 + 1 });
+    const costRush = await Promise.all(Array.from({ length: 6 }, () => atGate(refOf(two)).then((r) => r.state)));
+    assert.equal(costRush.filter((s) => s === "generated").length, 2, "7: the cost limit holds for concurrent requests too");
+    const w7c = await work();
+    const cheap = await give(w7c, engineer, { maxCostMicroUsd: one - 1 });
+    assert.deepEqual(await atGate(refOf(cheap)), { state: "TASK_GRANT_EXHAUSTED", sent: 0 }, "7: a call that could cost more than the limit is never sent");
+    /* The process budget is shared by every tenant: calls a grant refuses take none of it. */
+    const oneUnit = createLiveClaudeTransport({ apiKey: "sk-fake-grant", spendBudget: createLiveSpendBudget(1), fetchImpl });
+    for (let i = 0; i < 3; i++) assert.equal((await atGate(refOf(cheap), acme, "ping", oneUnit)).state, "TASK_GRANT_EXHAUSTED");
+    const w7d = refOf(await give(await work(), engineer));
+    assert.deepEqual(await atGate(w7d, acme, "ping", oneUnit), { state: "generated", sent: 1 }, "7: refused calls left the shared budget whole");
+    await assert.rejects(atGate(w7d, acme, "ping", oneUnit), "7: and a granted call still pays for its unit");
+    assert.equal(await n(`select count(*)::int n from audit_log where action = 'external-ai.disclosure.authorized' and metadata->'taskGrant'->>'grantId' = $1`, [w7d.grantId]), 1, "7: a call the budget refused is not charged to the grant");
+    const request = { correlationId: "c", systemInstructions: hebunInstruction("sys"), userPrompt: "ğ".repeat(1000), evidence: [], modelId: "", maxOutputTokens: 0 } as ModelGenerationRequest;
+    assert.equal(worstCaseCostMicroUsd(request, "a-model-with-no-price", 100), null, "7: no price, no call");
+    assert.equal(worstCaseCostMicroUsd({ ...request, webSearch: { maxUses: 1 } }, MODEL, 100), null, "7: no web search under a grant");
+    assert.ok(worstCaseCostMicroUsd(request, MODEL, 100)! > worstCaseCostMicroUsd({ ...request, userPrompt: "g".repeat(1000) }, MODEL, 100)!, "7: bytes are counted, not characters");
+
+    /* ═══ 8 · WHEN IT ENDS ═══════════════════════════════════════════════════════════════════════ */
+    const w8 = await work();
+    const ended = await give(w8, engineer);
+    await runs("8 in force", () => assign(w8, engineer));
+    const withdraw = async (workItemId: string, agentId: string, ctx = acme) =>
+      withdrawTaskData(ctx, { workItemId, agentId, justification: WHY, observedGrantRevision: await latest(workItemId, agentId) }, grantDeps);
+    assert.deepEqual(await withdraw(w8, engineer, member), { status: "refused", reason: "not-the-governance-authority" });
+    const withdrawn = await withdraw(w8, engineer);
+    assert.ok(withdrawn.status === "recorded" && withdrawn.grant.state === "withdrawn" && withdrawn.grant.notAfter === ended.notAfter, "8: a withdrawal carries the scope forward");
+    await stays("8 withdrawn", () => assign(w8, engineer), "task-grant-withdrawn");
+    assert.deepEqual(await atGate(refOf(ended)), REFUSED, "8: the grant that was withdrawn");
+    /* Asked alone, before any limit is counted: a class the organization itself allows is refused too. */
+    const alone = await authorizeExternalAiDisclosure({ tenantId: acme.tenantId, actorUserId: acme.userId, purpose: "assistance", dataClasses: ["conversation"], taskGrant: refOf(ended) }, true, MODEL, db);
+    assert.notEqual(alone.disposition, "authorized", "8: authorization itself refuses a withdrawn grant");
+    assert.deepEqual(await atGate(refOf((withdrawn as { grant: TaskGrantRecord }).grant)), REFUSED, "8: nor its withdrawal row");
+    assert.deepEqual(await withdraw(w8, engineer), { status: "refused", reason: "no-active-grant" });
+
+    /* Revising after a change request is the same permission: the agent's own draft, and nothing wider. */
+    const wr = await work();
+    await give(wr, engineer);
+    const made = await assign(wr, engineer);
+    assert.ok(made.status === "prepared");
+    assert.equal((await declareWorkEvidenceReference(acme, { workItemId: wr, referent: { kind: "work-artifact", referentId: made.artifactId } }, deps)).status, "recorded");
+    const asked = await requestArtifactRevisionChanges(acme, { artifactId: made.artifactId, revisionId: (await readWorkArtifactHistory(acme, made.artifactId, deps))[0]!.id, justification: "CANARY-REASON please shorten the list." }, deps);
+    assert.ok(asked.status === "reviewed", JSON.stringify(asked));
+    const revise = () =>
+      reviseWorkDraft({ workItemId: wr, artifactId: made.artifactId, agentId: engineer, prompt: "Shorten it.", expectedRevisionNo: 1, reviewBasisDecisionId: asked.decisionId }, depsFor(acme)) as ReturnType<typeof assign>;
+    await withdraw(wr, engineer);
+    await stays("8 revising after the withdrawal", revise, "task-grant-withdrawn");
+    await give(wr, engineer);
+    const revised = await runs("8 revising under a grant", revise);
+    assert.ok(revised.includes("Feature list: audit trail; human review.") && revised.includes("CANARY-ROLE-ENGINEER"), "8: its own draft and role");
+    assert.deepEqual((revised.match(/CANARY-[A-Z-]*[A-Z]/g) ?? []).filter((c) => c !== "CANARY-ROLE-ENGINEER"), [], "8: nothing else");
+
+    /* Another agent's grant never carries this agent's draft: it is not an accepted record, and nobody named it. */
+    const askedAgain = await requestArtifactRevisionChanges(acme, { artifactId: made.artifactId, revisionId: (await readWorkArtifactHistory(acme, made.artifactId, deps)).find((r) => r.current)!.id, justification: "Please shorten the list once more." }, deps);
+    assert.ok(askedAgain.status === "reviewed", JSON.stringify(askedAgain));
+    await give(wr, writer);
+    await stays(
+      "8 revising another author's draft",
+      () => reviseWorkDraft({ workItemId: wr, artifactId: made.artifactId, agentId: writer, prompt: "Shorten it.", expectedRevisionNo: 2, reviewBasisDecisionId: askedAgain.decisionId }, depsFor(acme)) as ReturnType<typeof assign>,
+      "not-prepared:task-grant-draft-not-own",
+    );
+
+    const w8b = await work();
+    const old = await give(w8b, engineer, {}, new Date(Date.now() - 2 * 3_600_000));
+    await stays("8 expired", () => assign(w8b, engineer), "task-grant-expired");
+    assert.deepEqual(await atGate(refOf(old)), REFUSED, "8: an expired grant at the gate");
+    const again = await give(w8b, engineer, { maxCalls: 1 });
+    assert.deepEqual(await atGate(refOf(old)), REFUSED, "8: the earlier revision stays closed after a new one");
+    assert.equal((await atGate(refOf(again))).state, "generated");
+    const [from, until] = [Date.parse(again.notBefore), Date.parse(again.notAfter)];
+    assert.deepEqual([from - 1, from, until - 1, until].map((t) => taskGrantStanding(again, new Date(t))), ["not-started", "in-force", "in-force", "expired"], "8: the boundaries");
+    assert.notEqual(taskGrantStanding({ ...again, notAfter: "nonsense" }, new Date()), "in-force", "8: an unreadable time is not in force");
+
+    const w8c = await work();
+    const first = await input(w8c, engineer);
+    const both = await Promise.all([1, 2, 3].map(() => grantTaskData(acme, first, grantDeps)));
+    assert.equal(both.filter((r) => r.status === "recorded").length, 1, "8: three people at once, one grant");
+
+    const w8d = await work();
+    await give(w8d, engineer, { inputRefs: [features.ref] });
+    assert.equal((await reviseWorkArtifact(acme, { artifactId: features.id, content: "CANARY-REVISED text." }, deps)).status, "revised");
+    await stays("8 the record was revised", () => assign(w8d, engineer), "task-grant-input-not-sendable");
+    await acceptCurrent(acme, features.id);
+    await stays("8 even when the new revision is accepted", () => assign(w8d, engineer), "task-grant-input-not-sendable");
+
+    const w8e = await work();
+    await give(w8e, engineer, { inputRefs: [formatKnowledgeVersionRef(NODE.other)] });
+    cleared.set(NODE.other, "denied");
+    await stays("8 Knowledge no longer public", () => assign(w8e, engineer), "task-grant-input-not-sendable");
+    cleared.set(NODE.other, "allowed");
+    knowledgeReadable = false;
+    await stays("8 Knowledge unreadable", () => assign(w8e, engineer), "task-grant-unavailable");
+    knowledgeReadable = true;
+    await runs("8 readable again", () => assign(w8e, engineer));
+
+    await mandate(acme, engineer, "CANARY-ROLE-REVISED does something else entirely now.", product);
+    await stays("8 the role was revised", () => assign(w8e, engineer), "task-grant-role-changed");
+
+    /* ═══ 10 · A CONTENT DRAFT ═══════════════════════════════════════════════════════════════════ */
+    const w10 = await work();
+    await give(w10, writer, { inputRefs: [formatKnowledgeVersionRef(NODE.public)] });
+    const content = await runs("10 content", () => assign(w10, writer, acme, { artifactType: "content-draft", intendedDestination: "instagram" }));
+    assert.ok(content.includes("CANARY-KNOWLEDGE-PUBLIC") && content.includes("CANARY-ROLE-WRITER") && !content.includes("CANARY-KNOWLEDGE-OTHER"), "10: the named fact only");
+
+    const [shown] = await rows<{ status: string; items: number }>(
+      `select r.status, (select count(*)::int from heby_answer_evidence_item i where i.evidence_set_id = r.id) items from heby_answer_evidence_set r order by r.recorded_at desc limit 1`,
+    );
+    assert.deepEqual(shown, { status: "person-selected", items: 1 }, "10: the reviewer is shown the granted Knowledge, as a person's selection");
+    assert.ok(!content.includes("complete set of Knowledge") && content.includes("a person selected"), "10: the model is told the same");
+
+    /* ═══ 11 · A FAILED READ IS NOT AN ABSENCE ═══════════════════════════════════════════════════ */
+    const without = (table: unknown) => new Proxy(handle.db, {
+      get(target, key) {
+        const value = Reflect.get(target, key) as unknown;
+        if (key !== "select") return typeof value === "function" ? value.bind(target) : value;
+        return (...args: unknown[]) => {
+          const query = (value as (...a: unknown[]) => { from: (t: unknown) => unknown }).apply(target, args);
+          return { from: (t: unknown) => { if (t === table) throw new Error("read failed"); return query.from(t); } };
+        };
+      },
+    }) as typeof handle.db;
+    const w11 = await work();
+    const accepted11 = await draft(acme, "Eleventh", "An accepted text.", true);
+    const g11 = await give(w11, engineer, { inputRefs: [accepted11.ref] });
+    const resolved = async (over: object = {}) => {
+      const r = await resolveGrantedTask(acme, w11, engineer, { ...grantDeps, ...over });
+      return r.status === "refused" ? r.reason : r.status;
+    };
+    assert.equal(await resolved(), "granted");
+    for (const [label, table] of [["drafts", workArtifacts], ["revisions", workArtifactRevisions], ["reviews", decisionRecords], ["grants", agentTaskDataGrants]] as const) {
+      assert.equal(await resolved({ getDb: () => without(table) }), "task-grant-unavailable", `11: unreadable ${label} are not a changed record`);
+    }
+    const request11 = { tenantId: acme.tenantId, actorUserId: acme.userId, purpose: "assistance", dataClasses: ["conversation"], taskGrant: refOf(g11) } as const;
+    const tenantRead = async (getDb: () => typeof handle.db, taskGrant = request11.taskGrant) => {
+      const d = await authorizeExternalAiDisclosure({ ...request11, taskGrant }, true, MODEL, { getDb }, parsed.record.accountRef);
+      return [d.disposition === "authorized", d.components.tenant];
+    };
+    assert.deepEqual(await tenantRead(() => handle.db), [true, "active"]);
+    assert.deepEqual(await tenantRead(() => without(agentTaskDataGrants)), [false, "unavailable"], "11: an unreadable grant is recorded as unreadable");
+    assert.deepEqual(await tenantRead(() => handle.db, { ...request11.taskGrant, grantId: randomUUID() }), [false, "absent"], "11: a grant that is not there");
+    const nobody = randomUUID();
+    assert.deepEqual(await atGate({ ...refOf(g11), grantId: nobody }), REFUSED);
+    const [refusedRow] = await rows<{ action: string; grant: unknown }>(`select action, metadata->'taskGrant' "grant" from audit_log where metadata->'taskGrant'->>'grantId' = $1`, [nobody]);
+    assert.ok(refusedRow && refusedRow.action !== "external-ai.disclosure.authorized", "11: a refusal names the grant it was asked under");
+    assert.deepEqual(refusedRow!.grant, { ...refOf(g11), grantId: nobody, reservedCostMicroUsd: 0 }, "11: and is charged nothing");
+
+    /* ═══ 9 · THE OTHER AUTHORITIES STILL WIN ════════════════════════════════════════════════════ */
+    const w9 = await work();
+    const live9 = await give(w9, writer);
+    operatorOn = false;
+    assert.deepEqual(await atGate(refOf(live9)), REFUSED, "9: the operator switch");
+    operatorOn = true;
+    assert.equal((await atGate(refOf(live9))).state, "generated");
+    const out = await withdrawTenantExternalAiDataUse(acme, { serviceScope: "anthropic/messages", accountRef: parsed.record.accountRef, justification: "The organization stops all external processing for this proof.", observedRevision: 1 }, db);
+    assert.equal(out.status, "written", JSON.stringify(out));
+    assert.deepEqual(await atGate(refOf(live9)), REFUSED, "9: the organization's withdrawal");
+    await stays("9 withdrawn organization", () => assign(w9, writer), "not-prepared:DATA_USE_NOT_AUTHORIZED");
+
+    /* ═══ THE WRITER HAS ONE CALLER ══════════════════════════════════════════════════════════════ */
+    const root = path.resolve(__dirname, "../../src");
+    const callers = (readdirSync(root, { recursive: true }) as string[])
+      .filter((f) => /\.tsx?$/.test(f) && /\b(grantTaskData|withdrawTaskData)\b/.test(readFileSync(path.join(root, f), "utf8")))
+      .sort();
+    assert.deepEqual(callers, ["app/(dashboard)/heby/work-state-origination-actions.ts", "features/agent-task-grant/agent-task-grant.server.ts"], "no agent, schedule or model path reaches the writer");
+
+    assert.equal(networkCalls, 0, "no real network");
+    finished = true;
+    console.log(`agent-task-grant-1/grant-egress-postgres: OK (${sent.length} captured requests)`);
+  } finally {
+    await setup.end().catch(() => {});
+    await (handle as { dispose?: () => Promise<void> }).dispose?.().catch?.(() => {});
+    await harness.dropDatabase();
+  }
+}
+
+main().then(
+  () => process.exit(0),
+  (error) => {
+    console.error(error);
+    process.exit(1);
+  },
+);

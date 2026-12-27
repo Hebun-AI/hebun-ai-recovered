@@ -145,7 +145,7 @@ assert.match(seam, /dataUsePurpose: DATA_USE\.purpose,/, "F4: and so does the mo
 assert.deepEqual(naming(/dataUsePurpose:/), [SEAM], "F4: only the research seam sets the gateway's purpose option");
 const answer = read("src/features/heby-answer/model-answer.server.ts");
 assert.match(answer, /readonly dataUsePurpose\?: "research";/, "F4: the option admits research alone");
-assert.match(answer, /resolveSources\(options\.dataUsePurpose === "research" \? \[\] : workspaceSourceClasses\(context\), overview\)/, "F4: research grounds on nothing");
+assert.match(answer, /resolveSources\(options\.dataUsePurpose === "research" \|\| options\.granted \? \[\] : workspaceSourceClasses\(context\), overview\)/, "F4: research grounds on nothing");
 assert.match(seam, /\{ prompt: question, route: `\/\$\{WORK_ARTIFACT_OWNER_WORKSPACE\}` \}/, "F4: the question alone — no earlier conversation is carried");
 
 /* ── F5 ── */

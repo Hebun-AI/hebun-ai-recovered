@@ -71,6 +71,7 @@ export * from "./standing-mutation-authorization";
 export * from "./standing-research-authorization";
 export * from "./scheduled-research-run";
 export * from "./standing-agent-task";
+export * from "./agent-task-data-grant";
 export * from "./document";
 export * from "./notification";
 export * from "./work-artifact";

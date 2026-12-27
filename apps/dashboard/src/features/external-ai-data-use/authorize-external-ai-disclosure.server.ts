@@ -36,6 +36,8 @@ import { isDataClass, isPurpose, type DataClass, type Purpose } from "./contract
 import { RECORDED_PLATFORM_DISCLOSURE_POLICY } from "./platform-disclosure-policy";
 import { readLatestProcessorAttestation, type ProcessorAttestationReadDeps } from "./read-processor-attestations.server";
 import { readEffectiveTenantExternalAiDataUse } from "./read-tenant-external-ai-data-use.server";
+import type { TaskGrantRecord, TaskGrantRef } from "@/features/agent-task-grant/contracts";
+import { readTaskGrantInForce } from "@/features/agent-task-grant/read-task-grant.server";
 
 export const ANTHROPIC_MESSAGES_SCOPE = "anthropic/messages" as const;
 export const CONFIGURED_ANTHROPIC_ACCOUNT_REF = "14ea4a95-7d92-4844-8aca-5de14968a87d";
@@ -57,6 +59,13 @@ export interface ExternalAiDisclosureDeclaration {
    * Never read to DECIDE anything — it is only who the decision's audit evidence is attributed to.
    */
   readonly actorUserId: string;
+  /**
+   * AGENT-TASK-GRANT-1. The task data grant this request runs under, named by the server seam that resolved
+   * it. A lookup key: the grant is read again here. Named, it is REQUIRED — a request whose grant is not in
+   * force is refused whatever the organization authorized. In force, it adds one thing to the organization's
+   * own scopes: the agent's role (assistance × agent-mandate), and only when the grant includes it.
+   */
+  readonly taskGrant?: TaskGrantRef;
 }
 
 export type AuthorizeExternalAiDisclosure = (
@@ -68,6 +77,24 @@ export type AuthorizeExternalAiDisclosure = (
   /** P5 BYOK B6 — the account the sending credential belongs to. Absent: the platform account. */
   accountRef?: string,
 ) => Promise<DisclosureDecision>;
+
+type TenantRead = Parameters<typeof composeExternalAiDisclosure>[0]["tenant"];
+
+/** The organization's authorization as one granted task may use it. A withdrawn or absent one stays so. */
+function underTaskGrant(tenant: TenantRead, grant: TaskGrantRecord | null | { readonly status: "unavailable" }): TenantRead {
+  if (tenant.status !== "read" || tenant.effective.state !== "active") return tenant;
+  if (!grant) return { status: "absent" };
+  /* A grant that could not be read is not a grant that is not there. Both refuse; the record says which. */
+  if ("status" in grant) return grant;
+  const scopes = tenant.effective.scopes.filter((s) => s.dataClass !== "agent-mandate");
+  return {
+    status: "read",
+    effective: {
+      ...tenant.effective,
+      scopes: grant.includeRole ? [...scopes, { purpose: "assistance", dataClass: "agent-mandate" }] : scopes,
+    },
+  };
+}
 
 export async function authorizeExternalAiDisclosure(
   declaration: ExternalAiDisclosureDeclaration | null,
@@ -96,14 +123,15 @@ export async function authorizeExternalAiDisclosure(
       return { status: "unavailable" };
     }
   };
-  const [attestation, tenant] = valid
+  const [attestation, tenant, grant] = valid
     ? await Promise.all([
         read(() => readLatestProcessorAttestation(ANTHROPIC_MESSAGES_SCOPE, accountRef, deps)),
         read(() =>
           readEffectiveTenantExternalAiDataUse(declaration!.tenantId, ANTHROPIC_MESSAGES_SCOPE, accountRef, deps),
         ),
+        read(async () => (declaration!.taskGrant ? readTaskGrantInForce(declaration!.tenantId, declaration!.taskGrant, deps) : null)),
       ])
-    : [{ status: "unavailable" as const }, { status: "unavailable" as const }];
+    : [{ status: "unavailable" as const }, { status: "unavailable" as const }, null];
 
   return composeExternalAiDisclosure({
     request: {
@@ -116,7 +144,7 @@ export async function authorizeExternalAiDisclosure(
     policy: RECORDED_PLATFORM_DISCLOSURE_POLICY,
     accountRef,
     attestation: attestation as Parameters<typeof composeExternalAiDisclosure>[0]["attestation"],
-    tenant: tenant as Parameters<typeof composeExternalAiDisclosure>[0]["tenant"],
+    tenant: valid && declaration!.taskGrant ? underTaskGrant(tenant as TenantRead, grant) : (tenant as TenantRead),
     operatorEnabled,
     /* Reached only from the generator after it found a configured transport. */
     providerAvailable: true,
@@ -146,6 +174,8 @@ export interface ExternalAiDisclosureEvidence {
   readonly tenantAuthorizationId: string | null;
   readonly tenantAuthorizationRevision: number | null;
   readonly components: DisclosureDecision["components"];
+  /** AGENT-TASK-GRANT-1. Which grant, work item and agent, and the worst-case cost charged to it. Ids and a number. */
+  readonly taskGrant?: TaskGrantRef & { readonly reservedCostMicroUsd: number };
 }
 
 export function externalAiDisclosureEvidence(
@@ -171,5 +201,16 @@ export function externalAiDisclosureEvidence(
     tenantAuthorizationId: decision.authorizationId,
     tenantAuthorizationRevision: decision.authorizationRevision,
     components: { ...decision.components },
+    /* Named on a refusal too, charged with nothing; the generator writes the charge of a call that goes out. */
+    ...(declaration.taskGrant
+      ? {
+          taskGrant: {
+            grantId: declaration.taskGrant.grantId,
+            workItemId: declaration.taskGrant.workItemId,
+            agentId: declaration.taskGrant.agentId,
+            reservedCostMicroUsd: 0,
+          },
+        }
+      : {}),
   };
 }

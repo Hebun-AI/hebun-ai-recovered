@@ -267,3 +267,10 @@ export const BOUNDED_UNIVERSE_PROVENANCE =
   "no record here is claimed to support any particular statement. It is settled organizational " +
   "knowledge about its own subject — NOT a statement of current runtime, operational, or execution " +
   "state. Each record still states its own authority, lifecycle, ratification and freshness.";
+
+/** AGENT-TASK-GRANT-1 — a person named these exact versions. Neither matched, nor every eligible record. */
+export const PERSON_SELECTED_PROVENANCE =
+  "Knowledge records a person selected for this one task, read from the canonical Knowledge authority, " +
+  "tenant-scoped and read-only. They were NOT matched to the request, they are not everything the organization " +
+  "holds, and none is claimed to support any particular statement. They are settled organizational knowledge — " +
+  "NOT a statement of current runtime, operational, or execution state.";

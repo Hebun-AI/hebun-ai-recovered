@@ -209,7 +209,8 @@ export function HebyBubble({ turn }: { turn: HebyTurnView }) {
                    */
                   `${turn.historical ? "Recorded evidence" : "Evidence"}${
                     turn.knowledgeEvidence.status === "matched" ||
-                    turn.knowledgeEvidence.status === "bounded-universe"
+                    turn.knowledgeEvidence.status === "bounded-universe" ||
+                    turn.knowledgeEvidence.status === "person-selected"
                       ? ` (${turn.knowledgeEvidence.items.length})`
                       : ""
                   } · ${knowledgeModelUse(turn.modelDisclosure)}`

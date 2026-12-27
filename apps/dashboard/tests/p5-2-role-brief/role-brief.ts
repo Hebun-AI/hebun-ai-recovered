@@ -145,7 +145,7 @@ for (const input of [
   const seam = code("src/features/work-artifacts/prepare-work-artifact.server.ts");
   assert.match(seam, /const authorMandate = await readEffectiveAgentMandate\(tenant, authorship\.authorship\.agentId, mandateDeps\);/);
   assert.match(seam, /refuseOutsideAgentWorkCapability\(PREPARATION_CAPABILITY, authorMandate, workScope\)/, "R5: the ceiling judges that read");
-  assert.match(seam, /const agentRole = authorMandate\.status === "known" \? authorMandate\.mandate\?\.purpose : undefined;/, "R5: the role is that read's purpose");
+  assert.match(seam, /const mandate = authorMandate\.status === "known" \? authorMandate\.mandate : null;[\s\S]*const agentRole = grantedTask && !grantedTask\.roleMandateId \? undefined : mandate\?\.purpose;/, "R5: the role is that read's purpose");
   assert.match(seam, /preparationBriefDataClasses: agentRole \? \[\.\.\.briefClasses, "agent-mandate"\] : briefClasses,/, "R5: declared exactly when it travels");
   assert.doesNotMatch(seam, /input\.agentRole|input\.purpose/, "R5: no client value can supply a role");
   /* The research seam keeps its own brief and declares no role (P5-7 owns research). */

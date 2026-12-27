@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { AgentChoiceSelect, type AgentOption } from "@/components/agents/agent-choice-select";
+import { AgentTaskGrantPanel, TASK_GRANT_RUN_WORDING } from "@/components/layout/heby/agent-task-grant-panel";
 import { HEBUN_PREPARATION_REFUSAL_WORDING } from "@/components/operations-preparation/prepare-with-hebun";
 import { assignWorkDraftAction, readWorkDraftChoicesAction, reviseWorkDraftAction } from "@/app/(dashboard)/heby/work-state-origination-actions";
 import { declareWorkReferenceAction, setWorkDeclaredStateAction } from "@/app/(dashboard)/director/work/actions";
@@ -55,6 +56,7 @@ export const ARTIFACT_TYPE_LABELS: Readonly<Record<StoredWorkArtifactType, strin
 };
 
 export const ASSIGN_REFUSAL_WORDING: Readonly<Record<AssignWorkDraftRefusal, string>> = {
+  ...TASK_GRANT_RUN_WORDING,
   unauthenticated: "You are not signed in to an organization, so nothing was asked.",
   "persistence-unavailable": "Hebun could not read this work right now. Nothing was asked.",
   "work-unresolved": "That work item could not be found in your organization. Nothing was asked.",
@@ -167,6 +169,7 @@ export function describeAssignment(result: AssignWorkDraftResult, agentName: str
 /* ═══ HEBY-WORKFLOW-1 — revise after a change request ═══════════════════════════════════════════════ */
 
 export const REVISE_REFUSAL_WORDING: Readonly<Record<ReviseWorkDraftRefusal, string>> = {
+  ...TASK_GRANT_RUN_WORDING,
   unauthenticated: ASSIGN_REFUSAL_WORDING.unauthenticated,
   "persistence-unavailable": ASSIGN_REFUSAL_WORDING["persistence-unavailable"],
   "work-unresolved": ASSIGN_REFUSAL_WORDING["work-unresolved"],
@@ -275,6 +278,7 @@ function ReviseWorkDraft({
               </option>
             ))}
           </select>
+          {agentId ? <AgentTaskGrantPanel key={agentId} workItemId={workItemId} agentId={agentId} agentName={agentName} /> : null}
           <textarea
             value={instruction}
             onChange={(event) => setInstruction(event.target.value)}
@@ -530,6 +534,9 @@ export function HebyWorkDraftAffordance({ workItemId }: { readonly workItemId: s
                     {agents[0]!.unavailableNote ? ` — ${agents[0]!.unavailableNote}` : " — responsible for this work"}
                   </p>
                 )}
+                {agentId ? (
+                  <AgentTaskGrantPanel key={`${workItemId}:${agentId}`} workItemId={workItemId} agentId={agentId} agentName={agentName} />
+                ) : null}
                 <div className="flex flex-wrap gap-2">
                   <select
                     value={artifactType}

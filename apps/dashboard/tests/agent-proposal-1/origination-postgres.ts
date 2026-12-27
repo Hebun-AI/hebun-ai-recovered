@@ -687,6 +687,7 @@ async function main(): Promise<void> {
            * the writer's.
            */
           "agent_mandates_human_establisher_chk",
+          /* AGENT-TASK-GRANT-1 — a task data grant is authorized by a human, CHECK-enforced. */ "agent_task_data_grants_human_authorizer_chk",
           "decision_records_bootstrap_human_chk",
           /*
            * OSA-1. `departments` constrains its own OWNER to `human`: an agent cannot be recorded
@@ -743,7 +744,7 @@ async function main(): Promise<void> {
       "work_evidence_references_human_declarer_chk",
           "work_items_human_accountable_chk",
         ],
-        "the twenty-one human-only CHECKs (P5-5 added the standing agent task's) are enforced by the database, and this phase widened none of them",
+        "the twenty-two human-only CHECKs (AGENT-TASK-GRANT-1 added the task data grant's; P5-5 added the standing agent task's) are enforced by the database, and this phase widened none of them",
       );
 
       /* And the approver CHECK really does refuse an agent, on the agent's own proposal. */

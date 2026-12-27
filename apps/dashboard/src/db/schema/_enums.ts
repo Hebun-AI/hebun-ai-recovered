@@ -1083,6 +1083,12 @@ export const governanceDomainEnum = pgEnum("governance_domain", [
    * review and acts on nothing. Additive.
    */
   "standing-agent-task",
+  /*
+   * AGENT-TASK-GRANT-1 — a person's permission for one agent to have named records sent to the external
+   * model for one work item. Its own domain: it neither widens `external-ai-data-use` for the organization
+   * nor changes `agent-mandate`. Additive.
+   */
+  "agent-task-data-grant",
 ]);
 export const governanceDecisionTypeEnum = pgEnum("governance_decision_type", [
   "approve",

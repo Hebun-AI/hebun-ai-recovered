@@ -98,6 +98,9 @@ assert.deepEqual(
     "@/db/client.server",
     "@/features/agent-identity/read-durable-agent-identity.server",
     "@/features/agent-mandate/read-agent-mandate.server",
+    /* AGENT-TASK-GRANT-1: the one reader that turns a person's task data grant into what may be sent, and its refusals. */
+    "@/features/agent-task-grant/agent-task-grant.server",
+    "@/features/agent-task-grant/contracts",
     "@/features/auth/tenant/tenant-context",
     "@/features/governance-decision/authority-read.server",
     "@/features/heby-runtime/contracts",
@@ -136,7 +139,8 @@ const actions = actionsFile.slice(actionsFile.indexOf("AGENT-EXECUTION-1")).repl
 assert.ok(actionsFile.includes("AGENT-EXECUTION-1"), "the section marker exists");
 assert.match(actions, /readWorkDraftChoices\(await resolveTenantContext\(\)/);
 assert.match(actions, /resolveTenant: resolveTenantContext/);
-assert.doesNotMatch(actions, /tenantId|userId|membershipId|roleId|mandate|responsibility|authorized/i, "no authority-shaped field crosses from the client");
+/* AGENT-TASK-GRANT-1: a mandate id names the exact role revision a person read; the seam compares it, and never trusts it. */
+assert.doesNotMatch(actions.replace(/export async function grantAgentTaskDataAction[\s\S]*?\n\}\n/, (grant) => grant.replaceAll("roleMandateId", "")), /tenantId|userId|membershipId|roleId|mandate|responsibility|authorized/i, "no authority-shaped field crosses from the client");
 const affordance = code(AFFORDANCE);
 assert.match(affordance, /declareWorkReferenceAction\(\{ workItemId, kind: "work-artifact", referentId: linkable\.artifactId \}\)/, "Heby links only through the Work register's own human action, on the person's click");
 for (const line of affordance.split("\n").filter((l) => /^import /.test(l) && /\.server"/.test(l))) {

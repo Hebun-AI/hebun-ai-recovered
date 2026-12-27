@@ -317,6 +317,10 @@ function EmptyState({ set }: { set: RetrievalEvidenceSet }) {
 export const BOUNDED_UNIVERSE_NOTICE =
   "These are all the Knowledge records eligible for this purpose, supplied whole because the eligible set is small. They were not matched to your question, their order carries no meaning, and none is claimed to support any particular statement.";
 
+/** AGENT-TASK-GRANT-1 — a person named these; they are neither matched nor every eligible record. */
+export const PERSON_SELECTED_NOTICE =
+  "These are the Knowledge records a person selected for this task. They were not matched to your question, and none is claimed to support any particular statement.";
+
 /* ── entry point ──────────────────────────────────────────────────────────── */
 
 export function HebyEvidencePanel({
@@ -348,7 +352,7 @@ export function HebyEvidencePanel({
             measure of truth, approval or currency — each record states its own standing above.
           </p>
         </>
-      ) : set.status === "bounded-universe" ? (
+      ) : set.status === "bounded-universe" || set.status === "person-selected" ? (
         <>
           <StandingSummary set={set} />
           <ul className="flex flex-col gap-1.5">
@@ -358,7 +362,7 @@ export function HebyEvidencePanel({
           </ul>
           <SetNotices set={set} />
           <p className="mt-2 text-[0.64rem] leading-4 text-fg-muted" data-heby-evidence-bounded-universe="">
-            {BOUNDED_UNIVERSE_NOTICE}
+            {set.status === "person-selected" ? PERSON_SELECTED_NOTICE : BOUNDED_UNIVERSE_NOTICE}
           </p>
         </>
       ) : (

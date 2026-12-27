@@ -416,6 +416,9 @@ function main(): void {
          * fragments the tenant usage seam and the P4 admin reader select from. It opens no database and
          * writes nothing — proved by its absence from the write census. */
         "src/features/governance-audit/model-call-usage-read.server.ts",
+        /* AGENT-TASK-GRANT-1 — a declared reader: the calls and worst-case cost charged to one task data grant, and its
+         * last measured usage. It selects numbers and writes nothing — proved by its absence from the write census. */
+        "src/features/governance-audit/task-grant-charges.server.ts",
         /* E2-7 — the THIRD declared reader: the unbounded windowed count. It selects and writes
          * nothing, proved by its absence from the write census directly above. A third file for the
          * same reason there is a second: `read.server.ts` forbids `.limit(` anywhere and

@@ -176,8 +176,10 @@ export interface RetrievalEvidenceItem {
  *                     within `RETRIEVAL_MAX_LIMIT`. Nothing was matched against the question, so its
  *                     items carry no matched terms and no ordering claim. It is not `matched`, and
  *                     it says nothing about whether any item supports any particular claim.
+ *   person-selected   a person named these exact versions for one task (AGENT-TASK-GRANT-1). Not
+ *                     matched either, and not the complete eligible set.
  */
-export type RetrievalEvidenceStatus = RetrievalResult["status"] | "bounded-universe";
+export type RetrievalEvidenceStatus = RetrievalResult["status"] | "bounded-universe" | "person-selected";
 
 /** The set-level facts about one retrieval, mirroring `RetrievalResult`'s own states. */
 export interface RetrievalEvidenceSet {
@@ -417,12 +419,16 @@ export function buildRetrievalEvidence(
  * larger than the bound as complete. `matchedTerms` is empty because nothing was matched, and the
  * order is the caller's listing order, which carries no relevance meaning.
  */
-export function buildBoundedUniverseEvidence(records: readonly KnowledgeSourceRecord[]): RetrievalEvidenceSet {
+export function buildBoundedUniverseEvidence(
+  records: readonly KnowledgeSourceRecord[],
+  /** `person-selected`: the caller claims a person's choice, not completeness. */
+  status: "bounded-universe" | "person-selected" = "bounded-universe",
+): RetrievalEvidenceSet {
   if (records.length === 0 || records.length > RETRIEVAL_MAX_LIMIT) {
-    throw new Error(`bounded-universe requires 1..${RETRIEVAL_MAX_LIMIT} records, got ${records.length}`);
+    throw new Error(`${status} requires 1..${RETRIEVAL_MAX_LIMIT} records, got ${records.length}`);
   }
   return {
-    status: "bounded-universe",
+    status,
     items: records.map((record) =>
       itemOf(record, [], {}, false),
     ),

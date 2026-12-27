@@ -99,7 +99,7 @@ const MUTATIONS: readonly Mutation[] = [
     label: "B2 research grounds on the workspace's sources",
     file: ANSWER,
     suite: PG_SUITE,
-    edits: [{ find: 'options.dataUsePurpose === "research" ? [] : workspaceSourceClasses(context)', replace: "workspaceSourceClasses(context)" }],
+    edits: [{ find: 'options.dataUsePurpose === "research" || options.granted ? [] : workspaceSourceClasses(context)', replace: "options.granted ? [] : workspaceSourceClasses(context)" }],
     because: "DATA_USE_NOT_AUTHORIZED",
   },
   {

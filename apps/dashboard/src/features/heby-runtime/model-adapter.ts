@@ -98,6 +98,13 @@ export function unavailableStatusFor(
         detail:
           "This organization reached its daily AI request limit for its plan, so nothing was sent to the model. It resets at 00:00 UTC; Plan & Usage shows the limit.",
       });
+    case "TASK_GRANT_EXHAUSTED":
+      return Object.freeze({
+        available: false,
+        reason: "not-authorized-for-heby",
+        detail:
+          "This task's data permission has ended, this request could cost more than what is left of it, or the model in use has no known price, so nothing was sent to the model.",
+      });
     case "AVAILABLE":
       return null;
   }

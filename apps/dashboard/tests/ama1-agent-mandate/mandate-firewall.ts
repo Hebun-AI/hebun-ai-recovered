@@ -538,10 +538,14 @@ function noProposalEnforcementExists(): void {
       path.join("src", "components", "agents", "agent-mandate-card.tsx"),
       /* AP-4A. The responsibility dimension's table, which holds a composite FK to its mandate revision. */
       path.join("src", "db", "schema", "agent-mandate-responsibility.ts"),
+      /* AGENT-TASK-GRANT-1. The grant table, which holds a composite FK to the one mandate revision it names. */
+      path.join("src", "db", "schema", "agent-task-data-grant.ts"),
       path.join("src", "db", "schema", "index.ts"),
       /* WF-4. The shared permit spend re-reads the effective mandate for agent-proposed requests. */
       path.join("src", "features", "action-authorization", "consume-action-permit.server.ts"),
       path.join("src", "features", "action-authorization", "record-action-request.server.ts"),
+      /* AGENT-TASK-GRANT-1. Reads the effective mandate to show, and pin, the exact role text a person permits; writes and enforces none. */
+      path.join("src", "features", "agent-task-grant", "agent-task-grant.server.ts"),
       /* P5-3. The template seam calls the released mandate writer once per setup; it reads and enforces nothing. */
       path.join("src", "features", "agent-templates", "create-agent-from-template.server.ts"),
       /* RA-PREP-1. The research seam asks the same ceiling of the research agent after the model, before filing. */
@@ -569,7 +573,7 @@ function noProposalEnforcementExists(): void {
       /* AGENT-EXECUTION-1. The preparation seam asks the same ceiling of every agent named as a draft's author. */
       path.join("src", "features", "work-artifacts", "prepare-work-artifact.server.ts"),
     ],
-    "nineteen modules (P5-5 added the scheduled agent task, an enforcer of the same ceiling; RA-PREP-1 added the research seam, a seventh enforcer of the same ceiling) know a mandate exists, and each is named (RA-AUTH-1 added the pure capability contract): the schema barrel, the AP-4A responsibility table, the audit sibling, the Governance decision writer, the SIX enforcers that apply the one shared ceiling (WF-4 added the shared permit spend, AGENT-EXECUTION-1 the agent work seam and the preparation seam that every agent-authored draft passes through), THREE product files, ONE grounding consumer, WF-1's read-only availability projection and AP-4B's read-only eligibility projection",
+    "twenty-one modules (AGENT-TASK-GRANT-1 added the grant table and its seam; P5-5 added the scheduled agent task, an enforcer of the same ceiling; RA-PREP-1 added the research seam, a seventh enforcer of the same ceiling) know a mandate exists, and each is named (RA-AUTH-1 added the pure capability contract): the schema barrel, the AP-4A responsibility table, the audit sibling, the Governance decision writer, the SIX enforcers that apply the one shared ceiling (WF-4 added the shared permit spend, AGENT-EXECUTION-1 the agent work seam and the preparation seam that every agent-authored draft passes through), THREE product files, ONE grounding consumer, WF-1's read-only availability projection and AP-4B's read-only eligibility projection",
   );
 
   /*

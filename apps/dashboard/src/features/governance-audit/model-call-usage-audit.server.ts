@@ -42,6 +42,8 @@ export interface ModelCallUsageEvidence {
   readonly webSearches: number | null;
   /** Character counts of what was sent, by section. Sizes only: they show where input tokens go. */
   readonly sentChars: Readonly<Record<"instructions" | "grounding" | "material" | "history" | "prompt", number>>;
+  /** AGENT-TASK-GRANT-1. The grant, work item and agent the call ran under. Ids only; absent when under none. */
+  readonly taskGrant?: { readonly grantId: string; readonly workItemId: string; readonly agentId: string };
 }
 
 export type RecordModelCallUsage = (evidence: ModelCallUsageEvidence) => Promise<boolean>;
