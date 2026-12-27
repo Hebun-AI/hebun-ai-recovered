@@ -94,12 +94,37 @@ A grant widens no action an agent may take.
   here; authority revoked in that instant can still yield one grant.
 - Authorship is per revision: an agent that once revised another author's draft counts as the author of that revision.
 
-## Open question — the TEST-1 call count (ATG1-TEST1-COUNT-1)
+## Release, 2026-12-27
+
+- **Migration 95** was applied by the Director through the released ceremony, before the merge. The ledger went from 94
+  to 95 with the expected digest, a second run reported `ALREADY_CONVERGED`, and every existing table kept its content.
+  The session ran with a lock limit of 5 seconds and a statement limit of 30 seconds, set from outside the ceremony.
+  Both limits were tried on a local copy first: the migration stopped and left nothing behind.
+- **The released code of `2adf185e` ran on the new schema** before the merge: the signed-in pages loaded without an error.
+- **Pull request 48** was squash-merged as `05162eb9`. Its tree is identical to the reviewed head `9a9d73f2`.
+- **Live check, read only:** twelve signed-in pages answered without an error. On a work item the panel says that no
+  permission exists, no record is preselected, and the button to give one is disabled. The grant table is empty. No
+  message was sent, no model was called and no permission was given.
+- **Runtime log since the deployment:** no 4xx or 5xx response. The only entries of level error are a warning of the
+  PostgreSQL driver about SSL modes, which the previous deployment wrote as well (ATG1-PG-SSL-WARNING-1).
+
+**Not proven in production:** giving, using and withdrawing a real permission (ATG1-PROD-GRANT-1). It was proven in a
+real browser on a test database only. This is why the reached state is DEPLOYED and not PRODUCTION-ACCEPTED.
+
+## The TEST-1 call count (ATG1-TEST1-COUNT-1, closed)
 
 On the day of TEST-1 the product showed two call counts that differ by one. They count different things: one counts
-calls on the platform's key, the other every recorded call. The extra call most likely belongs to another scheduled
-feature. This is an inference: the call's own row was not read. The question is closed only by reading that row, and
-TEST-1 does not restart before then. The numbers are kept in the private test log.
+calls on the platform's key, the other every recorded call. On 2026-12-27 the rows were read, without changing them:
+
+| Call | Purpose on its audit row | Key | Matched to |
+|---|---|---|---|
+| 05:00:23 UTC | `research` | the organization's own | the scheduled research run claimed in the same second |
+| 06:59:45 UTC | `agent-origination` | the platform's | TEST-1, call 1: the audit row carries the id of that call's record |
+| 07:00:05 UTC | `agent-origination` | the platform's | TEST-1, call 2: the same link |
+
+So the extra call is not part of TEST-1, and **TEST-1 has used 2 of its 12 approved calls**. A fourth audit row, at
+07:14:23 UTC, is a refusal: nothing was sent, so it is not a call. The research run has no report because the check of its
+output refused the text after the call. Record ids stay in the private test log.
 
 Release order, failure cases and rollback: `hebun-agent-task-grant-1-release-plan.md`.
 
@@ -107,15 +132,15 @@ Release order, failure cases and rollback: `hebun-agent-task-grant-1-release-pla
 
 - Phase: AGENT-TASK-GRANT-1
 - Owner: `apps/dashboard/src/features/agent-task-grant/` with `apps/dashboard/src/db/schema/agent-task-data-grant.ts`
-- Reached state: VERIFIED
-- Implementation commit: THIS COMMIT
+- Reached state: DEPLOYED
+- Implementation commit: 05162eb9
 - Verification level: V3 — authority, schema, external model disclosure and tenant isolation change
-- Verification evidence: the full suite on the final source, 1202 passed, 0 failed, 2 excluded by the released manifest, in five parallel copies. `tests/agent-task-grant-1/` runs the real gate, admission and transport over a real database with a captured network: 24 requests read as bytes, and concurrent requests stopped at the call and the cost limit. 55 guards were removed one at a time in a separate copy and each removal failed that test; the script is not in the repository. tsc, eslint and the production build are clean. The panel was rendered with invented data at 390 px. An independent review found one high, two medium and three low findings: the high one (another author's unaccepted draft could be revised under a grant) and the shared-budget one are fixed and tested, the wording is corrected, and the rest are listed under Limits. A second review confirmed the fixes. A new reviewer then read the whole final change: nothing blocked a commit; granted Knowledge missing from the draft's evidence, a failed read recorded as an absence, and a too wide test exception were fixed, and the suite, the removals and the build were run again on that source. The same reviewer confirmed those fixes. The draft-origin check was added after the first local commit, 816dcf29, on the Director's decision, and the counts above are from the source with that check: 1200 passed in the parallel run, and the two backup drills that need pg_dump 18 passed when run again with it on the path. An independent reviewer of that check showed that text blocked as an agent's draft passed when a person filed it again; copies, edits and copies of edits are now blocked, and the reviewer confirmed that nothing in the code blocks a push. Withdrawal was then separated from the draft comparison (ATG1-DRAFT-SCAN-1), and these counts replace the ones above. Full suite: 1184 passed and 18 failed, all 18 because lists of routes and network callers did not name the new route and its control. The lists were corrected without changing the product source, and the 18, every changed test and every test that reads the test folder passed on the corrected tree, 165 in all; one of them, `github4-repository-activity/bite-proofs`, timed out once and passed when run alone; the cause is NOT VERIFIED. The other tests were not repeated. 72 guards removed one at a time, each removal caught; 38 requests read as bytes. Tested for withdrawal: every other record unreadable, authority unreadable, one of two failing, three calls held at the provider, a call halfway through admission, twelve calls against four withdrawals, granting at the same moment, five panels comparing 2,000 long messages, a blocked and a silent database connection, another site, another organization, a member without authority. An independent reviewer found that a full connection pool told the real authority they had none, that several panels could take every connection, and that a stuck comparison would hold up all later ones; all three are fixed, and the reviewer confirmed that the risk may be closed and nothing blocks a push. After that confirmation one deadline check, which the reviewer had asked for, was added inside a loop. It was pushed before it had a test of its own; the test was added afterwards, both deadline checks were removed one at a time and each removal was caught, and an independent reviewer read the check. Not checked: withdrawing in a real browser with a signed-in session, which is an acceptance criterion of the pull request
+- Verification evidence: the full suite on the final source, 1202 passed, 0 failed, 2 excluded by the released manifest, in five parallel copies. `tests/agent-task-grant-1/` runs the real gate, admission and transport over a real database with a captured network: 24 requests read as bytes, and concurrent requests stopped at the call and the cost limit. 55 guards were removed one at a time in a separate copy and each removal failed that test; the script is not in the repository. tsc, eslint and the production build are clean. The panel was rendered with invented data at 390 px. An independent review found one high, two medium and three low findings: the high one (another author's unaccepted draft could be revised under a grant) and the shared-budget one are fixed and tested, the wording is corrected, and the rest are listed under Limits. A second review confirmed the fixes. A new reviewer then read the whole final change: nothing blocked a commit; granted Knowledge missing from the draft's evidence, a failed read recorded as an absence, and a too wide test exception were fixed, and the suite, the removals and the build were run again on that source. The same reviewer confirmed those fixes. The draft-origin check was added after the first local commit, 816dcf29, on the Director's decision, and the counts above are from the source with that check: 1200 passed in the parallel run, and the two backup drills that need pg_dump 18 passed when run again with it on the path. An independent reviewer of that check showed that text blocked as an agent's draft passed when a person filed it again; copies, edits and copies of edits are now blocked, and the reviewer confirmed that nothing in the code blocks a push. Withdrawal was then separated from the draft comparison (ATG1-DRAFT-SCAN-1), and these counts replace the ones above. Full suite: 1184 passed and 18 failed, all 18 because lists of routes and network callers did not name the new route and its control. The lists were corrected without changing the product source, and the 18, every changed test and every test that reads the test folder passed on the corrected tree, 165 in all; one of them, `github4-repository-activity/bite-proofs`, timed out once and passed when run alone; the cause is NOT VERIFIED. The other tests were not repeated. 72 guards removed one at a time, each removal caught; 38 requests read as bytes. Tested for withdrawal: every other record unreadable, authority unreadable, one of two failing, three calls held at the provider, a call halfway through admission, twelve calls against four withdrawals, granting at the same moment, five panels comparing 2,000 long messages, a blocked and a silent database connection, another site, another organization, a member without authority. An independent reviewer found that a full connection pool told the real authority they had none, that several panels could take every connection, and that a stuck comparison would hold up all later ones; all three are fixed, and the reviewer confirmed that the risk may be closed and nothing blocks a push. After that confirmation one deadline check, which the reviewer had asked for, was added inside a loop. It was pushed before it had a test of its own; the test was added afterwards, both deadline checks were removed one at a time and each removal was caught, and an independent reviewer read the check. Withdrawing in a real browser with a signed-in session was then checked on a test database with invented data, also while the lists load and when they fail; a member without authority was refused. On the pull request the full suite passed on the head commit
 - Test environment: local macOS, Node 24, throwaway PostgreSQL 18 clusters with locale C, a captured network instead of the provider; no model call and no production access
-- Deployment evidence: N/A — not deployed
-- Production acceptance evidence: N/A — not deployed
-- Deferred risks: ATG1-PROD-MIGRATION-1 (DEFERRED); ATG1-OTHER-DOORS-1 (DEFERRED); ATG1-TEST1-COUNT-1 (DEFERRED); ATG1-OWN-DRAFT-1 (CLOSED); ATG1-DRAFT-SCAN-1 (CLOSED); ATG1-HUMAN-COPY-1 (DEFERRED)
-- Director approvals: development in a separate worktree and free local tests, 2026-12-27. Local commit on `feat/agent-task-grant-1`, 2026-12-27. Push of 816dcf29 and 3837c61c together, 2026-12-27. Push of 79efd76a and c43adc8f, with a verification follow-up, 2026-12-27. Pull request, production migration, merge and release are separate gates.
+- Deployment evidence: GitHub Production deployment 8888319184 of merge commit 05162eb9, success, 2026-12-27; the live domain is served by that deployment, and the live-css check passed
+- Production acceptance evidence: N/A — not accepted yet. The default state was read on the live site on 2026-12-27; giving, using and withdrawing a real permission waits for TEST-1 (ATG1-PROD-GRANT-1)
+- Deferred risks: ATG1-PROD-MIGRATION-1 (CLOSED); ATG1-PROD-GRANT-1 (DEFERRED); ATG1-CEREMONY-LIMITS-1 (DEFERRED); ATG1-FLAKY-GITHUB4-1 (DEFERRED); ATG1-PG-SSL-WARNING-1 (DEFERRED); ATG1-OTHER-DOORS-1 (DEFERRED); ATG1-TEST1-COUNT-1 (CLOSED); ATG1-OWN-DRAFT-1 (CLOSED); ATG1-DRAFT-SCAN-1 (CLOSED); ATG1-HUMAN-COPY-1 (DEFERRED)
+- Director approvals: development in a separate worktree and free local tests, 2026-12-27. Local commit on `feat/agent-task-grant-1`, 2026-12-27. Push of 816dcf29 and 3837c61c together, 2026-12-27. Push of 79efd76a and c43adc8f, with a verification follow-up, 2026-12-27. Pull request, production migration, and squash merge with production deployment, each separately, 2026-12-27. TEST-1 is a separate gate.
 
 ## Weekly three questions
 

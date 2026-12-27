@@ -1,6 +1,6 @@
 # AGENT-TASK-GRANT-1 — release, failure and rollback plan
 
-Written before any release. Every numbered step that touches GitHub or production needs its own Director approval.
+**Carried out on 2026-12-27; the result is in `hebun-agent-task-grant-1-closure.md`.** Written before any release. Every numbered step that touches GitHub or production needs its own Director approval.
 Migration: `20261227101623_agent_task_grant_1`, ledger 94 to 95, digest `dadea71f26f6820ebbc97e8018624565` to
 `47d4ee3aba99062df984f006b59fe199`. It adds one enum value, one table, its indexes and constraints, one function and
 two triggers. It changes no existing table and no row.
@@ -25,7 +25,7 @@ The pull request names these, and it is not merged until each has a recorded res
 - **Withdrawing in a real browser with a signed-in session.** On a test database with invented data, no model call and
   no production data: a signed-in Governance authority gives a permission and withdraws it from the work card; the same
   works while the lists are still loading and when they fail; a signed-in member without authority is refused. The
-  recorded grant, not only the message on the screen, shows the withdrawal. Status: PENDING.
+  recorded grant, not only the message on the screen, shows the withdrawal. Status: PASSED, 2026-12-27.
 - The required checks `quick`, `targeted` and `full-suite` pass on the head commit.
 
 ## Order
