@@ -114,10 +114,17 @@ real browser on a test database only. This is why the reached state is DEPLOYED 
 ## The TEST-1 call count (ATG1-TEST1-COUNT-1, closed)
 
 On the day of TEST-1 the product showed two call counts that differ by one. They count different things: one counts
-calls on the platform's key, the other every recorded call. On 2026-12-27 the rows were read, without changing them. The
-extra call is the organization's scheduled research, made on its own key about two hours before TEST-1 began. The other
-two are the two TEST-1 calls. So the TEST-1 count was right. The research run has no report because the check of its
-output refused the text after the call. The numbers are kept in the private test log.
+calls on the platform's key, the other every recorded call. On 2026-12-27 the rows were read, without changing them:
+
+| Call | Purpose on its audit row | Key | Matched to |
+|---|---|---|---|
+| 05:00:23 UTC | `research` | the organization's own | the scheduled research run claimed in the same second |
+| 06:59:45 UTC | `agent-origination` | the platform's | TEST-1, call 1: the audit row carries the id of that call's record |
+| 07:00:05 UTC | `agent-origination` | the platform's | TEST-1, call 2: the same link |
+
+So the extra call is not part of TEST-1, and **TEST-1 has used 2 of its 12 approved calls**. A fourth audit row, at
+07:14:23 UTC, is a refusal: nothing was sent, so it is not a call. The research run has no report because the check of its
+output refused the text after the call. Record ids stay in the private test log.
 
 Release order, failure cases and rollback: `hebun-agent-task-grant-1-release-plan.md`.
 
