@@ -42,6 +42,11 @@ export function boundedUniverseSelectionSentence(count: number, revisionNo: numb
   return `All ${count} Knowledge record${count === 1 ? "" : "s"} eligible for this purpose were supplied whole to the generation of revision ${revisionNo}, because the eligible set is small. They were not matched to the request, and none is claimed to support any particular claim.`;
 }
 
+/** AGENT-TASK-GRANT-1 — a `person-selected` selection, in words. */
+export function personSelectedSelectionSentence(count: number, revisionNo: number): string {
+  return `A person selected ${count} Knowledge record${count === 1 ? "" : "s"} for the generation of revision ${revisionNo}. ${count === 1 ? "It was" : "They were"} not matched to the request, and none is claimed to support any particular claim.`;
+}
+
 /** One Knowledge record as it was supplied to generation — a snapshot, never a re-read. */
 export interface RevisionEvidenceItem {
   readonly factKey: string;
@@ -67,7 +72,7 @@ export interface RevisionEvidenceItem {
 
 /** How the retrieval that ran for the generating message ended, as recorded. */
 export interface RevisionEvidenceSelection {
-  /** `matched` | `no-match` | `empty-corpus` | `empty-query` | `unavailable` | `bounded-universe` (KT-5.2: supplied whole, not matched), as recorded. */
+  /** `matched` | `no-match` | `empty-corpus` | `empty-query` | `unavailable` | `bounded-universe` (KT-5.2: supplied whole, not matched) | `person-selected` (named by a person for one task), as recorded. */
   readonly status: string;
   readonly truncated: boolean;
   readonly excludedCount: number;

@@ -68,6 +68,8 @@ import { listWorkArtifacts, readWorkArtifactHistory } from "@/features/work-arti
 import { readCurrentRevisionReviewStates } from "@/features/work-artifact-review/review-revision.server";
 import { artifactRowReviewStatus, type ArtifactRowReviewStatus } from "@/features/work-artifact-review/contracts";
 import type { HebyModelFallback } from "@/features/heby-runtime/contracts";
+import { resolveGrantedTask, type TaskGrantDeps } from "@/features/agent-task-grant/agent-task-grant.server";
+import type { TaskGrantRunRefusal } from "@/features/agent-task-grant/contracts";
 import type { WorkDeclaredState } from "@/features/organizational-work/work-contracts";
 import { suggestCompletion, type CompletionSuggestion } from "@/features/work-outcome/contracts";
 import { readWorkOutcomeEvidence } from "@/features/work-outcome/read-work-outcome-evidence.server";
@@ -87,7 +89,9 @@ export interface AssignWorkDraftDeps extends AgentWorkDeps {
   /** The released preparation seam, or a test double with its exact signature. */
   readonly prepare?: typeof prepareWorkArtifact;
   /** Extra dependencies handed to the preparation seam unchanged (a test's model transport). */
-  readonly preparation?: Omit<Parameters<typeof prepareWorkArtifact>[1], "resolveTenant">;
+  readonly preparation?: Omit<Parameters<typeof prepareWorkArtifact>[1], "resolveTenant" | "grantedTask">;
+  /** AGENT-TASK-GRANT-1 — a test's Knowledge reads for the grant's named records. */
+  readonly grantKnowledge?: TaskGrantDeps["knowledge"];
 }
 
 function resolveDbOrNull(): ControlPlaneDatabase | null {
@@ -326,6 +330,8 @@ export type AssignWorkDraftRefusal =
   | "agent-not-eligible"
   /** Agent identity or mandate could not be read; eligibility is unknown, not absent. */
   | "eligibility-unavailable"
+  /** AGENT-TASK-GRANT-1 — this agent runs this work only under a data grant, and that grant does not admit it now. */
+  | TaskGrantRunRefusal
   /** This agent already has a draft on this work waiting for a human; review or revise it first. */
   | "draft-open"
   /** The same agent is already being assigned this work by another request; nothing was asked twice. */
@@ -396,6 +402,8 @@ export async function assignWorkDraft(input: AssignWorkDraftInput, deps: AssignW
     if (drafts.status !== "read") return { status: "refused", reason: "persistence-unavailable" };
     const open = openDraftBy(drafts.drafts, agentId);
     if (open) return { status: "refused", reason: "draft-open", openDraftId: open.artifactId };
+    const grant = await resolveGrantedTask(tenant, target.target.workItemId, agentId, { getDb: deps.getDb, knowledge: deps.grantKnowledge });
+    if (grant.status === "refused") return grant;
 
     const prepared = await (deps.prepare ?? prepareWorkArtifact)(
       {
@@ -407,7 +415,12 @@ export async function assignWorkDraft(input: AssignWorkDraftInput, deps: AssignW
         agentId: agent.agentId,
       },
       /* The work item's own recorded scope — server-derived — is what the author's responsibility must cover. */
-      { ...deps.preparation, resolveTenant: deps.resolveTenant, workScope: target.target.workScope },
+      {
+        ...deps.preparation,
+        resolveTenant: deps.resolveTenant,
+        workScope: target.target.workScope,
+        ...(grant.status === "granted" ? { grantedTask: grant.task } : {}),
+      },
     );
     if (prepared.status !== "prepared") {
       const client = toPreparationClientResult(prepared);
@@ -535,6 +548,8 @@ export async function reviseWorkDraft(input: ReviseWorkDraftInput, deps: AssignW
     if (draft.retired || draft.review !== "changes-requested") return { status: "refused", reason: "no-change-request" };
     /* RA-AUTH-1 — a general draft capability never revises a research report; only its own capability may. */
     if (!isWorkArtifactType(draft.artifactType)) return { status: "refused", reason: "agent-not-eligible" };
+    const grant = await resolveGrantedTask(tenant, target.target.workItemId, agentId, { getDb: deps.getDb, knowledge: deps.grantKnowledge });
+    if (grant.status === "refused") return grant;
 
     const prepared = await (deps.prepare ?? prepareWorkArtifact)(
       {
@@ -548,7 +563,12 @@ export async function reviseWorkDraft(input: ReviseWorkDraftInput, deps: AssignW
         expectedRevisionNo,
         reviewBasisDecisionId,
       },
-      { ...deps.preparation, resolveTenant: deps.resolveTenant, workScope: scope },
+      {
+        ...deps.preparation,
+        resolveTenant: deps.resolveTenant,
+        workScope: scope,
+        ...(grant.status === "granted" ? { grantedTask: grant.task } : {}),
+      },
     );
     if (prepared.status !== "prepared") {
       const client = toPreparationClientResult(prepared);

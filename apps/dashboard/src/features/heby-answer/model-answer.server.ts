@@ -30,6 +30,7 @@ import {
   type HebyProvenanceFacet,
   type HebySourceClass,
 } from "@/features/heby-integration";
+import type { TaskGrantRef } from "@/features/agent-task-grant/contracts";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import {
   hebunInstruction,
@@ -399,6 +400,18 @@ export interface HebyModelAnswerOptions {
    * intent it is ignored and the request is byte-identical to before.
    */
   readonly webSearch?: { readonly maxUses: number };
+  /*
+   * AGENT-TASK-GRANT-1 — THE RECORDS A PERSON NAMED, AND NO OTHERS. Set by the work-artifact preparation
+   * seam alone, from a grant it was handed resolved; never by a client. Present, the request reads no
+   * workspace source and no earlier conversation: its evidence is exactly these resolutions, and the model
+   * gate is told which grant to check and charge.
+   */
+  readonly granted?: {
+    readonly ref: TaskGrantRef;
+    readonly resolutions: readonly SourceResolution[];
+    /** The granted Knowledge as the reviewer is shown it; recorded with the message like any other. */
+    readonly knowledgeEvidence?: RetrievalEvidenceSet;
+  };
 }
 
 /** The injectable seams — real in production, faked in tests. */
@@ -1416,9 +1429,10 @@ export async function answerHebyModelRequest(
   // KR3 — and now the validated prompt decides WHICH knowledge, which it never did before. The
   // question travels only as a search term: it selects rows and cannot grant, widen, or authorize
   // anything, and the tenant it is searched within remains the server-resolved one.
-  const { resolutions: knowledgeResolutions, knowledgeEvidence, blocked: publicKnowledgeBlocked } = await withKnowledge(
+  const { resolutions: knowledgeResolutions, knowledgeEvidence: retrievedEvidence, blocked: publicKnowledgeBlocked } = await withKnowledge(
     /* RA-PREP-1 — research grounds on nothing: its one platform cell covers the conversation alone. */
-    resolveSources(options.dataUsePurpose === "research" ? [] : workspaceSourceClasses(context), overview),
+    /* AGENT-TASK-GRANT-1 — so does a granted task: what it may carry joins below, already resolved. */
+    resolveSources(options.dataUsePurpose === "research" || options.granted ? [] : workspaceSourceClasses(context), overview),
     tenant,
     validation.prompt,
     deps,
@@ -1471,7 +1485,9 @@ export async function answerHebyModelRequest(
   const coverageResolutions = await withKnowledgeCoverage(windowResolutions, tenant, deps);
   // HEBY-MEDIA-1 — and what media each open content draft holds, as Media, MEDIA-3 and the Content
   // Package record it. Seeing it grants nothing: no generation, review, selection or publish.
-  const resolutions = await withContentMedia(coverageResolutions, tenant, deps);
+  const workspaceResolutions = await withContentMedia(coverageResolutions, tenant, deps);
+  const resolutions = options.granted ? options.granted.resolutions : workspaceResolutions;
+  const knowledgeEvidence = options.granted ? options.granted.knowledgeEvidence : retrievedEvidence;
   const assembled = assembleEvidence(resolutions);
 
   // The honest deterministic fallback (an answer where possible, an honest unavailable else).
@@ -1519,7 +1535,7 @@ export async function answerHebyModelRequest(
     const preparedWork = report
       ? report.view.ref
       : artifactResolutions.some((r) => r.sourceClass === "work-artifacts" && r.state === "resolved");
-    const history = await loadBoundedHistory(repo, scope, input.conversationId, preparedWork);
+    const history = options.granted ? [] : await loadBoundedHistory(repo, scope, input.conversationId, preparedWork);
     /*
      * B2 — WHAT THIS REQUEST DISCLOSES, by owning authority: the conversation (the prompt and its
      * bounded history), the grounding classes the model-facing projection did not withhold, and
@@ -1552,6 +1568,7 @@ export async function answerHebyModelRequest(
               ]),
             ],
             ...(optionalClasses.length > 0 ? { optionalDataClasses: optionalClasses } : {}),
+            ...(options.granted ? { taskGrant: options.granted.ref } : {}),
           };
     const modelRequest: ModelGenerationRequest = {
       correlationId,

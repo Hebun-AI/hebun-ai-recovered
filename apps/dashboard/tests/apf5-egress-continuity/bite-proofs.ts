@@ -55,8 +55,8 @@ const MUTATIONS: readonly Mutation[] = [
     file: GENERATOR,
     suite: PG,
     /* AP-3 — the authorized record is now written inside the dispatch-cap admission's commit. */
-    find: "        if (!(await record(evidence, { getDb: () => db }).catch(() => false))) {",
-    replace: "        if (false && !(await record(evidence, { getDb: () => db }).catch(() => false))) {",
+    find: "        if (!(await record(charged, { getDb: () => db }).catch(() => false))) {",
+    replace: "        if (false && !(await record(charged, { getDb: () => db }).catch(() => false))) {",
     because: "exactly one decision record",
   },
   {

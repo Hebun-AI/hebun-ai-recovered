@@ -59,8 +59,8 @@ assert.ok(gateAt > 0 && gateAt < GENERATOR.indexOf("createClaudeModelClient({"),
 /* APF-5: a refusal is recorded best-effort and still refused; an authorized decision must be recorded before the client exists. */
 assert.match(GENERATOR, /if \(decision\?\.disposition !== "authorized" \|\| !evidence\) \{\s*if \(evidence\) await record\(evidence\)\.catch\(\(\) => false\);\s*return unavailable\("DATA_USE_NOT_AUTHORIZED"\);/);
 /* AP-3 — the authorized evidence is written inside the dispatch-cap admission; an unrecorded one still is not sent. */
-assert.match(GENERATOR, /if \(!\(await record\(evidence, \{ getDb: \(\) => db \}\)\.catch\(\(\) => false\)\)\) \{\s*throw new Error\(/);
-assert.match(GENERATOR, /if \(admission\.reason === "process-budget-exhausted"\) throw liveBudgetExhaustedError\(\);\s*return unavailable\("DATA_USE_NOT_AUTHORIZED"\);/);
+assert.match(GENERATOR, /if \(!\(await record\(charged, \{ getDb: \(\) => db \}\)\.catch\(\(\) => false\)\)\) \{\s*throw new Error\(/);
+assert.match(GENERATOR, /if \(admission\.reason === "process-budget-exhausted" \|\| budgetRefused\) throw liveBudgetExhaustedError\(\);\s*if \(grantRefused\) return unavailable\("TASK_GRANT_EXHAUSTED"\);\s*return unavailable\("DATA_USE_NOT_AUTHORIZED"\);/);
 
 /* ── 3. EVERY RUNTIME CALLER DECLARES; ORIGINATION IS ITS OWN PURPOSE. ────────────────────────── */
 const callers = SRC.filter((f) => /\(deps\.generate \?\? generateHebyModelAnswer\)|generate: deps\.generate \?\? generateHebyModelAnswer/.test(read(f))).sort();

@@ -37,6 +37,8 @@ import {
   type RunStandingResearchResult,
 } from "@/features/standing-research-authority/standing-research.server";
 import type { StandingResearchAuthorizationRecord, StandingResearchWriteResult } from "@/features/standing-research-authority/contracts";
+import { grantTaskData, readTaskGrantPanel } from "@/features/agent-task-grant/agent-task-grant.server";
+import type { TaskGrantPanel, TaskGrantWriteResult } from "@/features/agent-task-grant/contracts";
 
 export async function proposeWorkStateChangeAction(input: {
   readonly workItemId: string;
@@ -179,3 +181,35 @@ export async function reviseWorkDraftAction(input: {
   return result;
 }
 
+/*
+ * AGENT-TASK-GRANT-1 — the person's data permission for one agent on one work item. The tenant and the person
+ * come from the session; every id, limit and record reference is checked by the seam, and only a Governance
+ * authority may read or give one. Withdrawing is /api/agent-task-grant/withdraw: actions of one tab wait in line.
+ */
+export async function readAgentTaskGrantPanelAction(input: { readonly workItemId: string; readonly agentId: string }): Promise<TaskGrantPanel> {
+  return readTaskGrantPanel(await resolveTenantContext(), { workItemId: input?.workItemId, agentId: input?.agentId });
+}
+
+export async function grantAgentTaskDataAction(input: {
+  readonly workItemId: string;
+  readonly agentId: string;
+  readonly roleMandateId: string | null;
+  readonly inputRefs: readonly string[];
+  readonly hours: number;
+  readonly maxCalls: number;
+  readonly maxCostMicroUsd: number;
+  readonly justification: string;
+  readonly observedGrantRevision: number | null;
+}): Promise<TaskGrantWriteResult> {
+  return grantTaskData(await resolveTenantContext(), {
+    workItemId: input?.workItemId,
+    agentId: input?.agentId,
+    roleMandateId: input?.roleMandateId,
+    inputRefs: input?.inputRefs,
+    hours: input?.hours,
+    maxCalls: input?.maxCalls,
+    maxCostMicroUsd: input?.maxCostMicroUsd,
+    justification: input?.justification,
+    observedGrantRevision: input?.observedGrantRevision,
+  });
+}

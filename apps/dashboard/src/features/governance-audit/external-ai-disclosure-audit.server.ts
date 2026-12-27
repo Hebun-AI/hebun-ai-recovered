@@ -69,6 +69,7 @@ export async function recordExternalAiDisclosureDecision(
         tenantAuthorizationId: evidence.tenantAuthorizationId,
         tenantAuthorizationRevision: evidence.tenantAuthorizationRevision,
         components: evidence.components,
+        ...(evidence.taskGrant ? { taskGrant: evidence.taskGrant } : {}),
       },
       result: authorized ? "committed" : "rejected",
       simulation: false,

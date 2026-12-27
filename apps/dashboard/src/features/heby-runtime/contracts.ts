@@ -433,6 +433,8 @@ export type ModelAvailabilityState =
   | "INSTRUCTION_CHANNEL_REFUSED"
   /* AP-3 — this tenant reached its persistent daily AI dispatch safety cap. Nothing was sent. */
   | "DISPATCH_SAFETY_CAP_REACHED"
+  /* AGENT-TASK-GRANT-1 — the task's data permission ended, or has no call or cost left. Nothing was sent. */
+  | "TASK_GRANT_EXHAUSTED"
   | "AVAILABLE";
 
 /** A provider-neutral, read-only text-generation request. */

@@ -93,7 +93,7 @@ const MUTATIONS: readonly Mutation[] = [
     label: "B5 the assignment seam does not hand over the work item's scope",
     file: ASSIGN,
     suite: PG_SUITE,
-    edits: [{ find: ", workScope: target.target.workScope },", replace: " }," }],
+    edits: [{ find: "        workScope: target.target.workScope,\n", replace: "" }],
     because: "E13: domain responsibility admits that domain's work",
   },
 ];

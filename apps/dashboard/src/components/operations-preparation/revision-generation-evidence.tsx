@@ -20,6 +20,7 @@ import {
   GROUNDING_CHECK_VERDICT,
   REVISION_EVIDENCE_NOTICE,
   boundedUniverseSelectionSentence,
+  personSelectedSelectionSentence,
   groundingClaimLabel,
   type RevisionEvidenceItem,
   type RevisionGenerationEvidence as Evidence,
@@ -45,6 +46,7 @@ function absence(evidence: Exclude<Evidence, { status: "recorded" }>): string {
 function selectionSentence(evidence: Extract<Evidence, { status: "recorded" }>): string {
   const { selection, items } = evidence;
   if (selection.status === "bounded-universe") return boundedUniverseSelectionSentence(items.length, evidence.revisionNo);
+  if (selection.status === "person-selected") return personSelectedSelectionSentence(items.length, evidence.revisionNo);
   if (items.length > 0) {
     return `Retrieval supplied ${items.length} Knowledge record${items.length === 1 ? "" : "s"} to the generation of revision ${evidence.revisionNo}.`;
   }

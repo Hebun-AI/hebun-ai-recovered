@@ -56,6 +56,7 @@ import {
   type CheckIdentityAddresses,
 } from "@/features/auth-runtime/identity-address-guard.server";
 import { textOf } from "@/features/auth-runtime/identity-address-match";
+import { taskGrantAdmits, worstCaseCostMicroUsd } from "@/features/agent-task-grant/task-grant-gate.server";
 
 export interface HebyModelGenerationDeps {
   /** Config source. Defaults to process.env (server-only). */
@@ -165,6 +166,9 @@ function modelCallUsage(
       history: chars((sent.history ?? []).map((turn) => turn.content)),
       prompt: sent.userPrompt.length,
     },
+    ...(evidence.taskGrant
+      ? { taskGrant: { grantId: evidence.taskGrant.grantId, workItemId: evidence.taskGrant.workItemId, agentId: evidence.taskGrant.agentId } }
+      : {}),
   };
 }
 
@@ -189,6 +193,20 @@ export async function generateHebyModelAnswer(
   if (state !== "AVAILABLE") {
     return unavailable(state);
   }
+
+  /*
+   * R2G — THE BOUND IS A CEILING, NOT A SUGGESTION.
+   *
+   * A caller may ask for LESS than the deployment allows; it may never ask for more. Without
+   * the `Math.min` a caller could pass a large `maxOutputTokens` and bypass the configured
+   * bound entirely, leaving the live transport's own check as the only thing between a
+   * request and real external spend. Two guards are correct here; one of them being the
+   * last one before the wire is not.
+   *
+   * `|| config.maxOutputTokens` keeps the released meaning of 0/absent: "use the deployment's
+   * bound". `answerHebyModelRequest` sends exactly that.
+   */
+  const maxOutputTokens = Math.min(request.maxOutputTokens || config.maxOutputTokens, config.maxOutputTokens);
 
   /*
    * B2 — NO DISCLOSURE WITHOUT ALL THREE AUTHORITIES. Whenever the transport is real Anthropic
@@ -277,6 +295,21 @@ export async function generateHebyModelAnswer(
       return unavailable("DATA_USE_NOT_AUTHORIZED");
     }
     /*
+     * AGENT-TASK-GRANT-1 — A GRANTED TASK IS ALSO CHARGED TO ITS GRANT, inside the same locked transaction:
+     * the grant is read again, its calls and worst-case cost are counted from the rows this transaction
+     * adds to, and the row below carries this call's charge. A request with no computable price is refused.
+     */
+    const { taskGrant } = declaration!;
+    const reservedCostMicroUsd = taskGrant
+      ? worstCaseCostMicroUsd({ ...request, ...(authorizedEvidence ? { evidence: authorizedEvidence } : {}) }, modelId, maxOutputTokens)
+      : null;
+    if (taskGrant && reservedCostMicroUsd === null) return unavailable("TASK_GRANT_EXHAUSTED");
+    const charged: ExternalAiDisclosureEvidence = evidence.taskGrant
+      ? { ...evidence, taskGrant: { ...evidence.taskGrant, reservedCostMicroUsd: reservedCostMicroUsd! } }
+      : evidence;
+    let grantRefused = false;
+    let budgetRefused = false;
+    /*
      * AP-3 — DECISION → CAP + PROCESS BUDGET → EVIDENCE → TRANSPORT, as ONE admission.
      *
      * The persistent tenant cap counts authorized evidence, so the evidence row IS the charge. It is
@@ -292,20 +325,31 @@ export async function generateHebyModelAnswer(
       credentialSource: credential?.source === "tenant" ? "tenant" : "platform",
       actorUserId: evidence.actorUserId,
       correlationId: evidence.correlationId,
-      prepay: () => prepayLiveDispatch(deps.transport),
+      /* The process budget is shared by every tenant, so a call its grant refuses must not take a unit: a
+         granted call asks its grant first and pays inside the commit, under the same lock. */
+      prepay: taskGrant ? undefined : () => prepayLiveDispatch(deps.transport),
       commit: async (db) => {
-        if (!(await record(evidence, { getDb: () => db }).catch(() => false))) {
+        if (taskGrant && !(await taskGrantAdmits(db, evidence.tenantId, taskGrant, reservedCostMicroUsd!))) {
+          grantRefused = true;
+          throw new Error("The task data grant does not admit this call.");
+        }
+        if (taskGrant && !prepayLiveDispatch(deps.transport)) {
+          budgetRefused = true;
+          throw new Error("The process budget does not admit this call.");
+        }
+        if (!(await record(charged, { getDb: () => db }).catch(() => false))) {
           throw new Error("The disclosure evidence could not be recorded.");
         }
       },
     }, { env: deps.env });
     if (admission.status === "refused") {
       if (admission.reason === "dispatch-safety-cap-reached") return unavailable("DISPATCH_SAFETY_CAP_REACHED");
-      if (admission.reason === "process-budget-exhausted") throw liveBudgetExhaustedError();
+      if (admission.reason === "process-budget-exhausted" || budgetRefused) throw liveBudgetExhaustedError();
+      if (grantRefused) return unavailable("TASK_GRANT_EXHAUSTED");
       /* The authorized decision could not be recorded: not sent, exactly as APF-5 released. */
       return unavailable("DATA_USE_NOT_AUTHORIZED");
     }
-    admitted = evidence;
+    admitted = charged;
   }
 
   /*
@@ -336,22 +380,7 @@ export async function generateHebyModelAnswer(
     ...outgoing,
     // The model id is authoritative from server config, not from the request.
     modelId: config.modelId!,
-    /*
-     * R2G — THE BOUND IS A CEILING, NOT A SUGGESTION.
-     *
-     * A caller may ask for LESS than the deployment allows; it may never ask for more. Without
-     * the `Math.min` a caller could pass a large `maxOutputTokens` and bypass the configured
-     * bound entirely, leaving the live transport's own check as the only thing between a
-     * request and real external spend. Two guards are correct here; one of them being the
-     * last one before the wire is not.
-     *
-     * `|| config.maxOutputTokens` keeps the released meaning of 0/absent: "use the deployment's
-     * bound". `answerHebyModelRequest` sends exactly that.
-     */
-    maxOutputTokens: Math.min(
-      request.maxOutputTokens || config.maxOutputTokens,
-      config.maxOutputTokens,
-    ),
+    maxOutputTokens,
   });
   try {
     const result = await generation;

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { AgentChoiceSelect, type AgentOption } from "@/components/agents/agent-choice-select";
+import { AgentTaskGrantPanel, TASK_GRANT_RUN_WORDING, TaskGrantWithdraw } from "@/components/layout/heby/agent-task-grant-panel";
 import { HEBUN_PREPARATION_REFUSAL_WORDING } from "@/components/operations-preparation/prepare-with-hebun";
 import { assignWorkDraftAction, readWorkDraftChoicesAction, reviseWorkDraftAction } from "@/app/(dashboard)/heby/work-state-origination-actions";
 import { declareWorkReferenceAction, setWorkDeclaredStateAction } from "@/app/(dashboard)/director/work/actions";
@@ -55,6 +56,7 @@ export const ARTIFACT_TYPE_LABELS: Readonly<Record<StoredWorkArtifactType, strin
 };
 
 export const ASSIGN_REFUSAL_WORDING: Readonly<Record<AssignWorkDraftRefusal, string>> = {
+  ...TASK_GRANT_RUN_WORDING,
   unauthenticated: "You are not signed in to an organization, so nothing was asked.",
   "persistence-unavailable": "Hebun could not read this work right now. Nothing was asked.",
   "work-unresolved": "That work item could not be found in your organization. Nothing was asked.",
@@ -167,6 +169,7 @@ export function describeAssignment(result: AssignWorkDraftResult, agentName: str
 /* ═══ HEBY-WORKFLOW-1 — revise after a change request ═══════════════════════════════════════════════ */
 
 export const REVISE_REFUSAL_WORDING: Readonly<Record<ReviseWorkDraftRefusal, string>> = {
+  ...TASK_GRANT_RUN_WORDING,
   unauthenticated: ASSIGN_REFUSAL_WORDING.unauthenticated,
   "persistence-unavailable": ASSIGN_REFUSAL_WORDING["persistence-unavailable"],
   "work-unresolved": ASSIGN_REFUSAL_WORDING["work-unresolved"],
@@ -224,11 +227,15 @@ function ReviseWorkDraft({
   workItemId,
   draft,
   agents,
+  grantRefresh,
+  onWithdrawn,
   onDone,
 }: {
   readonly workItemId: string;
   readonly draft: WorkDraftView;
   readonly agents: readonly { readonly agentId: string; readonly name: string; readonly role: AgentWorkRole }[];
+  readonly grantRefresh: number;
+  readonly onWithdrawn: () => void;
   readonly onDone: () => Promise<void>;
 }) {
   const [reason, setReason] = useState<CurrentRevisionChangeRequest | null>(null);
@@ -275,6 +282,7 @@ function ReviseWorkDraft({
               </option>
             ))}
           </select>
+          {agentId ? <AgentTaskGrantPanel key={agentId} workItemId={workItemId} agentId={agentId} agentName={agentName} refresh={grantRefresh} onWithdrawn={onWithdrawn} /> : null}
           <textarea
             value={instruction}
             onChange={(event) => setInstruction(event.target.value)}
@@ -358,6 +366,8 @@ export function HebyWorkDraftAffordance({ workItemId }: { readonly workItemId: s
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
   /* The draft just prepared for THIS work, which the person may now link. Cleared once linked. */
   const [linkable, setLinkable] = useState<{ artifactId: string } | null>(null);
+  const [grantRefresh, setGrantRefresh] = useState(0);
+  const withdrawnGrant = () => setGrantRefresh((count) => count + 1);
   const [pending, start] = useTransition();
 
   const load = () =>
@@ -407,6 +417,23 @@ export function HebyWorkDraftAffordance({ workItemId }: { readonly workItemId: s
           {CAPABILITY.objective} The agent is given {CAPABILITY.input.join("; ")}. It cannot{" "}
           {CAPABILITY.cannot.join("; ")}. No approval is needed to write a draft. {CAPABILITY.completion}
         </p>
+
+        {/* AGENT-TASK-GRANT-1 — outside everything this card reads, so it is there while the lists load or fail. */}
+        <details className="rounded-md border border-border bg-surface">
+          <summary className="cursor-pointer px-2 py-1.5 text-fg-secondary">Withdraw data permissions for this work</summary>
+          <div className="space-y-2 border-t border-border p-2">
+            <p className="text-fg-muted">
+              Ends every agent’s data permission for this work at once, whether or not the lists below could be read. Only your
+              organization’s Governance authority can do this.
+            </p>
+            <TaskGrantWithdraw
+              workItemId={workItemId}
+              agentId={null}
+              label="Withdraw all permissions for this work"
+              onSettled={withdrawnGrant}
+            />
+          </div>
+        </details>
 
         {choices === null ? (
           <p className="text-fg-muted">Checking which agents are responsible for this work…</p>
@@ -471,7 +498,7 @@ export function HebyWorkDraftAffordance({ workItemId }: { readonly workItemId: s
                       {describeWorkDraft(draft)}
                       {/* HEBY-WORKFLOW-1 — Governance asked for changes: the way forward stays on this work. */}
                       {draft.review === "changes-requested" && !draft.retired && choices.mayAssign ? (
-                        <ReviseWorkDraft workItemId={workItemId} draft={draft} agents={choices.agents} onDone={load} />
+                        <ReviseWorkDraft workItemId={workItemId} draft={draft} agents={choices.agents} grantRefresh={grantRefresh} onWithdrawn={withdrawnGrant} onDone={load} />
                       ) : null}
                     </li>
                   ))}
@@ -530,6 +557,16 @@ export function HebyWorkDraftAffordance({ workItemId }: { readonly workItemId: s
                     {agents[0]!.unavailableNote ? ` — ${agents[0]!.unavailableNote}` : " — responsible for this work"}
                   </p>
                 )}
+                {agentId ? (
+                  <AgentTaskGrantPanel
+                    key={`${workItemId}:${agentId}`}
+                    workItemId={workItemId}
+                    agentId={agentId}
+                    agentName={agentName}
+                    refresh={grantRefresh}
+                    onWithdrawn={withdrawnGrant}
+                  />
+                ) : null}
                 <div className="flex flex-wrap gap-2">
                   <select
                     value={artifactType}

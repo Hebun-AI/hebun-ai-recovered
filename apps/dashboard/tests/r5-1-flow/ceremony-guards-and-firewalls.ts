@@ -390,6 +390,8 @@ function phaseFirewalls(): void {
    * has to record here, which is the property that made this pin worth having.
    */
   const INT3_ROUTES = [
+    /* AGENT-TASK-GRANT-1 — a person's own withdrawal, decided by session and Governance authority; no machine door. */
+    "src/app/api/agent-task-grant/withdraw/route.ts",
     /* COMMERCIAL-ACTIVATION-1 — Stripe's webhook: a machine door authenticated by its signature, named not matched. */
     "src/app/api/billing/stripe/webhook/route.ts",
     "src/app/api/integrations/github/setup/route.ts",

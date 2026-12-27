@@ -57,7 +57,7 @@ for (const type of ["operational-plan", "message-draft"] as const) {
 /* ── C3 · the seam and the action ── */
 const ASSIGN = code("src/features/agent-work/assign-work-draft.server.ts");
 const revise = ASSIGN.slice(ASSIGN.indexOf("export async function reviseWorkDraft"));
-assert.ok(revise.includes("workScope: scope }"), "C3: the revision is prepared at the work item's recorded scope");
+assert.ok(revise.includes("workScope: scope,"), "C3: the revision is prepared at the work item's recorded scope");
 assert.ok(revise.includes("artifactType: draft.artifactType") && revise.includes("title: draft.title"), "C3: type and title are the stored draft's");
 assert.ok(revise.includes("hashtext('hebun.agent-work.revise')"), "C3: one revision of one draft at a time");
 assert.ok(revise.indexOf("draft-not-on-this-work") < revise.indexOf("prepareWorkArtifact)("), "C3: the link is asked before the model");
@@ -65,7 +65,9 @@ assert.doesNotMatch(revise, /declareWorkEvidenceReference|acceptArtifactRevision
 const PREPARE = code("src/features/work-artifacts/prepare-work-artifact.server.ts");
 assert.ok(PREPARE.includes("!(await mayReviseFromReview(tx, tenant)) ||"), "C3: the requester's right is asked again under the writer's lock");
 const ACTION = code("src/app/(dashboard)/heby/work-state-origination-actions.ts");
-const action = ACTION.slice(ACTION.indexOf("export async function reviseWorkDraftAction"));
+/* This action alone: AGENT-TASK-GRANT-1's permission actions follow it, and a permission carries its reason. */
+const action = ACTION.slice(ACTION.indexOf("export async function reviseWorkDraftAction"), ACTION.indexOf("export async function readAgentTaskGrantPanelAction"));
+assert.ok(action.length > 0, "C3: the revise action is found");
 assert.doesNotMatch(action, /workScope|tenantId|artifactType|title|justification/, "C3: the client sends ids, numbers and words only");
 
 /* ── C4 · Heby's words ── */

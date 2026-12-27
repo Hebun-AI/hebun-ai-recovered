@@ -5734,6 +5734,13 @@ is not created, no mandate is changed and no ceremony is selected
 > a concrete department-scoped policy or demonstrated requirement; neither a mandate-based nor a
 > placement-based restriction is pre-approved. Record: `hebun-ap6b-placement-aware-authorization-decision.md`.
 
+> **Priority — Director, 2026-12-27: agent coordination (Agent Execution & Orchestration) comes first.** Voice, interface
+> work and the rest of Experience 2.0 are deferred, not dropped. AGENT-TASK-GRANT-1 is the first step: a person permits
+> one agent, on one work item, to have named records sent to the model. It is verified locally and not released. TEST-1,
+> the first real multi-agent work test, is paused, not ended; it waits for the release and for ATG1-TEST1-COUNT-1. The
+> step after that, preparing an accepted result for the next agent, is **not approved**. Record:
+> `hebun-agent-task-grant-1-closure.md`, §21, §22.
+
 ---
 
 ### 20.6 Review and publication rules — Director, 2026-12-22
@@ -5861,6 +5868,7 @@ re-graded here.
 | EXPERIENCE-2-F1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-experience-2-f1-closure.md` |
 | LIVE-CSS-1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-live-css-1-closure.md` |
 | EXPERIENCE-2-F2A | VERIFIED | `docs/product-vision/runtime/hebun-experience-2-f2a-closure.md` |
+| AGENT-TASK-GRANT-1 | VERIFIED | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` |
 
 ---
 
@@ -6135,3 +6143,9 @@ before §16.1 are not yet indexed (Phase B).
 | HEBY-ARITHMETIC-1 | HEBY-DECISION-ADVICE-1 | `docs/product-vision/runtime/hebun-heby-decision-advice-1-closure.md` | Answer quality | DEFERRED | The same set on a stronger model, then a Director decision |
 | HEBY-TABLE-RENDER-1 | HEBY-DECISION-ADVICE-1 | `docs/product-vision/runtime/hebun-experience-2-f1-closure.md` | Answer legibility | CLOSED | Closed by EXPERIENCE-2-F1: a table in an answer is shown as a table |
 | STALE-BUILD-CACHE-1 | LIVE-CSS-1 | `docs/product-vision/runtime/hebun-live-css-1-closure.md` | Release integrity | DEFERRED | A Next.js upgrade, or the fault seen again: then try the cache for production builds once more |
+| ATG1-PROD-MIGRATION-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | Release safety | DEFERRED | Migration 95 through the production migration ceremony, ledger and digest 47d4ee3a verified, BEFORE the code deploys; without the table every assignment and revision is refused. Order, failure cases and rollback: `hebun-agent-task-grant-1-release-plan.md` |
+| ATG1-OTHER-DOORS-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | Technical debt | DEFERRED | Operations, research, scheduled agents and work-state proposals are outside the grant: a Director decision for each on whether it must require one |
+| ATG1-TEST1-COUNT-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | Measurement completeness | DEFERRED | The row of the one unattributed call of 2026-12-27 read and matched to its feature, before TEST-1 restarts |
+| ATG1-OWN-DRAFT-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | External AI disclosure | CLOSED | Director decision 2026-12-27, closed in code before any push: a draft travels under a grant only when the record shows it was written by a person or under a grant |
+| ATG1-DRAFT-SCAN-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | External AI disclosure | CLOSED | Withdrawing a grant works without the draft comparison, a model call or a loaded panel; security tests and an independent review passed 2026-12-27. The comparison itself stays slow for large organizations and is a stated limit: a stored normalized digest before an organization holds tens of thousands of model messages |
+| ATG1-HUMAN-COPY-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | External AI disclosure | DEFERRED | A person who changes model text and files it as a new draft vouches for it, and Hebun cannot tell. A Director decision on whether the panel must warn at the moment such a draft is accepted or named |

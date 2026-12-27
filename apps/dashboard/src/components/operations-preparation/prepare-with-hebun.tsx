@@ -74,6 +74,11 @@ export const HEBUN_PREPARATION_REFUSAL_WORDING: Record<PreparationRefusal, strin
   "action-outside-agent-mandate": `The chosen agent's mandate does not admit work drafting. ${NOT_ASKED}`,
   "work-scope-required": `The work this draft is for has no recorded scope. ${NOT_ASKED}`,
   "work-outside-agent-responsibility": `The chosen agent is not responsible for this work. A draft prepared here is organization work, so it needs an agent responsible for the organization. ${NOT_ASKED}`,
+  /* AGENT-TASK-GRANT-1 preflight. */
+  "task-grant-role-changed": `The agent's role text changed after this task's data permission was given. Give the permission again to send the new text. ${NOT_ASKED}`,
+  "task-grant-draft-origin": `This draft was not written under a data permission for this work that covers the same records. Retire it first, then ask for a new draft. ${NOT_ASKED}`,
+  "task-grant-unavailable": `This task's data permission could not be read. Try again. ${NOT_ASKED}`,
+  "task-grant-draft-not-own": `This draft was written by someone else, and this task's data permission only lets the agent revise its own. ${NOT_ASKED}`,
   "model-connectivity-disabled": `Claude is switched off by the Director's provider control. ${NOT_ASKED}`,
   "invalid-input": `The request is incomplete — see the problems listed. ${NOT_ASKED}`,
   "artifact-not-found": `That draft could not be found for your organization. ${NOT_ASKED}`,
@@ -151,6 +156,8 @@ export function modelFallbackSentence(fallback: HebyModelFallback): string {
           return `This organization's external AI data-use authorization does not cover what this request would send, so the model was not asked. ${NOTHING_FILED}`;
         case "DISPATCH_SAFETY_CAP_REACHED":
           return `This organization reached its daily AI dispatch safety limit, so the model was not asked. ${NOTHING_FILED}`;
+        case "TASK_GRANT_EXHAUSTED":
+          return `This task's data permission has ended, this request could cost more than what is left of it, or the model in use has no known price, so the model was not asked. ${NOTHING_FILED}`;
         case "INSTRUCTION_CHANNEL_REFUSED":
           return `The request's instructions were not Hebun's own, so it was not sent. ${NOTHING_FILED}`;
         default:

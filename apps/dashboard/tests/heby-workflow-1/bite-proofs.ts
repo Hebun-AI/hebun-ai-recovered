@@ -82,7 +82,7 @@ const MUTATIONS: readonly Mutation[] = [
     label: "B3 the revision is prepared at organization scope",
     file: ASSIGN,
     suite: PG_SUITE,
-    edits: [{ find: "{ ...deps.preparation, resolveTenant: deps.resolveTenant, workScope: scope },", replace: "{ ...deps.preparation, resolveTenant: deps.resolveTenant }," }],
+    edits: [{ find: "        workScope: scope,\n", replace: "" }],
     because: "work-outside-agent-responsibility",
   },
   {

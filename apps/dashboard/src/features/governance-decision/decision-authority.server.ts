@@ -72,6 +72,13 @@ import {
   STANDING_AGENT_TASK_WITHDRAW_DECISION_TYPE,
 } from "@/features/standing-agent-task/contracts";
 import {
+  AGENT_TASK_GRANT_AUTHORIZED_OUTCOME,
+  AGENT_TASK_GRANT_DOMAIN,
+  AGENT_TASK_GRANT_SUBJECT_TYPE,
+  AGENT_TASK_GRANT_WITHDRAW_DECISION_TYPE,
+  AGENT_TASK_GRANT_WITHDRAWN_OUTCOME,
+} from "@/features/agent-task-grant/contracts";
+import {
   ORGANIZATIONAL_ROLE_DOMAIN,
   ORGANIZATIONAL_ROLE_OUTCOME,
   ORGANIZATIONAL_ROLE_SUBJECT_TYPE,
@@ -255,6 +262,8 @@ export async function writeGovernanceDecisionWithin(
       | typeof STANDING_RESEARCH_SUBJECT_TYPE
       /* P5-5 — the standing agent task revision a decision authorizes or withdraws. */
       | typeof STANDING_AGENT_TASK_SUBJECT_TYPE
+      /* AGENT-TASK-GRANT-1 — the task data grant revision a decision records or withdraws. */
+      | typeof AGENT_TASK_GRANT_SUBJECT_TYPE
       | typeof TENANT_MACHINE_EXECUTION_SUBJECT_TYPE
       /* TENANT-ARM-1 — the external-send arming revision a decision arms or disarms. */
       | typeof TENANT_EXTERNAL_SEND_SUBJECT_TYPE
@@ -419,6 +428,8 @@ export async function writeGovernanceDecisionWithin(
                 ? STANDING_RESEARCH_DOMAIN
                 : input.subjectType === STANDING_AGENT_TASK_SUBJECT_TYPE
                 ? STANDING_AGENT_TASK_DOMAIN
+                : input.subjectType === AGENT_TASK_GRANT_SUBJECT_TYPE
+                ? AGENT_TASK_GRANT_DOMAIN
                 : input.subjectType === AGENT_MANDATE_SUBJECT_TYPE
                 ? AGENT_MANDATE_DOMAIN
                 : /*
@@ -514,6 +525,11 @@ export async function writeGovernanceDecisionWithin(
       ? input.decisionType === STANDING_AGENT_TASK_WITHDRAW_DECISION_TYPE
         ? STANDING_AGENT_TASK_WITHDRAWN_OUTCOME
         : STANDING_AGENT_TASK_AUTHORIZED_OUTCOME
+      /* AGENT-TASK-GRANT-1 — the same defence: never `membership-authorized`, never "authority revoked". */
+      : input.subjectType === AGENT_TASK_GRANT_SUBJECT_TYPE
+      ? input.decisionType === AGENT_TASK_GRANT_WITHDRAW_DECISION_TYPE
+        ? AGENT_TASK_GRANT_WITHDRAWN_OUTCOME
+        : AGENT_TASK_GRANT_AUTHORIZED_OUTCOME
       : /*
      * TRH-10 IS CHECKED FIRST, FOR THE SHARPEST FORM OF THE REASON SIA-3 AND AMA-1 BOTH GIVE.
      *

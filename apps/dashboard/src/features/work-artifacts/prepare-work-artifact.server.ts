@@ -82,6 +82,9 @@ import {
   agentWorkCapability,
   refuseOutsideAgentWorkCapability,
 } from "@/features/agent-work/capabilities";
+import { getControlPlaneDb } from "@/db/client.server";
+import type { GrantedTask } from "@/features/agent-task-grant/agent-task-grant.server";
+import { originWithinGrant, readDraftOrigin } from "@/features/agent-task-grant/draft-origin.server";
 import type { WorkScope } from "@/features/work-domain/work-scope";
 import { resolveClaudeDirectorEnabled } from "@/features/heby-provider-ops/provider-connectivity-control.server";
 import { resolveSource } from "@/features/heby-runtime/source-resolver";
@@ -215,6 +218,13 @@ export interface PrepareWorkArtifactDeps {
    * item's own recorded scope.
    */
   readonly workScope?: WorkScope;
+  /**
+   * AGENT-TASK-GRANT-1 — the task data grant this work runs under, resolved by the assignment seam.
+   * SERVER-DERIVED ONLY, like the scope above. Present, the model is given the named records, the author's
+   * OWN draft when it is being revised and, only when the grant includes it, the author's role; no
+   * workspace source, other author's draft or conversation.
+   */
+  readonly grantedTask?: GrantedTask;
   /** AOR-1a — where the one diagnosis line goes. The host's runtime log unless a test captures it. */
   readonly log?: (line: string) => void;
 }
@@ -266,6 +276,13 @@ export type PreparationRefusal =
    * is not the requested draft. Never filed as a review-ready draft; the message record stays.
    */
   | "model-refused"
+  /** AGENT-TASK-GRANT-1 preflight. The role text agreed to for this task is not the author's role now. */
+  | "task-grant-role-changed"
+  | "task-grant-draft-not-own"
+  /** AGENT-TASK-GRANT-1: the record does not show the draft was written from what this grant names. */
+  | "task-grant-draft-origin"
+  /** AGENT-TASK-GRANT-1: the draft's origin could not be read. Never reported as unverified. */
+  | "task-grant-unavailable"
   /** CGO-9 preflight. The Director's Claude provider control is off, so no model was invoked. */
   | "model-connectivity-disabled"
   /** CGO-9 preflight. The released validator refused the classification or title; see `problems`. */
@@ -403,7 +420,21 @@ export async function prepareWorkArtifact(
    * writes it. It travels as `agent-mandate` material, so a tenant that has not authorized that class
    * for assistance is refused by the data-use gate before the model is asked.
    */
-  const agentRole = authorMandate.status === "known" ? authorMandate.mandate?.purpose : undefined;
+  const mandate = authorMandate.status === "known" ? authorMandate.mandate : null;
+  /*
+   * AGENT-TASK-GRANT-1 — under a grant the role travels only when the grant names THIS mandate revision; a
+   * grant without the role sends none. A grant that names an older revision stops here: nobody agreed to
+   * send the new text.
+   */
+  const { grantedTask } = deps;
+  if (grantedTask?.roleMandateId && grantedTask.roleMandateId !== mandate?.mandateId) {
+    return { status: "refused", reason: "task-grant-role-changed" };
+  }
+  const agentRole = grantedTask && !grantedTask.roleMandateId ? undefined : mandate?.purpose;
+  /* The grant names one agent, and an observation is not one of its records. */
+  if (grantedTask && (grantedTask.ref.agentId !== authorship.authorship.agentId || input.observationSupplement)) {
+    return { status: "refused", reason: "invalid-input", problems: [] };
+  }
 
   /* 3. THE DIRECTOR'S CLAUDE PROVIDER CONTROL. The same fail-closed read the answer flow makes. */
   const directorEnabled = await (deps.resolveDirectorEnabled ?? resolveClaudeDirectorEnabled)();
@@ -462,6 +493,23 @@ export async function prepareWorkArtifact(
         decisionId: input.reviewBasisDecisionId,
       });
       if (!stands) return { status: "refused", reason: "review-basis-stale" };
+    }
+    /* AGENT-TASK-GRANT-1 — a draft under revision is not an accepted record, so only its own author gets it back. */
+    if (grantedTask && (current.authoredByActorType !== "agent" || current.authoredByActorId !== grantedTask.ref.agentId)) {
+      return { status: "refused", reason: "task-grant-draft-not-own" };
+    }
+    /* And its own draft only when the record shows what it was written from: nothing beyond this grant. */
+    if (grantedTask) {
+      try {
+        const db = (readDeps.getDb ?? getControlPlaneDb)();
+        if (!db) return { status: "refused", reason: "task-grant-unavailable" };
+        const origin = await readDraftOrigin(db, tenant.tenantId, current);
+        if (!originWithinGrant(origin, { ...grantedTask.ref, roleMandateId: grantedTask.roleMandateId, inputRefs: grantedTask.inputRefs })) {
+          return { status: "refused", reason: "task-grant-draft-origin" };
+        }
+      } catch {
+        return { status: "refused", reason: "task-grant-unavailable" };
+      }
     }
     /* REVISION-SENSITIVE-TEXT-1 — the whole revision travels, so it passes the same check as a selected report. */
     if (holdsSensitiveText(current.content)) return { status: "refused", reason: "sensitive-content" };
@@ -535,6 +583,7 @@ export async function prepareWorkArtifact(
        */
       /* P5-2 — plus the author's mandate purpose, carried as the agent's role. */
       preparationBriefDataClasses: agentRole ? [...briefClasses, "agent-mandate"] : briefClasses,
+      ...(grantedTask ? { granted: grantedTask } : {}),
       /*
        * AOR-1b — an internal plan or message is judged as a draft a person will act on: planning and
        * checklist language passes, and a completed act is a claim even when attributed to someone else.

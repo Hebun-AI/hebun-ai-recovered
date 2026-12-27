@@ -40,6 +40,7 @@ import {
 } from "@/features/knowledge/contracts";
 import {
   BOUNDED_UNIVERSE_PROVENANCE,
+  PERSON_SELECTED_PROVENANCE,
   RETRIEVAL_MAX_LIMIT,
   RETRIEVAL_PROVENANCE,
   buildBoundedUniverseEvidence,
@@ -401,25 +402,45 @@ function publicOnly(result: RetrievalResult, allowedNodeIds: ReadonlySet<string>
   return result;
 }
 
-export async function resolvePublicKnowledgeEvidence(
+/**
+ * Every record that is ratified, cleared for public use and in force now; null when any of the reads that
+ * decide it failed or was capped. AGENT-TASK-GRANT-1 names exact versions out of this same set.
+ */
+export async function readPublicKnowledgeUniverse(
   tenant: KnowledgeTenant | null,
-  query: string,
   deps: PublicKnowledgeDeps = {},
-): Promise<PublicKnowledgeOutcome> {
-  const unavailable = { status: "blocked", reason: "public-eligibility-unavailable" } as const;
-  if (!tenant) return unavailable;
+): Promise<readonly KnowledgeSourceRecord[] | null> {
+  if (!tenant) return null;
   const [use, listing, rejection] = await Promise.all([
     (deps.readPublicUse ?? readKnowledgePublicUse)(tenant).catch(() => null),
     listKnowledgeSources(tenant, deps).catch(() => null),
     (deps.readRejectedKnowledgeVersions ?? readRejectedKnowledgeVersions)(tenant).catch(() => null),
   ]);
   if (use?.status !== "read" || listing?.status !== "read" || rejection?.status !== "read" || listing.truncated) {
-    return unavailable;
+    return null;
   }
   const now = (deps.now ?? (() => new Date()))();
-  const universe = partitionByEligibility(listing.records, now, rejection.rejectedNodeIds).eligible.filter((record) =>
+  return partitionByEligibility(listing.records, now, rejection.rejectedNodeIds).eligible.filter((record) =>
     isPublicPurposeEligible(record, use.states),
   );
+}
+
+/** AGENT-TASK-GRANT-1 — the versions a person named, for the model and, as the same records, for the reviewer. */
+export function selectedKnowledgeEvidence(records: readonly KnowledgeSourceRecord[]): KnowledgeEvidenceOutcome {
+  return {
+    resolution: resolutionOf(records, PERSON_SELECTED_PROVENANCE),
+    evidence: buildBoundedUniverseEvidence(records, "person-selected"),
+  };
+}
+
+export async function resolvePublicKnowledgeEvidence(
+  tenant: KnowledgeTenant | null,
+  query: string,
+  deps: PublicKnowledgeDeps = {},
+): Promise<PublicKnowledgeOutcome> {
+  const unavailable = { status: "blocked", reason: "public-eligibility-unavailable" } as const;
+  const universe = await readPublicKnowledgeUniverse(tenant, deps);
+  if (!tenant || !universe) return unavailable;
   if (universe.length === 0) return { status: "blocked", reason: "no-public-eligible-knowledge" };
 
   /*

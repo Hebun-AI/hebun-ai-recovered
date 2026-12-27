@@ -94,7 +94,7 @@ const MUTATIONS: readonly Mutation[] = [
   {
     label: "B7 the generator marks a send paid without paying",
     file: GENERATOR,
-    edits: [{ find: "      prepay: () => prepayLiveDispatch(deps.transport),", replace: "      prepay: () => true," }],
+    edits: [{ find: "      prepay: taskGrant ? undefined : () => prepayLiveDispatch(deps.transport),", replace: "      prepay: () => true," }],
     suite: POSTGRES,
     expect: "M4: no authorized evidence",
   },
