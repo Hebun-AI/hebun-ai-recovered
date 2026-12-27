@@ -59,6 +59,7 @@ import {
   type TaskGrantWriteRefusal,
   type TaskGrantWriteResult,
 } from "./contracts";
+import { readDraftOrigin } from "./draft-origin.server";
 import { readLatestTaskGrant } from "./read-task-grant.server";
 
 export interface TaskGrantDeps {
@@ -106,6 +107,7 @@ const sendable = (...texts: readonly string[]): boolean =>
 
 /** Every named record, resolved as evidence; null when ANY of them may not be sent now. */
 async function resolveInputs(
+  db: ControlPlaneDatabase,
   tenant: TenantContext,
   refs: readonly string[],
   deps: TaskGrantDeps,
@@ -125,6 +127,7 @@ async function resolveInputs(
     if (reviews.status !== "read") throw new Error("A review could not be read.");
     if (reviews.states[artifact.id]?.decision !== "accepted") return null;
     if (!sendable(artifact.title, revision.content)) return null;
+    if (!(await readDraftOrigin(db, tenant.tenantId, revision))) return null;
     artifacts.push({
       recordRef: exactRef,
       label: artifact.title,
@@ -183,6 +186,8 @@ export interface GrantedTask {
   readonly ref: TaskGrantRef;
   /** The one mandate revision whose purpose may be sent; null when the role is not part of the grant. */
   readonly roleMandateId: string | null;
+  /** What the grant names; a draft under revision may rest on nothing else. */
+  readonly inputRefs: readonly string[];
   readonly resolutions: readonly SourceResolution[];
   /** The granted Knowledge as it is recorded with the draft, so its reviewer sees what the agent was given. */
   readonly knowledgeEvidence?: RetrievalEvidenceSet;
@@ -214,11 +219,11 @@ export async function resolveGrantedTask(
     if (grant.includeRole && (await readSendableRole(tenant, agentId, deps))?.mandateId !== grant.roleMandateId) {
       return refuse("task-grant-role-changed");
     }
-    const inputs = await resolveInputs(tenant, grant.inputRefs, deps);
+    const inputs = await resolveInputs(db, tenant, grant.inputRefs, deps);
     if (!inputs) return refuse("task-grant-input-not-sendable");
     return {
       status: "granted",
-      task: { ref: { grantId: grant.grantId, workItemId, agentId }, roleMandateId: grant.roleMandateId, ...inputs },
+      task: { ref: { grantId: grant.grantId, workItemId, agentId }, roleMandateId: grant.roleMandateId, inputRefs: grant.inputRefs, ...inputs },
     };
   } catch {
     return refuse("task-grant-unavailable");
@@ -253,12 +258,21 @@ export async function readTaskGrantPanel(
       { getDb: deps.getDb },
     );
     if (reviews.status !== "read") return { status: "unavailable" };
+    const accepted = inService.filter((artifact) => reviews.states[artifact.id]?.decision === "accepted");
+    /* ponytail: one small read per accepted draft; batch it when an organization holds hundreds. */
+    const offered = await Promise.all(
+      accepted.map(async ({ id, currentRevision }) => {
+        const { artifact, revision } = await resolveWorkArtifactReference(tenant, formatWorkArtifactRef(id, currentRevision), { getDb: deps.getDb });
+        if (!artifact || !revision) throw new Error("An accepted draft could not be read for the panel.");
+        return sendable(artifact.title, revision.content) && (await readDraftOrigin(db, tenant.tenantId, revision)) !== null;
+      }),
+    );
     const candidates: TaskGrantCandidate[] = [
       ...(universe ?? [])
         .filter((record) => sendable(record.title, record.statement ?? ""))
         .map((record) => ({ ref: formatKnowledgeVersionRef(record.activeKnowledgeNodeId!), kind: "knowledge" as const, title: record.title })),
-      ...inService
-        .filter((artifact) => reviews.states[artifact.id]?.decision === "accepted")
+      ...accepted
+        .filter((_, index) => offered[index])
         .map((artifact) => ({
           ref: formatWorkArtifactRef(artifact.id, artifact.currentRevision),
           kind: "work-artifact" as const,
@@ -286,6 +300,7 @@ export async function readTaskGrantPanel(
       role,
       candidates,
       knowledgeRead: universe !== null,
+      withheldDrafts: offered.filter((offer) => !offer).length,
     };
   } catch {
     return { status: "unavailable" };
@@ -367,7 +382,7 @@ async function writeRevision(
     authority = await authorityOf(person, deps);
     if (!authority.authorized) return refuse("not-the-governance-authority");
     if (scope?.includeRole && (await readSendableRole(person, agentId, deps))?.mandateId !== scope.roleMandateId) return refuse("role-changed");
-    if (scope && !(await resolveInputs(person, scope.inputRefs, deps))) return refuse("input-not-sendable");
+    if (scope && !(await resolveInputs(db, person, scope.inputRefs, deps))) return refuse("input-not-sendable");
   } catch {
     return refuse("persistence-unavailable");
   }

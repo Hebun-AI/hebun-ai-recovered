@@ -34,8 +34,10 @@ export const TASK_GRANT_RUN_WORDING: Readonly<Record<TaskGrantRunRefusal, string
   "task-grant-limit-reached": "This task's data permission has no call or cost left, so the agent was not asked.",
   "task-grant-role-changed": "The agent's role text changed after the permission was given, so the agent was not asked. Give the permission again to send the new text.",
   "task-grant-draft-not-own": "This draft was written by someone else, and this task's data permission only lets the agent revise its own, so the agent was not asked.",
+  "task-grant-draft-origin":
+    "This draft was not written under a data permission for this work that covers the same records, so what it was written from is not verified. The agent was not asked and the draft was not changed. Retire it first, then ask for a new draft.",
   "task-grant-input-not-sendable":
-    "A record named in this task's data permission may no longer be sent: it was revised, retired, no longer accepted or cleared, or holds contact details or a credential. The agent was not asked.",
+    "A record named in this task's data permission may no longer be sent: it was revised, retired, no longer accepted or cleared, holds contact details or a credential, or is a draft whose origin is not verified. The agent was not asked.",
 };
 
 export const TASK_GRANT_WRITE_WORDING: Readonly<Record<TaskGrantWriteRefusal, string>> = {
@@ -98,7 +100,7 @@ export function AgentTaskGrantPanel({
     return <p className="text-fg-secondary">This task’s data permission could not be read right now. This is unknown, not absent.</p>;
   }
 
-  const { grant, standing, usage, lastCall, role, candidates, knowledgeRead } = panel;
+  const { grant, standing, usage, lastCall, role, candidates, knowledgeRead, withheldDrafts } = panel;
   const titleOf = (ref: string) => candidates.find((candidate) => candidate.ref === ref)?.title ?? `${ref} (may no longer be sent)`;
   const observedGrantRevision = grant?.grantRevision ?? null;
   const reasonOk = justification.trim().length >= 24;
@@ -217,6 +219,12 @@ export function AgentTaskGrantPanel({
                 ))}
               </div>
             )}
+            {withheldDrafts > 0 ? (
+              <p className="text-fg-muted">
+                {withheldDrafts === 1 ? "1 accepted draft is" : `${withheldDrafts} accepted drafts are`} not offered: too long, holding contact
+                details or a credential, or not on record as written by a person or under a data permission. A revision of such a draft is not offered either; a person can write a new one.
+              </p>
+            ) : null}
             <div className="flex flex-wrap gap-2">
               <select value={hours} onChange={(event) => setHours(Number(event.target.value))} aria-label="How long" className={field}>
                 {TASK_GRANT_HOURS.map((value) => (

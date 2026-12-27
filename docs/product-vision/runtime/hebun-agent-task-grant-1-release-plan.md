@@ -44,6 +44,9 @@ production at once, so the migration must be complete and verified before the me
 **Roll back the code only and leave the schema.** Promote the previous production deployment (`2adf185e`), then revert
 the pull request so that `main` and production agree. The old code never reads the new table.
 
+Never deploy, or roll back to, 816dcf29 alone: it can send an agent's older draft under a grant and record that call as
+one made under the grant. The release is the branch head.
+
 After a code rollback:
 
 - Grants are no longer read. An agent's request is decided by the organization's own authorization alone, as before this

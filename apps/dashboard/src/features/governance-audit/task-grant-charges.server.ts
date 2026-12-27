@@ -6,6 +6,7 @@
 import { and, count, desc, eq, sql } from "drizzle-orm";
 import type { ControlPlaneDatabase } from "@/db/client.server";
 import { auditLog } from "@/db/schema/audit-log";
+import { messages } from "@/db/schema/conversation";
 import { EXTERNAL_AI_DISCLOSURE_AUTHORIZED } from "./external-ai-disclosure-audit.server";
 import { MODEL_CALL_USAGE_RECORDED } from "./model-call-usage-audit.server";
 
@@ -35,4 +36,30 @@ export async function readTaskGrantLastUsage(db: Reader, tenantId: string, grant
     .orderBy(desc(auditLog.occurredAt))
     .limit(1);
   return (row?.metadata as Record<string, unknown> | undefined) ?? null;
+}
+
+/**
+ * The grant the model call behind one stored message ran under, with the text that call returned. Null when
+ * the call ran under none, or the record does not name exactly one call: absence of proof, never proof.
+ */
+export async function readTaskGrantOfMessage(
+  db: Reader,
+  tenantId: string,
+  messageId: string,
+): Promise<{ readonly grantId: string; readonly content: string } | null> {
+  const calls = await db
+    .select({ content: messages.content, grantId: sql<string | null>`${auditLog.metadata}->'taskGrant'->>'grantId'` })
+    .from(messages)
+    .innerJoin(auditLog, and(eq(auditLog.tenantId, messages.tenantId), eq(auditLog.correlationId, messages.correlationId)))
+    .where(
+      and(
+        eq(messages.tenantId, tenantId),
+        eq(messages.id, messageId),
+        eq(messages.origin, "model"),
+        eq(auditLog.action, EXTERNAL_AI_DISCLOSURE_AUTHORIZED),
+      ),
+    )
+    .limit(2);
+  const [call] = calls;
+  return calls.length === 1 && call?.grantId ? { grantId: call.grantId, content: call.content } : null;
 }

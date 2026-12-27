@@ -17,6 +17,13 @@ records sent, for at most 24 hours, within a call and a cost limit.
 - Where a grant was ever recorded, assigning and revising never fall back to the wider ordinary context.
 - The Knowledge an agent was given under a grant is recorded with its draft as a person's selection, so the reviewer of
   the draft sees it. A refused call names its grant and is charged nothing. An unreadable record is not called changed.
+- **A draft travels under a grant only when its origin is on record** (ATG1-OWN-DRAFT-1). For a revision: one model call
+  wrote it, that call ran under a grant for the same work item and agent, and that grant named nothing the present one
+  does not. For a named, accepted draft: a person wrote it, or such a call did. A person's
+  revision counts only when every earlier revision, and every stored text it repeats, is verified as well. The link is read from the draft's message,
+  the audit row of its call and the grant. A missing, doubled or different record blocks the draft; a failed read is
+  reported as a failed read. Every agent draft older than grants is therefore blocked. No draft is changed or deleted, and
+  the panel says how many accepted drafts are not offered.
 - The panel sits beside the existing assign and revise controls. Nothing is preselected.
 
 What stays: the organization's own authorization, its withdrawal, the platform policy, the processor attestation and the
@@ -42,10 +49,20 @@ A grant widens no action an agent may take.
 - Contact details and credential-like text are caught. Other private content inside an accepted draft is not recognised;
   the person chooses the records.
 - The person's instruction is sent as written.
-- **The agent's own draft (ATG1-OWN-DRAFT-1).** A revision under a grant sends the agent's own current draft, accepted or
-  not and not named in the grant. If the agent wrote it earlier without a grant, with the organization's wider context,
-  the draft can carry text from that context. Between agents only accepted, named revisions travel.
-- An accepted draft that is too long or holds contact details is offered in the panel and refused when chosen.
+- A draft made under a grant can be revised only under a grant for the same work item and agent that names at least the
+  same records and the same role revision. After a narrower grant, retire it and ask for a new draft: an open draft blocks a new one.
+- **A person vouches for a new draft.** Model text copied into a NEW draft with any change beyond spacing, and without
+  naming a model message, counts as that person's; Hebun cannot tell. An unchanged copy, or any revision of an unverified
+  draft, stays blocked. A person must then accept the draft and name it in a grant before it travels.
+- A person's draft stops being sendable if a model later returns exactly the same text outside a grant. It fails closed.
+- Comparing texts reads every stored text of the organization at least once per accepted draft a person wrote, and
+  again for each earlier or matching text (ATG1-DRAFT-SCAN-1). With tens of
+  thousands of long messages the panel, and with it the withdraw button, can take seconds or fail. A grant ends within 24
+  hours, and withdrawing the organization's own authorization still stops every call.
+- An accepted draft written under one grant and named in another travels as it was accepted. The first grant's records are
+  not checked again at that moment.
+- Work that never had a grant is unchanged: its revision still follows the organization's own authorization, which covers
+  that wider context.
 - Governance authority is checked just before the transaction that records a grant, as for other Governance decisions
   here; authority revoked in that instant can still yield one grant.
 - Authorship is per revision: an agent that once revised another author's draft counts as the author of that revision.
@@ -66,11 +83,11 @@ Release order, failure cases and rollback: `hebun-agent-task-grant-1-release-pla
 - Reached state: VERIFIED
 - Implementation commit: THIS COMMIT
 - Verification level: V3 — authority, schema, external model disclosure and tenant isolation change
-- Verification evidence: the full suite on the final source, 1202 passed, 0 failed, 2 excluded by the released manifest, in five parallel copies. `tests/agent-task-grant-1/` runs the real gate, admission and transport over a real database with a captured network: 15 requests read as bytes, and concurrent requests stopped at the call and the cost limit. 35 guards were removed one at a time in a separate copy and each removal failed that test; the script is not in the repository. tsc, eslint and the production build are clean. The panel was rendered with invented data at 390 px. An independent review found one high, two medium and three low findings: the high one (another author's unaccepted draft could be revised under a grant) and the shared-budget one are fixed and tested, the wording is corrected, and the rest are listed under Limits. A second review confirmed the fixes. A new reviewer then read the whole final change: nothing blocked a commit; granted Knowledge missing from the draft's evidence, a failed read recorded as an absence, and a too wide test exception were fixed, and the suite, the removals and the build were run again on that source. The same reviewer confirmed those fixes
+- Verification evidence: the full suite on the final source, 1202 passed, 0 failed, 2 excluded by the released manifest, in five parallel copies. `tests/agent-task-grant-1/` runs the real gate, admission and transport over a real database with a captured network: 24 requests read as bytes, and concurrent requests stopped at the call and the cost limit. 55 guards were removed one at a time in a separate copy and each removal failed that test; the script is not in the repository. tsc, eslint and the production build are clean. The panel was rendered with invented data at 390 px. An independent review found one high, two medium and three low findings: the high one (another author's unaccepted draft could be revised under a grant) and the shared-budget one are fixed and tested, the wording is corrected, and the rest are listed under Limits. A second review confirmed the fixes. A new reviewer then read the whole final change: nothing blocked a commit; granted Knowledge missing from the draft's evidence, a failed read recorded as an absence, and a too wide test exception were fixed, and the suite, the removals and the build were run again on that source. The same reviewer confirmed those fixes. The draft-origin check was added after the first local commit, 816dcf29, on the Director's decision, and the counts above are from the source with that check: 1200 passed in the parallel run, and the two backup drills that need pg_dump 18 passed when run again with it on the path. An independent reviewer of that check showed that text blocked as an agent's draft passed when a person filed it again; copies, edits and copies of edits are now blocked, and the reviewer confirmed that nothing in the code blocks a push
 - Test environment: local macOS, Node 24, throwaway PostgreSQL 18 clusters with locale C, a captured network instead of the provider; no model call and no production access
 - Deployment evidence: N/A — not deployed
 - Production acceptance evidence: N/A — not deployed
-- Deferred risks: ATG1-PROD-MIGRATION-1 (DEFERRED); ATG1-OTHER-DOORS-1 (DEFERRED); ATG1-TEST1-COUNT-1 (DEFERRED); ATG1-OWN-DRAFT-1 (DEFERRED)
+- Deferred risks: ATG1-PROD-MIGRATION-1 (DEFERRED); ATG1-OTHER-DOORS-1 (DEFERRED); ATG1-TEST1-COUNT-1 (DEFERRED); ATG1-OWN-DRAFT-1 (CLOSED); ATG1-DRAFT-SCAN-1 (DEFERRED)
 - Director approvals: development in a separate worktree and free local tests, 2026-12-27. Local commit on `feat/agent-task-grant-1`, 2026-12-27. Push, pull request, production migration and release are separate gates.
 
 ## Weekly three questions

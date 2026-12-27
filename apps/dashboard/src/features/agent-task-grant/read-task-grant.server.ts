@@ -50,6 +50,16 @@ export async function readLatestTaskGrant(
   return row ? toTaskGrantRecord(row) : null;
 }
 
+/** One grant row by id, whatever its state; null when this tenant has none. */
+export async function readTaskGrantById(reader: Reader, tenantId: string, grantId: string): Promise<TaskGrantRecord | null> {
+  const [row] = await reader
+    .select()
+    .from(agentTaskDataGrants)
+    .where(and(eq(agentTaskDataGrants.tenantId, tenantId), eq(agentTaskDataGrants.id, grantId)))
+    .limit(1);
+  return row ? toTaskGrantRecord(row) : null;
+}
+
 export async function readNamedGrantInForce(reader: Reader, tenantId: string, ref: TaskGrantRef, now: Date): Promise<TaskGrantRecord | null> {
   const latest = await readLatestTaskGrant(reader, tenantId, ref.workItemId, ref.agentId);
   return latest && latest.grantId === ref.grantId && taskGrantStanding(latest, now) === "in-force" ? latest : null;

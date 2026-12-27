@@ -87,7 +87,9 @@ export type TaskGrantRunRefusal =
   | "task-grant-role-changed"
   /** The draft to revise was not written by this agent: another author's text travels only as a named, accepted record. */
   | "task-grant-draft-not-own"
-  /** A named record is retired, no longer accepted, superseded, no longer cleared, or holds sensitive text. */
+  /** The draft to revise is not on record as written under a grant for this work that named nothing more than this one. */
+  | "task-grant-draft-origin"
+  /** A named record is retired, no longer accepted, superseded, no longer cleared, holds sensitive text, or is a draft whose origin is not verified. */
   | "task-grant-input-not-sendable";
 
 export type TaskGrantWriteRefusal =
@@ -133,6 +135,8 @@ export type TaskGrantPanel =
       readonly candidates: readonly TaskGrantCandidate[];
       /** False: public Knowledge could not be read, so none being listed says nothing about whether any exists. */
       readonly knowledgeRead: boolean;
+      /** Accepted drafts not offered: too long, holding sensitive text, or of unverified origin. */
+      readonly withheldDrafts: number;
     }
   | { readonly status: "refused"; readonly reason: "unauthenticated" | "not-the-governance-authority" }
   | { readonly status: "unavailable" };

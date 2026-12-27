@@ -14,6 +14,8 @@
  *   8  withdrawn, expired, superseded, role revised, record revised, Knowledge no longer cleared: nothing is sent
  *   9  the organization's withdrawal and the operator switch still win over a grant
  *  10  content drafts: only the granted Knowledge travels, never the whole public universe
+ *  11  a failed read is recorded as a failed read
+ *  12  a draft's own origin: one written outside a grant, or under a wider one, or of unproven origin, never leaves
  */
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -56,6 +58,7 @@ import { authorizeExternalAiDisclosure } from "../../src/features/external-ai-da
 import { resolvePublicKnowledgeEvidence, type PublicKnowledgeDeps } from "../../src/features/heby-answer/knowledge-evidence.server";
 import type { KnowledgeSourceRecord } from "../../src/features/knowledge/contracts";
 import type { DurableKnowledgeRepository } from "../../src/features/knowledge/durable-knowledge-repository.server";
+import { messages } from "../../src/db/schema/conversation";
 import { decisionRecords } from "../../src/db/schema/governance";
 import { workArtifacts, workArtifactRevisions } from "../../src/db/schema/work-artifact";
 import { agentTaskDataGrants } from "../../src/db/schema/agent-task-data-grant";
@@ -198,10 +201,11 @@ async function main(): Promise<void> {
     );
     const attestationId = (await rows<{ id: string }>(`select id from processor_attestations`))[0]!.id;
     /* What the organization allows: NOT the agents' roles. */
-    const allow = async (ctx: TenantContext, observedRevision: number | null) =>
+    type Allowed = "conversation" | "knowledge" | "work-artifact" | "agent-mandate";
+    const allow = async (ctx: TenantContext, observedRevision: number | null, classes: readonly Allowed[] = ["conversation", "knowledge", "work-artifact"]) =>
       authorizeTenantExternalAiDataUse(
         ctx,
-        { attestationId, scopes: (["conversation", "knowledge", "work-artifact"] as const).map((dataClass) => ({ purpose: "assistance" as const, dataClass })), justification: "This test organization agrees that these three classes may be processed by the reviewed processor.", observedRevision },
+        { attestationId, scopes: classes.map((dataClass) => ({ purpose: "assistance" as const, dataClass })), justification: "This test organization agrees that these three classes may be processed by the reviewed processor.", observedRevision },
         db,
       );
     assert.equal((await allow(acme, null)).status, "written");
@@ -252,9 +256,10 @@ async function main(): Promise<void> {
 
     /* ═══ THE NETWORK SEAM ═══════════════════════════════════════════════════════════════════════ */
     const sent: string[] = [];
+    let reply = "Feature list: audit trail; human review.";
     const fetchImpl: FetchLike = async (_url, init) => {
       sent.push(init.body);
-      return { ok: true, status: 200, json: async () => ({ id: `msg_${sent.length}`, model: MODEL, content: [{ type: "text", text: "Feature list: audit trail; human review." }], stop_reason: "end_turn", usage: { input_tokens: 900, output_tokens: 40, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } }) };
+      return { ok: true, status: 200, json: async () => ({ id: `msg_${sent.length}`, model: MODEL, content: [{ type: "text", text: reply }], stop_reason: "end_turn", usage: { input_tokens: 900, output_tokens: 40, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } }) };
     };
     const live = () => createLiveClaudeTransport({ apiKey: "sk-fake-grant", spendBudget: createLiveSpendBudget(999), fetchImpl });
     let operatorOn = true;
@@ -611,6 +616,167 @@ async function main(): Promise<void> {
     assert.ok(refusedRow && refusedRow.action !== "external-ai.disclosure.authorized", "11: a refusal names the grant it was asked under");
     assert.deepEqual(refusedRow!.grant, { ...refOf(g11), grantId: nobody, reservedCostMicroUsd: 0 }, "11: and is charged nothing");
 
+    /* ═══ 12 · WHERE A DRAFT CAME FROM ═══════════════════════════════════════════════════════════ */
+    /* A draft on a work item, with the change request a revision needs. */
+    const underReview = async (workItemId: string, artifactId: string) => {
+      const linked = await declareWorkEvidenceReference(acme, { workItemId, referent: { kind: "work-artifact", referentId: artifactId } }, deps);
+      assert.equal(linked.status, "recorded", JSON.stringify(linked));
+      const current = (await readWorkArtifactHistory(acme, artifactId, deps)).find((rev) => rev.current)!;
+      const asked = await requestArtifactRevisionChanges(acme, { artifactId, revisionId: current.id, justification: "Please shorten the list for this proof." }, deps);
+      assert.ok(asked.status === "reviewed", JSON.stringify(asked));
+      return (over: Partial<AssignWorkDraftDeps["preparation"]> = {}) => {
+        const d = depsFor(acme);
+        return reviseWorkDraft(
+          { workItemId, artifactId, agentId: engineer, prompt: "Shorten it.", expectedRevisionNo: current.revisionNo, reviewBasisDecisionId: asked.decisionId },
+          { ...d, preparation: { ...d.preparation, ...over } } as AssignWorkDraftDeps,
+        ) as ReturnType<typeof assign>;
+      };
+    };
+    const written = async (label: string, workItemId: string, text: string): Promise<string> => {
+      reply = text;
+      await runs(label, () => assign(workItemId, engineer));
+      reply = "Feature list: audit trail; human review.";
+      return (await rows<{ id: string }>(`select artifact_id id from work_artifact_revisions where content = $1`, [text]))[0]!.id;
+    };
+    const ORIGIN = "not-prepared:task-grant-draft-origin";
+
+    /* The organization once allowed the roles: the agent writes two drafts from the ordinary, wide context. */
+    const [wOld, wOld2] = [await work(), await work()];
+    assert.equal((await allow(acme, 1, ["conversation", "knowledge", "work-artifact", "agent-mandate"])).status, "written");
+    const wide = await written("12 before grants", wOld, "CANARY-WIDE text from the ordinary context.");
+    const wideAccepted = await written("12 before grants, accepted", wOld2, "CANARY-WIDE-ACCEPTED text from the ordinary context.");
+    assert.equal((await allow(acme, 2)).status, "written");
+    await acceptCurrent(acme, wideAccepted);
+    /* From here every request runs under a grant. */
+    const sentBefore = sent.length;
+    const untouched = await rows(`select id, content, content_digest from work_artifact_revisions where artifact_id in ($1, $2) order by id`, [wide, wideAccepted]);
+
+    const reviseWide = await underReview(wOld, wide);
+    await give(wOld, engineer);
+    await stays("12 a draft written outside a grant", reviseWide, ORIGIN);
+    const wideRef = formatWorkArtifactRef(wideAccepted, 1);
+    await notGiven("12 even accepted and named", acme, await input(wOld2, engineer, { inputRefs: [wideRef] }), "input-not-sendable");
+    const seen = await readTaskGrantPanel(acme, { workItemId: wOld2, agentId: engineer }, grantDeps);
+    assert.ok(seen.status === "read" && !seen.candidates.some((c) => c.ref === wideRef) && seen.withheldDrafts >= 1, "12: not offered, and the person is told some are not");
+    assert.deepEqual(await rows(`select id, content, content_digest from work_artifact_revisions where artifact_id in ($1, $2) order by id`, [wide, wideAccepted]), untouched, "12: the blocked drafts are not changed");
+
+    /* The advice given: an open draft blocks a new one until it is retired. */
+    const looped = await assign(wOld, engineer);
+    assert.ok(looped.status === "refused" && looped.reason === "draft-open", JSON.stringify(looped));
+
+    /* Filing blocked text again does not make it a person's: not as a revision, edited or not, nor as a new draft. */
+    const byHand = async (label: string, artifactId: string, revisionNo: number) => {
+      await acceptCurrent(acme, artifactId);
+      await notGiven(label, acme, await input(wOld2, engineer, { inputRefs: [formatWorkArtifactRef(artifactId, revisionNo)] }), "input-not-sendable");
+    };
+    const WIDE_TEXT = "CANARY-WIDE-ACCEPTED text from the ordinary context.";
+    assert.equal((await reviseWorkArtifact(acme, { artifactId: wideAccepted, content: "CANARY-WIDE-EDITED by a person." }, deps)).status, "revised");
+    await byHand("12 a person's edit of a blocked draft", wideAccepted, 2);
+    const [wideMessage] = await rows<{ id: string }>(`select source_message_id id from work_artifact_revisions where artifact_id = $1 and revision_no = 1`, [wideAccepted]);
+    for (const [label, content, over] of [
+      ["the same text in a new draft", WIDE_TEXT, {}],
+      ["the same text, spaced differently", WIDE_TEXT.replaceAll(" ", "\n "), {}],
+      ["a person's draft that names the ungranted call", "CANARY-WIDE reworded.", { sourceMessageId: wideMessage!.id }],
+      ["a copy of that draft, naming no call", "CANARY-WIDE reworded.", {}],
+      ["a copy of the blocked draft's edit", "CANARY-WIDE-EDITED by a person.", {}],
+      ["a copy of that copy, spaced differently", "CANARY-WIDE-EDITED  by a person.", {}],
+    ] as const) {
+      const copy = await createWorkArtifact(acme, { artifactType: "operational-plan", title: "Copied", content, ...over }, "operations", deps);
+      assert.ok(copy.status === "created", JSON.stringify(copy));
+      await byHand(`12 ${label}`, copy.artifactId, 1);
+    }
+    /* A model's answer nobody filed is a model's text too. */
+    await setup.query(`insert into messages (tenant_id, conversation_id, role, content, origin) select tenant_id, conversation_id, 'assistant', 'CANARY-WIDE chat answer.', 'model' from messages where id = $1`, [wideMessage!.id]);
+    const chat = await createWorkArtifact(acme, { artifactType: "operational-plan", title: "From chat", content: "CANARY-WIDE chat answer.  " }, "operations", deps);
+    assert.ok(chat.status === "created", JSON.stringify(chat));
+    await byHand("12 a chat answer filed by hand", chat.artifactId, 1);
+
+    const unreadCopy = await readTaskGrantPanel(acme, { workItemId: wOld2, agentId: engineer }, { ...grantDeps, getDb: () => without(messages) });
+    assert.equal(unreadCopy.status, "unavailable", "12: texts that cannot be compared are not called unrepeated");
+
+    /* Another organization's records neither vouch for a draft nor block one. */
+    const [theirs] = await rows<{ id: string }>(`insert into conversations (tenant_id) values ($1) returning id`, [globex.tenantId]);
+    await setup.query(`insert into messages (tenant_id, conversation_id, role, content, origin) values ($1, $2, 'assistant', 'A person wrote this instead.', 'model')`, [globex.tenantId, theirs!.id]);
+
+    /* A person's own new draft, and their own revision of it, travel once accepted. */
+    const typed = await createWorkArtifact(acme, { artifactType: "operational-plan", title: "Typed", content: "First version." }, "operations", deps);
+    assert.ok(typed.status === "created", JSON.stringify(typed));
+    assert.equal((await reviseWorkArtifact(acme, { artifactId: typed.artifactId, content: "A person wrote this instead." }, deps)).status, "revised");
+    await acceptCurrent(acme, typed.artifactId);
+    await give(wOld2, engineer, { inputRefs: [formatWorkArtifactRef(typed.artifactId, 2)] });
+    assert.ok((await runs("12 a person's own text", () => assign(wOld2, engineer))).includes("A person wrote this instead."));
+
+    /* Written under a grant: it may come back only under one that covers what it was written from. */
+    const w12 = await work();
+    const roleless = { roleMandateId: null } as const;
+    await give(w12, engineer, { inputRefs: [accepted11.ref] });
+    const own = await written("12 under a grant", w12, "Own draft from the eleventh text.");
+    const reviseOwn = await underReview(w12, own);
+    for (const [label, over] of [
+      ["without the record it was written from", {}],
+      ["naming another record instead", { inputRefs: [formatKnowledgeVersionRef(NODE.public)] }],
+      ["without the role it was written with", { ...roleless, inputRefs: [accepted11.ref] }],
+    ] as const) {
+      await give(w12, engineer, over);
+      await stays(`12 a narrower grant, ${label}`, reviseOwn, ORIGIN);
+    }
+    await give(w12, engineer, { inputRefs: [accepted11.ref, formatKnowledgeVersionRef(NODE.public)] });
+    /* The record must show one call, under a grant, that returned exactly this text. */
+    const [call] = await rows<{ id: string; correlation_id: string; content: string }>(
+      `select m.id, m.correlation_id, m.content from messages m join work_artifact_revisions v on v.source_message_id = m.id where v.artifact_id = $1`, [own],
+    );
+    await setup.query(`update messages set correlation_id = null where id = $1`, [call!.id]);
+    await stays("12 no call on record", reviseOwn, ORIGIN);
+    await setup.query(`update messages set correlation_id = $2, content = 'other text' where id = $1`, [call!.id, call!.correlation_id]);
+    await stays("12 the call returned another text", reviseOwn, ORIGIN);
+    await setup.query(`update messages set content = $2, origin = 'deterministic' where id = $1`, [call!.id, call!.content]);
+    await stays("12 not a model's text", reviseOwn, ORIGIN);
+    await setup.query(`update messages set origin = 'model' where id = $1`, [call!.id]);
+    await stays("12 its origin cannot be read", () => reviseOwn({ read: { getDb: () => without(messages) } }), "not-prepared:task-grant-unavailable");
+    assert.ok((await runs("12 a grant that covers it", reviseOwn)).includes("Own draft from the eleventh text."), "12: its own draft comes back");
+
+    /* The same agent's draft for other work is not this work's. */
+    const w12b = await work();
+    const elsewhere = await underReview(w12b, await (async () => {
+      const w12c = await work();
+      await give(w12c, engineer);
+      return written("12 other work", w12c, "Own draft for other work.");
+    })());
+    await give(w12b, engineer);
+    await stays("12 written for other work", elsewhere, ORIGIN);
+
+    /* Two calls under one correlation prove nothing about which one wrote the text. */
+    const w12d = await work();
+    await give(w12d, engineer);
+    const doubled = await written("12 doubled", w12d, "Own draft with two calls on record.");
+    const reviseDoubled = await underReview(w12d, doubled);
+    await setup.query(
+      `insert into audit_log (tenant_id, actor_type, actor_id, action, entity_type, entity_id, correlation_id, occurred_at, result, metadata)
+       select a.tenant_id, a.actor_type, a.actor_id, a.action, a.entity_type, gen_random_uuid(), a.correlation_id, a.occurred_at, a.result, a.metadata - 'taskGrant'
+       from audit_log a join messages m on m.correlation_id = a.correlation_id join work_artifact_revisions v on v.source_message_id = m.id
+       where v.artifact_id = $1 and a.action = 'external-ai.disclosure.authorized'`, [doubled],
+    );
+    await stays("12 two calls on record", reviseDoubled, ORIGIN);
+
+    /* The chain this exists for: written under a grant, accepted, named, and handed to the next agent. */
+    const w12e = await work();
+    await give(w12e, engineer);
+    const handed = await written("12 the first agent", w12e, "Feature list for the next agent.");
+    await acceptCurrent(acme, handed);
+    const handedRef = { inputRefs: [formatWorkArtifactRef(handed, 1)] };
+    const [stored] = await rows<{ source_message_id: string }>(`select source_message_id from work_artifact_revisions where artifact_id = $1`, [handed]);
+    await setup.query(`update work_artifact_revisions set source_message_id = null where artifact_id = $1`, [handed]);
+    await notGiven("12 an agent's text with no call behind it", acme, await input(w12e, writer, handedRef), "input-not-sendable");
+    await setup.query(`update work_artifact_revisions set source_message_id = $2, authored_by_actor_id = $3 where artifact_id = $1`, [handed, stored!.source_message_id, writer]);
+    await notGiven("12 a call made for another agent", acme, await input(w12e, writer, handedRef), "input-not-sendable");
+    await setup.query(`update work_artifact_revisions set authored_by_actor_id = $2 where artifact_id = $1`, [handed, engineer]);
+    const next = await work();
+    await give(next, writer, { inputRefs: [formatWorkArtifactRef(handed, 1)] });
+    assert.ok((await runs("12 the next agent", () => assign(next, writer))).includes("Feature list for the next agent."));
+    const unread = await resolveGrantedTask(acme, next, writer, { ...grantDeps, getDb: () => without(messages) });
+    assert.ok(unread.status === "refused" && unread.reason === "task-grant-unavailable", "12: an unreadable origin is not an unverified one");
+    assert.ok(!sent.slice(sentBefore).some((body) => /CANARY-WIDE/.test(body)), "12: no text of a draft written outside a grant ever left under one");
+
     /* ═══ 9 · THE OTHER AUTHORITIES STILL WIN ════════════════════════════════════════════════════ */
     const w9 = await work();
     const live9 = await give(w9, writer);
@@ -618,7 +784,7 @@ async function main(): Promise<void> {
     assert.deepEqual(await atGate(refOf(live9)), REFUSED, "9: the operator switch");
     operatorOn = true;
     assert.equal((await atGate(refOf(live9))).state, "generated");
-    const out = await withdrawTenantExternalAiDataUse(acme, { serviceScope: "anthropic/messages", accountRef: parsed.record.accountRef, justification: "The organization stops all external processing for this proof.", observedRevision: 1 }, db);
+    const out = await withdrawTenantExternalAiDataUse(acme, { serviceScope: "anthropic/messages", accountRef: parsed.record.accountRef, justification: "The organization stops all external processing for this proof.", observedRevision: 3 }, db);
     assert.equal(out.status, "written", JSON.stringify(out));
     assert.deepEqual(await atGate(refOf(live9)), REFUSED, "9: the organization's withdrawal");
     await stays("9 withdrawn organization", () => assign(w9, writer), "not-prepared:DATA_USE_NOT_AUTHORIZED");
