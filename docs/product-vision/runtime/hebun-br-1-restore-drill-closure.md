@@ -58,7 +58,7 @@ existing production ceremony dump — is not done here (BR1-PROD-DUMP-DRILL-1).
 - Test environment: isolated worktree in the session scratchpad from a1a56f41, macOS Darwin 25.2.0, Node 24.16.0, disposable PostgreSQL 18.6 cluster at 127.0.0.1:55432 (initdb -E UTF8 --locale=C) stopped and deleted after use; free disk 24–27 GiB over a 5-minute preflight; no production access, no production dump, no credential, no network beyond loopback
 - Deployment evidence: N/A — not deployed
 - Production acceptance evidence: N/A — synthetic data only by Director instruction (BR1-PROD-DUMP-DRILL-1)
-- Deferred risks: BR1-PROD-DUMP-DRILL-1 (DEFERRED); BR1-COMPARE-DEPTH-1 (DEFERRED)
+- Deferred risks: BR1-PROD-DUMP-DRILL-1 (DEFERRED); BR1-COMPARE-DEPTH-1 (DEFERRED); BR1-PG-MINOR-COMPAT-1 (DEFERRED)
 - Director approvals: PACKAGE 4 / BR-1 IMPLEMENTATION, implement and local validation on synthetic data, 2026-11-09; BR-1 COMMIT + PUSH + PR + CI, single commit, pull request, quick and targeted, one full-suite label cycle, 2026-11-09; merge and deployment NOT approved
 
 ### Deferred risk detail
@@ -69,6 +69,15 @@ existing production ceremony dump — is not done here (BR1-PROD-DUMP-DRILL-1).
 - **BR1-COMPARE-DEPTH-1 (DEFERRED).** The comparison checks row counts, not row content, and CHECK
   constraints by name and columns, not expression. Acceptance dependency: a Director decision whether
   a per-table content digest and a normalized CHECK comparison are worth their cost.
+- **BR1-PG-MINOR-COMPAT-1 (DEFERRED), found 2026-12-27.** A production dump does not restore into the
+  installed PostgreSQL 18.6. Production runs 18.7, which stores a `pg_attver` option on columns; the
+  dump carries it (94 columns) and 18.6 stops with `unrecognized parameter "pg_attver"`. The dumps of
+  2026-11-24 carry the same 94 lines. `restoreArchive` stops on the first error, so nothing is
+  restored, and `createValidatedBackup` does not notice: it compares major releases only and reads
+  the table of contents. The unmodified dump of 2026-12-27 restored into an isolated 18.7 built from
+  the official source in under one second, with every table's content equal to production. Until the
+  installation is updated, restore into 18.7 or later. Acceptance dependency: the updated
+  installation, a minor-release check, and one unmodified dump restored with it.
 
 ## Weekly three questions
 

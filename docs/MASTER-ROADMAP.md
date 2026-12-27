@@ -5736,8 +5736,8 @@ is not created, no mandate is changed and no ceremony is selected
 
 > **Priority — Director, 2026-12-27: agent coordination (Agent Execution & Orchestration) comes first.** Voice, interface
 > work and the rest of Experience 2.0 are deferred, not dropped. AGENT-TASK-GRANT-1 is the first step: a person permits
-> one agent, on one work item, to have named records sent to the model. It is verified locally and not released. TEST-1,
-> the first real multi-agent work test, is paused, not ended; it waits for the release and for ATG1-TEST1-COUNT-1. The
+> one agent, on one work item, to have named records sent to the model. It is live since 2026-12-27 and off by default. TEST-1,
+> the first real multi-agent work test, is paused, not ended; it waits for its own Director approval. The
 > step after that, preparing an accepted result for the next agent, is **not approved**. Record:
 > `hebun-agent-task-grant-1-closure.md`, §21, §22.
 
@@ -5868,7 +5868,7 @@ re-graded here.
 | EXPERIENCE-2-F1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-experience-2-f1-closure.md` |
 | LIVE-CSS-1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-live-css-1-closure.md` |
 | EXPERIENCE-2-F2A | VERIFIED | `docs/product-vision/runtime/hebun-experience-2-f2a-closure.md` |
-| AGENT-TASK-GRANT-1 | VERIFIED | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` |
+| AGENT-TASK-GRANT-1 | DEPLOYED | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` |
 
 ---
 
@@ -6104,6 +6104,7 @@ before §16.1 are not yet indexed (Phase B).
 | V1S3-BROWSER-UNVERIFIED-1 | V1-STAGE-3 | `docs/product-vision/runtime/hebun-v1-stage-3-notifications-closure.md` | Verification gap | DEFERRED | A signed-in read-only render of /notifications by the Governance authority and by a plain member |
 | BR1-PROD-DUMP-DRILL-1 | BR-1 | `docs/product-vision/runtime/hebun-br-1-restore-drill-closure.md` | Verification gap | DEFERRED | A Director decision naming the production dump the drill may read locally; first real RTO |
 | BR1-COMPARE-DEPTH-1 | BR-1 | `docs/product-vision/runtime/hebun-br-1-restore-drill-closure.md` | Verification depth | DEFERRED | A Director decision on a row-content digest and a normalized CHECK comparison |
+| BR1-PG-MINOR-COMPAT-1 | BR-1 | `docs/product-vision/runtime/hebun-br-1-restore-drill-closure.md` | Data durability | DEFERRED | A local PostgreSQL client and server at or above production's minor release (18.7 on 2026-12-27), a check that compares minor releases before a drill, and one unmodified production dump restored with the updated installation |
 | BR2-SCHEDULE-1 | BR-2 | `docs/product-vision/runtime/hebun-br-2-backup-vault-closure.md` | Operational gap | DEFERRED | Director decision to install the launchd schedule; first production backup verified |
 | BR2-OFFSITE-1 | BR-2 | `docs/product-vision/runtime/hebun-br-2-backup-vault-closure.md` | Data durability | DEFERRED | Transport proven against a simulated remote; Director decision on provider, location and cost, then a provider adapter and a first push/pull of .hbk files |
 | BR2-MEDIA-VPS-1 | BR-2 | `docs/product-vision/runtime/hebun-br-2-backup-vault-closure.md` | Operational gap | DEFERRED | Director-approved VPS deployment of hebun_media_backup.py and a first verified snapshot |
@@ -6143,9 +6144,13 @@ before §16.1 are not yet indexed (Phase B).
 | HEBY-ARITHMETIC-1 | HEBY-DECISION-ADVICE-1 | `docs/product-vision/runtime/hebun-heby-decision-advice-1-closure.md` | Answer quality | DEFERRED | The same set on a stronger model, then a Director decision |
 | HEBY-TABLE-RENDER-1 | HEBY-DECISION-ADVICE-1 | `docs/product-vision/runtime/hebun-experience-2-f1-closure.md` | Answer legibility | CLOSED | Closed by EXPERIENCE-2-F1: a table in an answer is shown as a table |
 | STALE-BUILD-CACHE-1 | LIVE-CSS-1 | `docs/product-vision/runtime/hebun-live-css-1-closure.md` | Release integrity | DEFERRED | A Next.js upgrade, or the fault seen again: then try the cache for production builds once more |
-| ATG1-PROD-MIGRATION-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | Release safety | DEFERRED | Migration 95 through the production migration ceremony, ledger and digest 47d4ee3a verified, BEFORE the code deploys; without the table every assignment and revision is refused. Order, failure cases and rollback: `hebun-agent-task-grant-1-release-plan.md` |
+| ATG1-PROD-MIGRATION-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | Release safety | CLOSED | Migration 95 applied through the ceremony on 2026-12-27 before the code: ledger 95, digest 47d4ee3a, second run ALREADY_CONVERGED, existing data unchanged |
+| ATG1-PROD-GRANT-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | Verification gap | DEFERRED | One real permission given, used and withdrawn in production, with the recorded rows read back; part of TEST-1, which has its own approval |
+| ATG1-CEREMONY-LIMITS-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | Release safety | DEFERRED | The migration ceremony sets its own lock and statement time limits; for migration 95 they were set from outside |
+| ATG1-FLAKY-GITHUB4-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | Test reliability | DEFERRED | The cause of the single timeout of github4-repository-activity/bite-proofs on 2026-12-27 found; until then NOT VERIFIED |
+| ATG1-PG-SSL-WARNING-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | Technical debt | DEFERRED | The database connection names verify-full explicitly before the PostgreSQL driver changes what the present mode means |
 | ATG1-OTHER-DOORS-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | Technical debt | DEFERRED | Operations, research, scheduled agents and work-state proposals are outside the grant: a Director decision for each on whether it must require one |
-| ATG1-TEST1-COUNT-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | Measurement completeness | DEFERRED | The row of the one unattributed call of 2026-12-27 read and matched to its feature, before TEST-1 restarts |
+| ATG1-TEST1-COUNT-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | Measurement completeness | CLOSED | Rows read on 2026-12-27: the extra call is the scheduled research on the organization's own key; the TEST-1 count was right |
 | ATG1-OWN-DRAFT-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | External AI disclosure | CLOSED | Director decision 2026-12-27, closed in code before any push: a draft travels under a grant only when the record shows it was written by a person or under a grant |
 | ATG1-DRAFT-SCAN-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | External AI disclosure | CLOSED | Withdrawing a grant works without the draft comparison, a model call or a loaded panel; security tests and an independent review passed 2026-12-27. The comparison itself stays slow for large organizations and is a stated limit: a stored normalized digest before an organization holds tens of thousands of model messages |
 | ATG1-HUMAN-COPY-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | External AI disclosure | DEFERRED | A person who changes model text and files it as a new draft vouches for it, and Hebun cannot tell. A Director decision on whether the panel must warn at the moment such a draft is accepted or named |
