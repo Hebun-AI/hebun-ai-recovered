@@ -67,16 +67,36 @@ Counted in the local app with a stubbed model, 2026-12-28. Reading time was not 
 The old total of 15 is 5 steps for each of three agents; one agent was run by hand, not three. The card records the same
 facts: 3 links, 3 acceptances, 3 permissions given and ended, 3 model calls.
 
+## First real use — TEST-1
+
+In production on 2026-12-28, in the Hebun AI organization. Engineering Agent wrote a feature list, Content Agent wrote an
+introduction from it, and Heby joined both into an internal release plan. The Director accepted all three drafts. The
+server passed each accepted draft on; nobody copied one. Nothing was published or sent.
+
+- Four model calls, one of them without a draft: the answer reached the 1,024-token limit and was not filed. A shorter
+  instruction worked.
+- The Director clicked five times, one of them the retry, and typed nothing. That is not the zero-text flow measured
+  above: Claude chose the task twice, chose the records, and typed the instructions and acceptance reasons in the card.
+- After the last acceptance the work page showed all three permissions as withdrawn.
+- Drafts still need reading. The feature list described screen details no record supports, and the introduction claimed
+  two benefits the list does not have.
+
+Technical debt this use showed, not built:
+
+- Without a recorded follow-up link, the next task proposed was the wrong one after all three drafts.
+- The draft type proposed for a Content task was Plan, not Content.
+- A draft longer than 1,024 tokens fails and still uses a call.
+
 ## Closure Contract (v1)
 
 - Phase: AGENT-WORK-PACKAGE-1
 - Owner: `apps/dashboard/src/features/agent-work-package/` with `apps/dashboard/src/components/agents/work-package-card.tsx`
-- Reached state: VERIFIED
-- Implementation commit: THIS COMMIT
+- Reached state: PRODUCTION-ACCEPTED
+- Implementation commit: 8fc8f3e206891d92f07f87dc2e9078e4db3fdb0a
 - Verification level: V3 — the change starts external model calls and writes task permissions, so the authority and provider boundary needs the full suite
 - Verification evidence: on the final source, with the locked Next 16.3.8, every test file passed: 1205 passed, 0 failed, 2 excluded by the released manifest, in five isolated copies run in parallel. The 116 bite-proof files are among them; an earlier run of theirs on Next 16.2.10 is superseded. In the parallel run one of them, `hebycap1-flow/bite-proofs.ts`, hit its own 300-second limit, which is no result; run alone on the same source it passed. Build, tsc and eslint passed. `tests/agent-work-package-1/` runs the package over a real database with a captured provider, and its bite-proofs remove eight guards. In a browser with a stubbed model, Reject and Ask for changes were clicked at 1280 px and 390 px: Reject left 0 calls, permissions and records; a change request sent nothing; the revision used the second and last call of the same permission; a third was refused without a call; three fast clicks gave one call. The last message fixes after that (what the card says when a revision is refused, stale or loses its connection) were not clicked again. Five independent reviews with clean context found defects, all fixed; the last one found one medium and three low ones, and nobody has read the fixes to those four
 - Test environment: local macOS, Node 24, a throwaway PostgreSQL 18 cluster with locale C, a stubbed provider and refused outbound requests; no model call and no production access
-- Deployment evidence: N/A — not deployed
-- Production acceptance evidence: N/A — not deployed
+- Deployment evidence: the Vercel production deployment built from the implementation commit was read as Ready and serves hebuntech.com, 2026-12-28; its id is withheld because this repository is public
+- Production acceptance evidence: 2026-12-28, signed in as the Director: three agents completed one chained job through the card, three drafts accepted, three permissions shown as withdrawn (section "First real use"). Reject and Ask for changes were not used in production. Tokens and cost per call were not read
 - Deferred risks: AWP1-TITLE-1 (DEFERRED)
-- Director approvals: development in a separate worktree, tests and independent review, 2026-12-28. Commit, push, pull request, and merge with production release once CI passes, auto-merge off, 2026-12-28.
+- Director approvals: development in a separate worktree, tests and independent review, 2026-12-28. Commit, push, pull request, and merge with production release once CI passes, auto-merge off, 2026-12-28. The TEST-1 starts and acceptances were clicked by the Director, 2026-12-28.
