@@ -14,7 +14,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NOTHING_CHOSEN, TaskGrantChoices, TaskGrantSummary, describeTaskGrantScope, taskGrantGaps, type TaskGrantChoice } from "../../src/components/layout/heby/agent-task-grant-panel";
 import { PACKAGE_REFUSAL_WORDING, WorkPackageCard, describePackageStart } from "../../src/components/agents/work-package-card";
-import { MAX_PACKAGE_WORDS, PACKAGE_DEFAULTS, PACKAGE_INSTRUCTION, PACKAGE_REASONS, packageInstruction } from "../../src/features/agent-work-package/contracts";
+import { MAX_PACKAGE_WORDS, PACKAGE_DEFAULTS, PACKAGE_INSTRUCTION, PACKAGE_REASONS, packageInstruction, plannedTaskText } from "../../src/features/agent-work-package/contracts";
+import { MAX_STEP_INSTRUCTION_LENGTH, MAX_STEP_TITLE_LENGTH } from "../../src/features/heby-coordination/contracts";
 import { MAX_TASK_GRANT_CALLS, TASK_GRANT_HOURS } from "../../src/features/agent-task-grant/contracts";
 import { MAX_PROMPT_LENGTH } from "../../src/features/heby-runtime/prompt-validation";
 import { codeOf } from "../helpers/durable-write-detector";
@@ -26,14 +27,18 @@ const CARD = read("components/agents/work-package-card.tsx");
 const SEAM = read("features/agent-work-package/work-package.server.ts");
 
 /* 1 */
-assert.equal(packageInstruction("  "), PACKAGE_INSTRUCTION);
-assert.equal(packageInstruction(" mine "), `${PACKAGE_INSTRUCTION}\n\nmine`);
-assert.ok(packageInstruction("a".repeat(MAX_PACKAGE_WORDS)).length <= MAX_PROMPT_LENGTH, "what the person may type always fits");
+assert.equal(packageInstruction("  ", null), PACKAGE_INSTRUCTION);
+assert.equal(packageInstruction(" mine ", null), `${PACKAGE_INSTRUCTION}\n\nmine`);
+assert.ok(packageInstruction("a".repeat(MAX_PACKAGE_WORDS), plannedTaskText({ title: "a".repeat(MAX_STEP_TITLE_LENGTH), instruction: "a".repeat(MAX_STEP_INSTRUCTION_LENGTH) })).length <= MAX_PROMPT_LENGTH, "what the person may type always fits");
 assert.match(read("features/agent-work-package/contracts.ts"), /export const PACKAGE_INSTRUCTION =\s*("[^"]*"\s*\+?\s*)+;/, "a constant, with nothing put into it");
 assert.deepEqual(systemCopyViolations(CARD), []);
 assert.equal([...codeOf(CARD).matchAll(/\[instruction, setInstruction\] = useState\(""\)/g)].length, 2, "both forms start from the person's own empty words");
 assert.equal([...codeOf(SEAM).matchAll(/packageInstruction\(/g)].length, 1, "one place composes it");
-assert.match(codeOf(SEAM), /packageInstruction\(words\)/);
+assert.match(codeOf(SEAM), /packageInstruction\(words, task\)/);
+/* HEBY-COORDINATOR-1 — `task` is the plan's own text, read back on the server; never the client's, never a register title. */
+assert.equal(packageInstruction("mine", "TASK"), `${PACKAGE_INSTRUCTION}\n\nTASK\n\nmine`);
+assert.deepEqual([...codeOf(SEAM).matchAll(/plannedTaskText\(([^)]*)\)/g)].map((m) => m[1]).sort(), ["planned.step", "step"]);
+assert.equal([...codeOf(SEAM).matchAll(/runFields\(input, await plannedTask\(/g)].length, 2, "a start and a continuation both read it from the plan");
 for (const reason of Object.values(PACKAGE_REASONS)) assert.ok(reason.startsWith("Reason prepared by Hebun") && reason.length >= 24, "a prepared reason says who prepared it");
 assert.ok(TASK_GRANT_HOURS.includes(PACKAGE_DEFAULTS.hours as never) && PACKAGE_DEFAULTS.maxCalls <= MAX_TASK_GRANT_CALLS);
 
@@ -72,7 +77,7 @@ assert.ok(/readWorkPackageAction/.test(effects[0]!) && !/start|continue|accept|d
 const callers = (readdirSync(src, { recursive: true }) as string[])
   .filter((file) => /\.tsx?$/.test(file) && /\b(startWorkPackage|continueWorkPackage)\b/.test(readFileSync(path.join(src, file), "utf8")))
   .sort();
-assert.deepEqual(callers, ["app/(dashboard)/heby/work-state-origination-actions.ts", "features/agent-work-package/work-package.server.ts"], "no agent, schedule or model path starts a package");
+assert.deepEqual(callers, ["app/(dashboard)/heby/work-state-origination-actions.ts", "features/agent-work-package/work-package.server.ts", "features/heby-coordination/coordination-plan.server.ts"], "no agent, schedule or model path starts a package");
 assert.ok(!/declareWorkEvidenceReference|acceptArtifactRevision|withdrawTaskData/.test(codeOf(SEAM)), "the seam accepts, links and withdraws nothing");
 
 /* 4 */
