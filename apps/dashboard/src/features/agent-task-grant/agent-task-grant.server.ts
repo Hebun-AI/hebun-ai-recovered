@@ -21,7 +21,7 @@ import { agentTaskDataGrants } from "@/db/schema/agent-task-data-grant";
 import { readEffectiveAgentMandate } from "@/features/agent-mandate/read-agent-mandate.server";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import { recordGovernanceEventWithin } from "@/features/governance-audit/governance-decision-audit.server";
-import { readTaskGrantCharges, readTaskGrantLastUsage } from "@/features/governance-audit/task-grant-charges.server";
+import { readDraftsWrittenUnderGrants, readTaskGrantCharges, readTaskGrantLastUsage, type GrantedDraft } from "@/features/governance-audit/task-grant-charges.server";
 import { readGovernanceAuthority, resolveGovernanceAuthority, type GovernanceAuthorityResolution } from "@/features/governance-decision/authority-read.server";
 import { writeGovernanceDecisionWithin } from "@/features/governance-decision/decision-authority.server";
 import { validateJustification } from "@/features/governance-decision/persistence.server";
@@ -54,6 +54,7 @@ import {
   type TaskGrantPanel,
   type TaskGrantRecord,
   type TaskGrantRef,
+  type TaskGrantRunKey,
   type TaskGrantRunRefusal,
   type TaskGrantState,
   type TaskGrantWriteRefusal,
@@ -103,7 +104,7 @@ const isUuid = (value: unknown): value is string => typeof value === "string" &&
  * apart, because telling the real authority that they have none would keep them from withdrawing again. An
  * organization with an authority on record that the resolution did not see was not read. Throws then.
  */
-async function authorityOf(tenant: TenantContext, deps: TaskGrantDeps): Promise<GovernanceAuthorityResolution> {
+export async function authorityOf(tenant: TenantContext, deps: TaskGrantDeps): Promise<GovernanceAuthorityResolution> {
   const resolved = await (deps.resolveAuthority ?? ((t: TenantContext) => resolveGovernanceAuthority(t, { getDb: deps.getDb })))(tenant);
   if (resolved.authorized || resolved.bootstrapDecisionId !== null) return resolved;
   const known = await readGovernanceAuthority(tenant, { getDb: deps.getDb });
@@ -241,6 +242,44 @@ export async function resolveGrantedTask(
   }
 }
 
+/**
+ * AGENT-WORK-PACKAGE-1. Whether the permission this run was started from is still the one in force, with no call
+ * let out since. Throws on a failed read. The caller holds the pair's assignment lock.
+ */
+export async function isTaskGrantRunCurrent(tenant: TenantContext, workItemId: string, agentId: string, key: TaskGrantRunKey, deps: TaskGrantDeps = {}): Promise<boolean> {
+  assertServerOnly();
+  const db = resolveDbOrNull(deps);
+  if (!db) throw new Error("The task data grant could not be read.");
+  const grant = await readLatestTaskGrant(db, tenant.tenantId, workItemId, agentId);
+  return grant?.grantId === key.grantId && (await readTaskGrantCharges(db, tenant.tenantId, grant.grantId)).calls === key.calls;
+}
+
+/** Every draft written under a permission of this work, linked to it or not. Throws on a failed read. */
+export async function readGrantedDrafts(tenant: TenantContext, workItemId: string, deps: TaskGrantDeps = {}): Promise<readonly GrantedDraft[]> {
+  assertServerOnly();
+  const db = resolveDbOrNull(deps);
+  if (!db) throw new Error("The drafts written under a task data grant could not be read.");
+  return readDraftsWrittenUnderGrants(db, tenant.tenantId, { workItemId });
+}
+
+/** Whether any revision of this draft was written under a task permission. Throws on a failed read. */
+export async function wasWrittenUnderGrant(tenant: TenantContext, artifactId: string, deps: TaskGrantDeps = {}): Promise<boolean> {
+  assertServerOnly();
+  const db = resolveDbOrNull(deps);
+  if (!db) throw new Error("The origin of the draft could not be read.");
+  return (await readDraftsWrittenUnderGrants(db, tenant.tenantId, { artifactId })).length > 0;
+}
+
+/** Whether a current draft could travel to the next agent once a person accepts it. Throws on a failed read. */
+export async function mayTravelOnceAccepted(tenant: TenantContext, ref: string, deps: TaskGrantDeps = {}): Promise<boolean> {
+  assertServerOnly();
+  const db = resolveDbOrNull(deps);
+  if (!db) throw new Error("The draft could not be read.");
+  const { standing, artifact, revision } = await resolveWorkArtifactReference(tenant, ref, { getDb: deps.getDb });
+  if (standing !== "current" || !artifact || !revision) return false;
+  return sendable(artifact.title, revision.content) && (await readDraftOrigin(db, tenant.tenantId, revision)) !== null;
+}
+
 /* ═══ THE PERSON'S VIEW — the grant, what it used, and what may be chosen ═════════════════════════ */
 
 export async function readTaskGrantPanel(
@@ -331,6 +370,8 @@ export interface GrantTaskDataInput {
   readonly justification: unknown;
   /** The revision the person was looking at; null when none existed. */
   readonly observedGrantRevision: unknown;
+  /** Exactly true when the person said the permission is meant to name neither the role nor any record. */
+  readonly emptyScopeConfirmed?: unknown;
 }
 
 export interface WithdrawTaskDataInput {
@@ -364,7 +405,7 @@ function parseScope(input: GrantTaskDataInput, now: Date): Scope | null {
 }
 
 export function grantTaskData(tenant: TenantContext | null, input: GrantTaskDataInput, deps: TaskGrantDeps = {}): Promise<TaskGrantWriteResult> {
-  return writeRevision(tenant, "active", input, (now) => parseScope(input, now), deps);
+  return writeRevision(tenant, "active", input, (now) => parseScope(input, now), deps, input.emptyScopeConfirmed === true);
 }
 
 /**
@@ -423,6 +464,7 @@ async function writeRevision(
   input: WithdrawTaskDataInput & Partial<Pick<GrantTaskDataInput, "observedGrantRevision">>,
   scopeAt: (now: Date) => Scope | null,
   deps: TaskGrantDeps,
+  emptyScopeConfirmed = false,
 ): Promise<TaskGrantWriteResult> {
   assertServerOnly();
   const refuse = (reason: TaskGrantWriteRefusal): TaskGrantWriteResult => ({ status: "refused", reason });
@@ -435,6 +477,7 @@ async function writeRevision(
   const now = (deps.now ?? (() => new Date()))();
   const scope = scopeAt(now);
   if (nextState === "active" && !scope) return refuse("invalid-grant");
+  if (scope && !scope.includeRole && scope.inputRefs.length === 0 && !emptyScopeConfirmed) return refuse("empty-scope-unconfirmed");
 
   const db = resolveDbOrNull(deps);
   if (!db) return refuse("persistence-unavailable");

@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { TASK_GRANT_RUN_WORDING, TASK_GRANT_WRITE_WORDING, requestTaskGrantWithdrawal } from "../../src/components/layout/heby/agent-task-grant-panel";
+import { NOTHING_CHOSEN, TASK_GRANT_RUN_WORDING, TASK_GRANT_WRITE_WORDING, requestTaskGrantWithdrawal } from "../../src/components/layout/heby/agent-task-grant-panel";
 import { POST } from "../../src/app/api/agent-task-grant/withdraw/route";
 import { ASSIGN_REFUSAL_WORDING, HebyWorkDraftAffordance, REVISE_REFUSAL_WORDING, describeAssignment } from "../../src/components/layout/heby/heby-work-draft-affordance";
 import { modelFallbackSentence } from "../../src/components/operations-preparation/prepare-with-hebun";
@@ -19,7 +19,7 @@ for (const [reason, sentence] of Object.entries(TASK_GRANT_RUN_WORDING)) {
   assert.equal((REVISE_REFUSAL_WORDING as Record<string, string>)[reason], sentence);
 }
 assert.equal(new Set(Object.values(TASK_GRANT_RUN_WORDING)).size, 9, "nine reasons, nine sentences");
-assert.equal(new Set(Object.values(TASK_GRANT_WRITE_WORDING)).size, 10);
+assert.equal(new Set(Object.values(TASK_GRANT_WRITE_WORDING)).size, 11, "AGENT-WORK-PACKAGE-1 added one: an empty permission nobody confirmed");
 assert.equal(describeAssignment({ status: "refused", reason: "task-grant-expired" }, "Agent"), TASK_GRANT_RUN_WORDING["task-grant-expired"]);
 assert.match(modelFallbackSentence({ kind: "unavailable", state: "TASK_GRANT_EXHAUSTED" }), /model was not asked/);
 
@@ -28,8 +28,8 @@ assert.equal(parseKnowledgeVersionRef(formatKnowledgeVersionRef(node)), node);
 for (const bad of [node, `knowledge/${node} `, `Knowledge/${node}`, `knowledge/${node}@1`, "knowledge/", null, 7]) assert.equal(parseKnowledgeVersionRef(bad), null);
 
 const panel = readFileSync(path.resolve(__dirname, "../../src/components/layout/heby/agent-task-grant-panel.tsx"), "utf8");
-assert.match(panel, /useState\(false\)/, "the role starts unselected");
-assert.match(panel, /useState<readonly string\[\]>\(\[\]\)/, "no record starts selected");
+assert.match(panel, /useState<TaskGrantChoice>\(NOTHING_CHOSEN\)/, "the form by hand starts from nothing chosen");
+assert.deepEqual([NOTHING_CHOSEN.includeRole, NOTHING_CHOSEN.refs, NOTHING_CHOSEN.emptyConfirmed], [false, [], false], "no role, no record, and no confirmation of either");
 assert.ok(!/\.server"/.test(panel), "the panel imports no server seam, only its actions");
 
 /* ═══ WITHDRAWING — there before anything is read, and never in line behind another request ═══════════════ */

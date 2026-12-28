@@ -139,8 +139,8 @@ const actions = actionsFile.slice(actionsFile.indexOf("AGENT-EXECUTION-1")).repl
 assert.ok(actionsFile.includes("AGENT-EXECUTION-1"), "the section marker exists");
 assert.match(actions, /readWorkDraftChoices\(await resolveTenantContext\(\)/);
 assert.match(actions, /resolveTenant: resolveTenantContext/);
-/* AGENT-TASK-GRANT-1: a mandate id names the exact role revision a person read; the seam compares it, and never trusts it. */
-assert.doesNotMatch(actions.replace(/export async function grantAgentTaskDataAction[\s\S]*?\n\}\n/, (grant) => grant.replaceAll("roleMandateId", "")), /tenantId|userId|membershipId|roleId|mandate|responsibility|authorized/i, "no authority-shaped field crosses from the client");
+/* AGENT-TASK-GRANT-1, and AGENT-WORK-PACKAGE-1 whose start runs the same grant writer: a mandate id names the exact role revision a person read; the seam compares it, and never trusts it. */
+assert.doesNotMatch(actions.replace(/export async function (?:grantAgentTaskData|startWorkPackage)Action[\s\S]*?\n\}\n/g, (grant) => grant.replaceAll("roleMandateId", "")), /tenantId|userId|membershipId|roleId|mandate|responsibility|authorized/i, "no authority-shaped field crosses from the client");
 const affordance = code(AFFORDANCE);
 assert.match(affordance, /declareWorkReferenceAction\(\{ workItemId, kind: "work-artifact", referentId: linkable\.artifactId \}\)/, "Heby links only through the Work register's own human action, on the person's click");
 for (const line of affordance.split("\n").filter((l) => /^import /.test(l) && /\.server"/.test(l))) {

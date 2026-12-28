@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { AgentChoiceSelect, type AgentOption } from "@/components/agents/agent-choice-select";
 import { AgentTaskGrantPanel, TASK_GRANT_RUN_WORDING, TaskGrantWithdraw } from "@/components/layout/heby/agent-task-grant-panel";
@@ -70,6 +70,8 @@ export const ASSIGN_REFUSAL_WORDING: Readonly<Record<AssignWorkDraftRefusal, str
     "That agent is not in service, or its mandate does not cover this work's scope. Nothing was asked.",
   "eligibility-unavailable": "Hebun could not confirm which agents are responsible for this work. Nothing was asked.",
   "draft-open": "This agent already has a draft on this work waiting for review. Review or revise it in Operations first.",
+  "run-changed":
+    "This task's data permission changed, or already let a call out, since you opened this. Nothing was asked again. Read what is there now first.",
   "assignment-in-progress":
     "This agent is already writing a draft for this work from another request. Wait for that result. Nothing was asked twice.",
 };
@@ -223,7 +225,7 @@ export function describeRevision(result: ReviseWorkDraftResult, agentName: strin
   }
 }
 
-function ReviseWorkDraft({
+export function ReviseWorkDraft({
   workItemId,
   draft,
   agents,
@@ -236,7 +238,8 @@ function ReviseWorkDraft({
   readonly agents: readonly { readonly agentId: string; readonly name: string; readonly role: AgentWorkRole }[];
   readonly grantRefresh: number;
   readonly onWithdrawn: () => void;
-  readonly onDone: () => Promise<void>;
+  /** What was written, or null when no revision was. */
+  readonly onDone: (told: string) => Promise<void>;
 }) {
   const [reason, setReason] = useState<CurrentRevisionChangeRequest | null>(null);
   const [instruction, setInstruction] = useState("");
@@ -244,6 +247,8 @@ function ReviseWorkDraft({
   const [agentId, setAgentId] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  /** Set at the click itself: a repeated click is ignored, so its refusal never replaces the first one's answer. */
+  const asking = useRef(false);
   const suggestion = revisionSuggestion(draft, agents);
   const agentName = agents.find((agent) => agent.agentId === agentId)?.name ?? "the agent";
   const basis = reason?.status === "requested" && reason.revisionNo === draft.revisionNo ? reason : null;
@@ -296,10 +301,13 @@ function ReviseWorkDraft({
             type="button"
             size="sm"
             disabled={pending || !ready}
-            onClick={() =>
+            onClick={() => {
+              if (!ready || asking.current) return;
+              asking.current = true;
               start(async () => {
-                if (!ready) return;
                 setMessage(null);
+                /** Also handed to the parent: what it reads next may replace this form, and this sentence with it. */
+                let told: string;
                 try {
                   const result = await reviseWorkDraftAction({
                     workItemId,
@@ -309,14 +317,16 @@ function ReviseWorkDraft({
                     expectedRevisionNo: basis.revisionNo,
                     reviewBasisDecisionId: basis.decisionId,
                   });
-                  setMessage(describeRevision(result, agentName));
+                  told = describeRevision(result, agentName);
                   if (result.status === "prepared") setInstruction("");
                 } catch {
-                  setMessage("The request did not complete, so Hebun cannot say whether a revision was written. Check Operations before asking again.");
+                  told = "The request did not complete, so Hebun cannot say whether a revision was written. Check Operations before asking again.";
                 }
-                await onDone();
-              })
-            }
+                setMessage(told);
+                await onDone(told);
+                asking.current = false;
+              });
+            }}
           >
             {pending ? `${agentName} is revising…` : agentId ? `Ask ${agentName} to revise` : "Choose an agent to revise"}
           </Button>
@@ -498,7 +508,7 @@ export function HebyWorkDraftAffordance({ workItemId }: { readonly workItemId: s
                       {describeWorkDraft(draft)}
                       {/* HEBY-WORKFLOW-1 — Governance asked for changes: the way forward stays on this work. */}
                       {draft.review === "changes-requested" && !draft.retired && choices.mayAssign ? (
-                        <ReviseWorkDraft workItemId={workItemId} draft={draft} agents={choices.agents} grantRefresh={grantRefresh} onWithdrawn={withdrawnGrant} onDone={load} />
+                        <ReviseWorkDraft workItemId={workItemId} draft={draft} agents={choices.agents} grantRefresh={grantRefresh} onWithdrawn={withdrawnGrant} onDone={() => load()} />
                       ) : null}
                     </li>
                   ))}

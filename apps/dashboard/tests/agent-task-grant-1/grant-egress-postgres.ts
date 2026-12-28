@@ -361,7 +361,9 @@ async function main(): Promise<void> {
     await notGiven("2 nobody", null, await input(w1, engineer), "unauthenticated");
     await notGiven("2 a member without authority", member, await input(w1, engineer), "not-the-governance-authority");
     await notGiven("2 another organization's authority", globex, await input(w1, engineer), "role-changed");
-    await notGiven("2 another organization, no role", globex, await input(w1, engineer, { roleMandateId: null }), "persistence-unavailable");
+    await notGiven("2 another organization, no role", globex, await input(w1, engineer, { roleMandateId: null, emptyScopeConfirmed: true }), "persistence-unavailable");
+    /* AGENT-WORK-PACKAGE-1: a permission that names neither a role nor a record needs the person's own word. */
+    await notGiven("2 an empty permission nobody confirmed", acme, await input(w1, engineer, { roleMandateId: null }), "empty-scope-unconfirmed");
     const g1 = await give(w1, engineer, { inputRefs: [features.ref, formatKnowledgeVersionRef(NODE.public)] });
     const decision = (await rows(
       `select s.governance_domain, d.outcome, d.actor_type from decision_records d join governance_sessions s on s.id = d.session_id where d.subject_id = $1`, [g1.grantId],
@@ -1021,7 +1023,9 @@ async function main(): Promise<void> {
     const callers = (readdirSync(root, { recursive: true }) as string[])
       .filter((f) => /\.tsx?$/.test(f) && /\b(grantTaskData|withdrawTaskData)\b/.test(readFileSync(path.join(root, f), "utf8")))
       .sort();
-    assert.deepEqual(callers, ["app/(dashboard)/heby/work-state-origination-actions.ts", "app/api/agent-task-grant/withdraw/route.ts", "features/agent-task-grant/agent-task-grant.server.ts"], "no agent, schedule or model path reaches the writer");
+    assert.deepEqual(callers, ["app/(dashboard)/heby/work-state-origination-actions.ts", "app/api/agent-task-grant/withdraw/route.ts", "features/agent-task-grant/agent-task-grant.server.ts",
+      /* AGENT-WORK-PACKAGE-1: reached by a person's click only; its own callers are pinned in agent-work-package-1/surface-contract. */
+      "features/agent-work-package/work-package.server.ts"], "no agent, schedule or model path reaches the writer");
 
     assert.equal(networkCalls, 0, "no real network");
     finished = true;

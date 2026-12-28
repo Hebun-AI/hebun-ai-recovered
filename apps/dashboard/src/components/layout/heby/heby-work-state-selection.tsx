@@ -12,6 +12,7 @@ import Link from "next/link";
 import { HebyWorkStateAffordance } from "./heby-work-state-affordance";
 import { HebyWorkDraftAffordance } from "./heby-work-draft-affordance";
 import { HebyResearchAffordance } from "./heby-research-affordance";
+import { WorkPackageCard } from "@/components/agents/work-package-card";
 
 export function HebyWorkStateSelection({ selection }: { readonly selection: WorkStateSelection }) {
   return (
@@ -35,6 +36,8 @@ export function HebyWorkStateSelection({ selection }: { readonly selection: Work
             </p>
           ) : (
             <>
+              {/* AGENT-WORK-PACKAGE-1 — the prepared way; everything below stays for doing the same by hand. */}
+              <WorkPackageCard key={selection.workItemId} workItemId={selection.workItemId} />
               <HebyWorkStateAffordance workItemId={selection.workItemId} declaredState={selection.declaredState} />
               {/* AGENT-EXECUTION-1 — assign a responsible agent one draft for this work, and follow it. */}
               <HebyWorkDraftAffordance workItemId={selection.workItemId} />
