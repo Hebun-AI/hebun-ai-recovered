@@ -5873,7 +5873,7 @@ re-graded here.
 | LIVE-CSS-1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-live-css-1-closure.md` |
 | EXPERIENCE-2-F2A | VERIFIED | `docs/product-vision/runtime/hebun-experience-2-f2a-closure.md` |
 | AGENT-TASK-GRANT-1 | VERIFIED | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` |
-| AGENT-WORK-PACKAGE-1 | VERIFIED | `docs/product-vision/runtime/hebun-agent-work-package-1-closure.md` |
+| AGENT-WORK-PACKAGE-1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-agent-work-package-1-closure.md` |
 | HEBY-COORDINATOR-1 | VERIFIED | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` |
 
 ---
