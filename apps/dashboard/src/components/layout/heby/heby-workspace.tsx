@@ -272,7 +272,12 @@ export function HebyWorkspace(props: HebyWorkspaceProps) {
           </div>
         </header>
 
-        {props.selection ? <div className="shrink-0 px-4 pt-3 sm:px-6">{props.selection}</div> : null}
+        {/* What the person brought scrolls by itself: a plan is taller than the screen, and its last task and buttons were cut off. */}
+        {props.selection ? (
+          <div data-heby-selection="" className={`min-h-0 overflow-y-auto overscroll-contain px-4 pt-3 sm:px-6 ${hero ? "" : "max-h-1/2"}`}>
+            {props.selection}
+          </div>
+        ) : null}
 
         <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {hero ? (

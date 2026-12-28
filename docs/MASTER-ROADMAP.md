@@ -5744,6 +5744,12 @@ is not created, no mandate is changed and no ceremony is selected
 > **Director, 2026-12-28.** Both later steps were approved and built: AGENT-WORK-PACKAGE-1, then HEBY-COORDINATOR-1, where
 > one goal becomes a chain of agent tasks a person approves. Next is TEST-2: Heby runs the agent team without Claude
 > coordinating it. It waits for the approval and release of HEBY-COORDINATOR-1. Record: `hebun-heby-coordinator-1-closure.md`.
+>
+> **Director, 2026-12-28, during TEST-2.** HEBY-COORDINATOR-1 is released and accepted, and TEST-2 started. It is **paused**:
+> the proposed plan was taller than the screen and could not be scrolled, so its last task and its buttons were out of reach.
+> That fault alone is corrected now. **After agent coordination is complete, the Heby interface is redesigned with the way
+> ChatGPT is used as the reference.** Until then there is no wide design change to Heby. The redesign has no scope, date or
+> design yet; it is a later part of Experience 2.0, not a new program.
 
 ---
 

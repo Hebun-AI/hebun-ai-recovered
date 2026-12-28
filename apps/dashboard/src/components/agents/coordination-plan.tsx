@@ -55,6 +55,9 @@ export const STANDING_WORDING: Readonly<Record<WorkStanding, string>> = {
   closed: "closed",
 };
 
+/** The buttons are below a long plan and the message is above it, so a new message is brought into view. */
+const reveal = (node: HTMLElement | null) => node?.scrollIntoView({ block: "nearest" });
+
 const LOST = "The answer did not arrive. Nothing is repeated by itself.";
 
 /* ═══ ONE TASK ═══════════════════════════════════════════════════════════════════════════════════ */
@@ -188,8 +191,8 @@ export function CoordinationGoal({ children }: { readonly children?: React.React
   const doing = (act: () => Promise<string | null>, lost: string) => {
     if (acting.current) return;
     acting.current = true;
+    setMessage(null);
     start(async () => {
-      setMessage(null);
       setMessage(await act().catch(() => lost));
       acting.current = false;
     });
@@ -244,7 +247,7 @@ export function CoordinationGoal({ children }: { readonly children?: React.React
     <section aria-label="A goal for your agents" data-coordination-stage={review ? (edit ? "edit" : "review") : "goal"} className={SECTION}>
       <p className="text-sm font-medium text-fg">{review ? "Plan proposed by Heby" : "Give your agents a goal"}</p>
       {message ? (
-        <p role="status" className="break-words rounded border border-border bg-bg p-2 text-fg">
+        <p ref={reveal} role="status" className="break-words rounded border border-border bg-bg p-2 text-fg">
           {message}
         </p>
       ) : null}
