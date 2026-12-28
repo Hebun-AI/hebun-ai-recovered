@@ -120,6 +120,20 @@ const MUTATIONS: readonly Mutation[] = [
     edits: [{ find: " && !planned.has(item.workItemId))", replace: ")" }],
     because: "8: ",
   },
+  {
+    label: "C10 other words under a recorded request count as that plan",
+    file: PLAN,
+    suite: PG_SUITE,
+    edits: [{ find: "throw new RecordedOtherwise();", replace: "void RecordedOtherwise;" }],
+    because: "4: an instruction changed after it was recorded",
+  },
+  {
+    label: "C11 an agent is asked again for a draft a person corrected",
+    file: PACKAGE,
+    suite: PG_SUITE,
+    edits: [{ find: "const all = [...drafts, ...byPeople];", replace: "const all = [...drafts, ...byPeople.slice(byPeople.length)];" }],
+    because: "4b: a corrected draft still waits for a decision",
+  },
 ];
 
 const voided: string[] = [];

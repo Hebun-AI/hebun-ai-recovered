@@ -10,6 +10,8 @@ import type { AgentWorkRole } from "@/features/agent-work/capabilities";
 import { isContentDestination, isWorkArtifactType, type ContentDestination, type WorkArtifactType } from "@/features/work-artifacts/contracts";
 
 export const MAX_PLAN_STEPS = 6;
+/** What the model is asked for. Fewer than a plan may hold: a longer answer can be cut off by the output limit. */
+export const MODEL_PLAN_STEPS = 4;
 export const MAX_GOAL_LENGTH = 1_500;
 export const MIN_GOAL_LENGTH = 10;
 export const MAX_STEP_TITLE_LENGTH = 120;
@@ -78,6 +80,7 @@ export type CoordinationRefusal =
   | "unusable-answer"
   | "invalid-plan"
   | "agent-not-eligible"
+  | "already-recorded-otherwise"
   | "work-not-recorded"
   | "persistence-unavailable";
 

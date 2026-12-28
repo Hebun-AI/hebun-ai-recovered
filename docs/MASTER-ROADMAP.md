@@ -5740,6 +5740,10 @@ is not created, no mandate is changed and no ceremony is selected
 > the first real multi-agent work test, is paused, not ended; it waits for the release and for ATG1-TEST1-COUNT-1. The
 > step after that, preparing an accepted result for the next agent, is **not approved**. Record:
 > `hebun-agent-task-grant-1-closure.md`, §21, §22.
+>
+> **Director, 2026-12-28.** Both later steps were approved and built: AGENT-WORK-PACKAGE-1, then HEBY-COORDINATOR-1, where
+> one goal becomes a chain of agent tasks a person approves. Next is TEST-2: Heby runs the agent team without Claude
+> coordinating it. It waits for the approval and release of HEBY-COORDINATOR-1. Record: `hebun-heby-coordinator-1-closure.md`.
 
 ---
 
@@ -5870,6 +5874,7 @@ re-graded here.
 | EXPERIENCE-2-F2A | VERIFIED | `docs/product-vision/runtime/hebun-experience-2-f2a-closure.md` |
 | AGENT-TASK-GRANT-1 | VERIFIED | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` |
 | AGENT-WORK-PACKAGE-1 | VERIFIED | `docs/product-vision/runtime/hebun-agent-work-package-1-closure.md` |
+| HEBY-COORDINATOR-1 | VERIFIED | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` |
 
 ---
 
@@ -6150,4 +6155,9 @@ before §16.1 are not yet indexed (Phase B).
 | ATG1-OWN-DRAFT-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | External AI disclosure | CLOSED | Director decision 2026-12-27, closed in code before any push: a draft travels under a grant only when the record shows it was written by a person or under a grant |
 | ATG1-DRAFT-SCAN-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | External AI disclosure | CLOSED | Withdrawing a grant works without the draft comparison, a model call or a loaded panel; security tests and an independent review passed 2026-12-27. The comparison itself stays slow for large organizations and is a stated limit: a stored normalized digest before an organization holds tens of thousands of model messages |
 | ATG1-HUMAN-COPY-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | External AI disclosure | DEFERRED | A person who changes model text and files it as a new draft vouches for it, and Hebun cannot tell. A Director decision on whether the panel must warn at the moment such a draft is accepted or named |
-| AWP1-TITLE-1 | AGENT-WORK-PACKAGE-1 | `docs/product-vision/runtime/hebun-agent-work-package-1-closure.md` | Product usefulness | DEFERRED | Technical debt: Director data-policy decision on sending a work item’s title to its agent |
+| AWP1-TITLE-1 | AGENT-WORK-PACKAGE-1 | `docs/product-vision/runtime/hebun-agent-work-package-1-closure.md` | Product usefulness | DEFERRED | Solved for the tasks of a plan by HEBY-COORDINATOR-1. Still open: a Director data-policy decision on sending the title of a work item outside a plan |
+| HC1-PROD-MIGRATION-1 | HEBY-COORDINATOR-1 | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` | Release safety | DEFERRED | Migration 96 through the production ceremony, ledger and digest db2104d1 verified, BEFORE the code deploys: `hebun-heby-coordinator-1-release-plan.md` |
+| HC1-CONTENT-KNOWLEDGE-1 | HEBY-COORDINATOR-1 | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` | Product usefulness | DEFERRED | Technical debt: the card says why a content task made no call, and the plan warns before approval, when no Knowledge is approved for public use |
+| HC1-PROPOSAL-1 | HEBY-COORDINATOR-1 | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` | Product usefulness | DEFERRED | Technical debt: a proposal that was not approved survives a reload |
+| HC1-WORK-CLOSE-1 | HEBY-COORDINATOR-1 | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` | Product usefulness | DEFERRED | Technical debt: a finished plan offers to declare its work items complete |
+| HC1-OWN-KEY-1 | HEBY-COORDINATOR-1 | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` | External AI disclosure | DEFERRED | Before an organization with its own Anthropic key uses plans: the planning calls go through that organization's connection |

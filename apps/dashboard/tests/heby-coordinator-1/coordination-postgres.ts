@@ -27,6 +27,7 @@ import { createLiveSpendBudget } from "../../src/features/heby-model-live/live-s
 import type { ModelGenerationRequest } from "../../src/features/heby-runtime/contracts";
 import { createDurableConversationRepository } from "../../src/features/heby-conversation/durable-conversation-repository.server";
 import { resolveWorkArtifactSource } from "../../src/features/work-artifacts/work-artifact-evidence.server";
+import { reviseWorkArtifact } from "../../src/features/work-artifacts/write-work-artifacts.server";
 import { acceptArtifactRevision } from "../../src/features/work-artifact-review/review-revision.server";
 import { createDurableAgentIdentity } from "../../src/features/agent-identity/create-durable-agent-identity.server";
 import { establishAgentMandateWithResponsibility } from "../../src/features/agent-mandate/establish-agent-mandate.server";
@@ -350,6 +351,7 @@ async function main(): Promise<void> {
     assert.ok(JSON.stringify(asked.messages).includes(GOAL), "1: the goal is what is asked");
     for (const never of ["CANARY", "Engineering Agent", "Content Agent", "Sales Agent", "Acme", product, content, sales, engineer, writer, seller]) assert.ok(!sent.at(-1)!.includes(never), `1: ${never} is not sent`);
     assert.deepEqual(review.steps.map((s) => [s.workDomainId, s.agentId]), [[product, engineer], [content, writer], [sales, seller]], "1: Hebun finds the kind of work and the agent");
+    assert.equal(review.first?.agentReason, "The agent named in the plan.");
     assert.deepEqual([review.first?.agentId, review.first?.role?.text, review.first?.task?.stepNo, review.first?.task?.steps], [engineer, ENGINEER_ROLE, 1, 3], "1: the first permission is shown before approval");
 
     /* ═══ 2 · THE CLOSED SHAPE ═══════════════════════════════════════════════════════════════════ */
@@ -436,6 +438,30 @@ async function main(): Promise<void> {
     const settled = await counts();
     assert.equal(outcome(approved(await approve(approval(twice))).start), "draft-open", "4: and later");
     assert.deepEqual(await counts(), settled);
+
+    /* The same request with other words, tasks or agents is not the same approval: it neither starts nor pretends to be recorded. */
+    for (const [label, over] of [
+      ["an instruction", { steps: twice.steps.map((s, i) => (i === 0 ? { ...s, instruction: "PLAN-ORDER-CHANGED" } : s)) }],
+      ["one task less", { steps: twice.steps.slice(0, 2) }],
+      ["the goal", { goal: `${GOAL} Changed.` }],
+    ] as const)
+      await unchangedBy(`4: ${label} changed after it was recorded`, () => approve({ ...approval(twice), ...over }), "already-recorded-otherwise");
+
+    /* ═══ 4b · A PERSON CORRECTS THE AGENT'S DRAFT ═══════════════════════════════════════════════ */
+    const mended = await progress(five[0]!.planId);
+    const theirs = as(await reads(mended.steps[0]!.workItemId), "draft").draft;
+    const written = await reviseWorkArtifact(acme, { artifactId: theirs.artifactId, content: "CORRECTED-BY-A-PERSON audit trail." }, deps);
+    assert.equal(written.status, "revised", JSON.stringify(written));
+    assert.equal((await progress(mended.planId)).steps[0]!.standing, "draft", "4b: a corrected draft still waits for a decision; the agent is not asked again");
+    const [revision] = await rows(`select id from work_artifact_revisions where artifact_id = $1 order by revision_no desc limit 1`, [theirs.artifactId]);
+    assert.equal((await acceptArtifactRevision(acme, { artifactId: theirs.artifactId, revisionId: String(revision!.id), justification: PACKAGE_REASONS.accept }, deps)).status, "reviewed");
+    const moved = await progress(mended.planId);
+    assert.deepEqual([moved.steps[0]!.standing, moved.current], ["done", mended.steps[1]!.workItemId], "4b: accepted, it finishes the task and the plan goes on");
+    const after = as(await reads(moved.current!), "proposed").package;
+    assert.deepEqual([after.task?.missing, after.inputRefs[0]?.includes(theirs.artifactId)], [[], true], "4b: and the next task reads it");
+    reply = "SECOND-DRAFT from corrected text.";
+    assert.equal(outcome(await starts(untouched(after))), "prepared");
+    assert.ok(sent.at(-1)!.includes("CORRECTED-BY-A-PERSON"), "4b: the person's text is what travels");
 
     /* ═══ 5 · INTERRUPTED ════════════════════════════════════════════════════════════════════════ */
     /* The server stopped between the plan and the first permission. */

@@ -35,7 +35,7 @@ import { readWorkDomains } from "@/features/work-domain/read-work-domains.server
 import type { WorkDomain } from "@/features/work-domain/contracts";
 import {
   isUuid,
-  MAX_PLAN_STEPS,
+  MODEL_PLAN_STEPS,
   parseGoal,
   parsePlanChoices,
   parseProposedPlan,
@@ -51,7 +51,7 @@ import {
   type PlanStepReview,
   type WorkKind,
 } from "./contracts";
-import { readLatestPlans, readPlan, readPlanIdByRequest, readPlanSteps } from "./read-plan.server";
+import { readLatestPlans, readPlan, readPlanIdByRequest, readPlanSteps, type RecordedPlanStep } from "./read-plan.server";
 
 export interface CoordinationDeps extends WorkPackageDeps {
   readonly resolveDirectorEnabled?: () => Promise<boolean>;
@@ -87,7 +87,7 @@ export const PLAN_PROPOSAL_INSTRUCTIONS = hebunInstruction(
     "You turn one goal of an organization into a short chain of writing tasks for its agents.",
     "Each task is done by one agent that writes one draft; a person reads and accepts it before the next task starts.",
     "Agents only write drafts from their role, public facts of the organization and earlier accepted drafts. They cannot browse, send, publish, measure or build anything, so propose no task that needs that.",
-    `Propose the fewest tasks that reach the goal: usually two or three, never more than ${MAX_PLAN_STEPS}.`,
+    `Propose the fewest tasks that reach the goal: usually two or three, never more than ${MODEL_PLAN_STEPS}.`,
     'Reply with ONE JSON object and nothing else: {"steps": [{"title", "work", "artifactType", "intendedDestination", "instruction", "uses"}]}.',
     "title: what the task is, at most 10 words.",
     `work: the kind of work, one of ${Object.keys(WORK_KINDS).join(", ")}.`,
@@ -214,6 +214,11 @@ export interface ApprovePlanInput {
 }
 
 class NotRecorded extends Error {}
+/** The request is on record with other words, agents or tasks than the ones now approved. */
+class RecordedOtherwise extends Error {}
+
+/** What a task says, whichever side it was read from. */
+const saidBy = (step: PlanStepChoice | RecordedPlanStep) => [step.title, step.instruction, step.agentId, step.artifactType, step.intendedDestination, [...step.uses]];
 
 /**
  * Records the plan and every work item in it, or nothing. The plan row goes in first: a second click with the same
@@ -230,8 +235,11 @@ async function record(tenant: TenantContext, requestKey: string, goal: string, s
       .returning({ id: coordinationPlans.id });
     if (!plan) {
       const existing = await readPlanIdByRequest(tx, tenant.tenantId, requestKey);
-      if (!existing) throw new Error("The recorded plan could not be read.");
-      return existing;
+      const recorded = existing ? await readPlan(tx, tenant.tenantId, existing) : null;
+      if (!recorded) throw new Error("The recorded plan could not be read.");
+      const before = await readPlanSteps(tx, tenant.tenantId, recorded.planId);
+      if (recorded.goal !== goal || JSON.stringify(before.map(saidBy)) !== JSON.stringify(steps.map(saidBy))) throw new RecordedOtherwise();
+      return recorded.planId;
     }
     for (const [index, step] of steps.entries()) {
       const recorded = await recordWorkWithin(tx, tenant, { title: step.title, workScope: { kind: "domain", workDomainId: step.workDomainId! } }, { kind: "human" }, now);
@@ -269,6 +277,7 @@ export async function approveCoordinationPlan(tenant: TenantContext | null, inpu
     planId = await record(tenant, input.requestKey, goal, steps, deps);
     first = (await readPlanSteps(dbOf(deps), tenant.tenantId, planId))[0]!;
   } catch (error) {
+    if (error instanceof RecordedOtherwise) return refuse("already-recorded-otherwise");
     return refuse(error instanceof NotRecorded ? "work-not-recorded" : "persistence-unavailable");
   }
   /* The plan stands whatever comes of this: a start that is refused or lost is picked up from the plan's first task. */

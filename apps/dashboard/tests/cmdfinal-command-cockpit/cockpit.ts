@@ -482,6 +482,7 @@ function theTruthContractsHold(overrides: Readonly<Record<string, string>> = {})
       "src/app/(dashboard)/heby/actions.ts",
       /* SUITE-RECOVERY-1: server actions added since this pin by WF-1, WF-3C, AI planning, HEBY-REQUEST-LIFECYCLE and WORK-UPDATE V1 — the same set heby-nav-0 and agent-id-0-1-acceptance pin. */
       "src/app/(dashboard)/heby/ai-plan-actions.ts",
+      "src/app/(dashboard)/heby/coordination-plan-actions.ts", /* HEBY-COORDINATOR-1 — propose, review, approve and read a plan. */
       "src/app/(dashboard)/heby/knowledge-origination-actions.ts",
       "src/app/(dashboard)/heby/origination-availability-actions.ts",
       "src/app/(dashboard)/heby/request-lifecycle-actions.ts",

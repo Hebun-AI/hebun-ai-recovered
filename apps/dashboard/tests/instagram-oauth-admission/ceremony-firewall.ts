@@ -485,6 +485,8 @@ function main(): void {
       "20260928084834_youtube_write2_recipientless_kind.sql",
       /* V1-STAGE-2: 'instagram' as a scheduled destination in content_publication_intents' CHECK — an intent, not a provider table. */
       "20261109131304_v1_content_publication_intent.sql",
+      /* HEBY-COORDINATOR-1: 'instagram' as where a planned content task goes, in coordination_plan_steps' CHECK. */
+      "20261228110834_heby_coordinator_1.sql",
     ],
     "only CGO-1's content-destination enum names Instagram — this provider owns no table",
   );

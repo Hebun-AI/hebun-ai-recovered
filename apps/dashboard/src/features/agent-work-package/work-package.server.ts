@@ -106,6 +106,10 @@ interface Standing {
   readonly inForce: readonly TaskGrantRecord[];
   /** In force, with no draft of the agent left to decide on: none came, or it was retired or rewritten by a person. */
   readonly running: readonly TaskGrantRecord[];
+  /** Not retired, and last written by a person: usually an agent's draft that a person corrected in Operations. */
+  readonly byPeople: readonly WorkDraftView[];
+  /** Permissions in force whose draft a person has since rewritten. */
+  readonly rewritten: readonly TaskGrantRecord[];
 }
 
 /** Throws on a failed read: an unknown standing is never "nothing is open". */
@@ -118,11 +122,15 @@ async function standingOf(tenant: TenantContext, workItemId: string, deps: WorkP
   if (read.status !== "read") throw new Error("The drafts of this work could not be read.");
   const at = now(deps);
   const drafts = read.drafts.filter((draft) => !draft.retired && draft.author.kind === "agent");
+  const byPeople = read.drafts.filter((draft) => !draft.retired && draft.author.kind === "human");
   const inForce = grants.filter((grant) => taskGrantStanding(grant, at) === "in-force");
+  const wroteOne = (grant: TaskGrantRecord, among: readonly WorkDraftView[]) => granted.some((made) => made.grantId === grant.grantId && among.some((draft) => draft.artifactId === made.artifactId));
   return {
     drafts,
     inForce,
-    running: inForce.filter((grant) => !granted.some((made) => made.grantId === grant.grantId && drafts.some((draft) => draft.artifactId === made.artifactId))),
+    running: inForce.filter((grant) => !wroteOne(grant, drafts)),
+    byPeople,
+    rewritten: inForce.filter((grant) => wroteOne(grant, byPeople)),
   };
 }
 
@@ -135,10 +143,12 @@ export async function workStandingOf(tenant: TenantContext, workItemId: string, 
     return "closed";
   }
   if (read.target.declaredState === "complete") return "closed";
-  const { drafts, running } = await standingOf(tenant, workItemId, deps);
-  if (drafts.some((draft) => draft.review !== "accepted")) return "draft";
-  if (running.length > 0) return "started";
-  return drafts.length > 0 ? "done" : "not-started";
+  const { drafts, running, byPeople, rewritten } = await standingOf(tenant, workItemId, deps);
+  /* A draft a person corrected and accepted finishes a task as well as one accepted as the agent wrote it. */
+  const all = [...drafts, ...byPeople];
+  if (all.some((draft) => draft.review !== "accepted")) return "draft";
+  if (running.some((grant) => !rewritten.includes(grant))) return "started";
+  return all.length > 0 ? "done" : "not-started";
 }
 
 const authorOf = (draft: WorkDraftView): string | null => (draft.author.kind === "agent" ? draft.author.agentId : null);
@@ -214,7 +224,8 @@ async function prepare(
   const readFrom = new Map<string, readonly string[]>();
   const followed = links.filter((link) => link.workItemId === target.workItemId).map((link) => link.sourceWorkItemId);
   for (const source of new Set([target.workItemId, ...reads.map((step) => step.workItemId), ...followed])) {
-    const { drafts } = source === target.workItemId ? standing : await standingOf(tenant, source, deps);
+    const from = source === target.workItemId ? standing : await standingOf(tenant, source, deps);
+    const drafts = reads.some((step) => step.workItemId === source) ? [...from.drafts, ...from.byPeople] : from.drafts;
     const all = drafts.map((draft) => ({ ref: formatWorkArtifactRef(draft.artifactId, draft.revisionNo), accepted: draft.review === "accepted" }));
     readFrom.set(source, all.map((draft) => draft.ref));
     own.push(...all.filter((draft) => draft.accepted).map((draft) => draft.ref));
@@ -257,7 +268,7 @@ export async function previewPlannedPackage(
   const workItemId = randomUUID();
   const first: RecordedPlanStep = { ...step, planId: "", stepNo: 1, workItemId, uses: [] };
   const target: Target = { workItemId, title: step.title, workScope: { kind: "domain", workDomainId }, declaredState: "planned" };
-  const prepared = await prepare(tenant, target, step.agentId, [], null, null, [], deps, { steps: [first], step: first });
+  const prepared = await prepare(tenant, target, null, [], null, null, [], deps, { steps: [first], step: first });
   return prepared && { ...prepared, task: { ...prepared.task!, steps: stepCount } };
 }
 

@@ -14,7 +14,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { COORDINATION_REFUSAL_WORDING, CoordinationProgress, STANDING_WORDING } from "../../src/components/agents/coordination-plan";
 import { PLAN_PROPOSAL_INSTRUCTIONS } from "../../src/features/heby-coordination/coordination-plan.server";
-import { MAX_PLAN_STEPS, parsePlanChoices, withoutStep, WORK_KINDS, type PlanProgressRead } from "../../src/features/heby-coordination/contracts";
+import { MAX_PLAN_STEPS, MODEL_PLAN_STEPS, parsePlanChoices, withoutStep, WORK_KINDS, type PlanProgressRead } from "../../src/features/heby-coordination/contracts";
 import { WORK_ARTIFACT_TYPES, CONTENT_DESTINATIONS } from "../../src/features/work-artifacts/contracts";
 import { codeOf } from "../helpers/durable-write-detector";
 
@@ -27,8 +27,8 @@ const SCREEN = codeOf(read("components/agents/coordination-plan.tsx"));
 
 /* 1 */
 const told = String(PLAN_PROPOSAL_INSTRUCTIONS);
-for (const word of [...Object.keys(WORK_KINDS), ...WORK_ARTIFACT_TYPES, ...CONTENT_DESTINATIONS, `never more than ${MAX_PLAN_STEPS}`]) assert.ok(told.includes(word), word);
-assert.ok(!/\$\{(?!MAX_PLAN_STEPS|Object\.keys\(WORK_KINDS\))/.test(/PLAN_PROPOSAL_INSTRUCTIONS = [\s\S]*?\n\);/.exec(SEAM)![0]), "only closed constants are written into it");
+for (const word of [...Object.keys(WORK_KINDS), ...WORK_ARTIFACT_TYPES, ...CONTENT_DESTINATIONS, `never more than ${MODEL_PLAN_STEPS}`]) assert.ok(told.includes(word), word);
+assert.ok(!/\$\{(?!MODEL_PLAN_STEPS|Object\.keys\(WORK_KINDS\))/.test(/PLAN_PROPOSAL_INSTRUCTIONS = [\s\S]*?\n\);/.exec(SEAM)![0]), "only closed constants are written into it");
 
 /* 2 */
 assert.deepEqual(naming(/\bcoordinationPlans\b|\bcoordinationPlanSteps\b/), ["db/schema/coordination-plan.ts", "features/heby-coordination/coordination-plan.server.ts", "features/heby-coordination/read-plan.server.ts"]);

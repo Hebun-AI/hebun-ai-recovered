@@ -39,9 +39,10 @@ export const COORDINATION_REFUSAL_WORDING: Readonly<Record<CoordinationRefusal, 
   "model-unavailable": "The model cannot be asked right now: it is switched off, not set up, or today’s limit is reached. Nothing was recorded.",
   "data-use-not-authorized": "Your organization’s data-use authorization does not let this goal reach the model. Nothing was sent.",
   "model-failed": "The model did not answer. Nothing was recorded. You can ask again; that is a new model call.",
-  "unusable-answer": "The model’s answer was not a plan Hebun can use, so it is not shown. Ask again, or say more exactly what you want. That is a new model call.",
+  "unusable-answer": "The model’s answer was not a plan Hebun can use, or it was cut off, so it is not shown. Ask again with a smaller or more exact goal. That is a new model call.",
   "invalid-plan": "A task is incomplete: each one needs a title, an instruction, a kind of work, an agent and, for content, where it goes. Nothing was recorded.",
   "agent-not-eligible": "An agent in this plan is no longer responsible for its task. Nothing was recorded. Check the plan again.",
+  "already-recorded-otherwise": "This proposal was already recorded as a plan, before your last changes. Your changes were not recorded and nothing was started. Open the plan under Latest plans, or ask for a new one.",
   "work-not-recorded": "The tasks could not be recorded, so none of them was. A kind of work may have been taken out of service. Check the plan again.",
   "persistence-unavailable": "Hebun could not read or write its records just now. Check Latest plans before you approve again.",
 };
@@ -305,7 +306,7 @@ export function CoordinationGoal({ children }: { readonly children?: React.React
               <p className="font-medium text-fg">First: {ready.agentName}</p>
               <p className="text-fg-muted">
                 Approving opens {steps.length === 1 ? "this task" : `these ${steps.length} tasks`} in your Work register. The titles and instructions above are what the agents are told. It permits only the first agent, only this; every
-                later agent waits for your own acceptance and permission.
+                later agent waits for your own permission.
               </p>
               <Package
                 key={[packageKey(ready).replace(ready.workItemId, ""), ready.task?.text, ready.task?.artifactType, ready.task?.intendedDestination].join(" ")}
