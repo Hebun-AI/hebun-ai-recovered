@@ -141,4 +141,18 @@ test("the empty chat offers its real prompts as controls", () => {
   assert.ok(!render({ suggestions: ["What changed?"], pending: "q", asking: true }).includes("What changed?"));
 });
 
+/*
+ * TEST-2, 2026-12-28 — a proposed plan taller than the screen could not be scrolled, so its last task and its buttons were
+ * out of reach. The workspace has a fixed height and clips, so what the person brought must shrink and scroll by itself.
+ */
+test("what the person brought scrolls inside the fixed-height workspace, and never takes the whole chat", () => {
+  const box = (html: string) => /<div data-heby-selection="" class="([^"]*)"/.exec(html)?.[1].split(" ") ?? [];
+  const empty = box(render({ selection: "PLAN" }));
+  assert.ok(empty.includes("overflow-y-auto") && empty.includes("min-h-0"), "it scrolls");
+  assert.ok(!empty.includes("shrink-0") && !empty.includes("overflow-hidden"), "it may shrink and is not clipped");
+  assert.ok(!empty.includes("max-h-1/2"));
+  assert.ok(box(render({ selection: "PLAN", pending: "q", asking: true })).includes("max-h-1/2"), "an answer keeps half of the room");
+  assert.ok(!render().includes("data-heby-selection"));
+});
+
 if (failures) process.exit(1);
