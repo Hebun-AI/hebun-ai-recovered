@@ -5869,6 +5869,7 @@ re-graded here.
 | LIVE-CSS-1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-live-css-1-closure.md` |
 | EXPERIENCE-2-F2A | VERIFIED | `docs/product-vision/runtime/hebun-experience-2-f2a-closure.md` |
 | AGENT-TASK-GRANT-1 | VERIFIED | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` |
+| AGENT-WORK-PACKAGE-1 | VERIFIED | `docs/product-vision/runtime/hebun-agent-work-package-1-closure.md` |
 
 ---
 
@@ -6149,3 +6150,4 @@ before §16.1 are not yet indexed (Phase B).
 | ATG1-OWN-DRAFT-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | External AI disclosure | CLOSED | Director decision 2026-12-27, closed in code before any push: a draft travels under a grant only when the record shows it was written by a person or under a grant |
 | ATG1-DRAFT-SCAN-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | External AI disclosure | CLOSED | Withdrawing a grant works without the draft comparison, a model call or a loaded panel; security tests and an independent review passed 2026-12-27. The comparison itself stays slow for large organizations and is a stated limit: a stored normalized digest before an organization holds tens of thousands of model messages |
 | ATG1-HUMAN-COPY-1 | AGENT-TASK-GRANT-1 | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` | External AI disclosure | DEFERRED | A person who changes model text and files it as a new draft vouches for it, and Hebun cannot tell. A Director decision on whether the panel must warn at the moment such a draft is accepted or named |
+| AWP1-TITLE-1 | AGENT-WORK-PACKAGE-1 | `docs/product-vision/runtime/hebun-agent-work-package-1-closure.md` | Product usefulness | DEFERRED | Technical debt: Director data-policy decision on sending a work item’s title to its agent |

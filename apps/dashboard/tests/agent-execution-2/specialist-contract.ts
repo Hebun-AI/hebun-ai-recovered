@@ -55,7 +55,7 @@ const contentText = String(preparationBriefFor({ artifactType: "content-draft", 
 assert.doesNotMatch(contentText, /general professional practice|bracketed placeholder/, "the content draft stays strict");
 assert.ok(BRIEF_SRC.includes("INTERNAL_DRAFT_PREPARATION_BRIEF: readonly string[] = ["), "the brief is a constant list of minted sentences");
 assert.doesNotMatch(code("src/features/agent-work/assign-work-draft.server.ts"), /specialist:/, "the assignment seam passes no specialist flag");
-assert.doesNotMatch(code("src/app/(dashboard)/heby/work-state-origination-actions.ts").replace(/export async function grantAgentTaskDataAction[\s\S]*?\n\}\n/, (grant) => grant.replaceAll("roleMandateId", "")), /specialist|role/i, "the client action carries ids and words only (AGENT-TASK-GRANT-1: a mandate id is an id, never role text)");
+assert.doesNotMatch(code("src/app/(dashboard)/heby/work-state-origination-actions.ts").replace(/export async function (?:grantAgentTaskData|startWorkPackage)Action[\s\S]*?\n\}\n/g, (grant) => grant.replaceAll("roleMandateId", "")), /specialist|role/i, "the client action carries ids and words only (AGENT-TASK-GRANT-1, AGENT-WORK-PACKAGE-1: a mandate id is an id, never role text)");
 
 /* ── R4 ── */
 const read = {

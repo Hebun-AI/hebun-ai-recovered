@@ -68,8 +68,8 @@ import { listWorkArtifacts, readWorkArtifactHistory } from "@/features/work-arti
 import { readCurrentRevisionReviewStates } from "@/features/work-artifact-review/review-revision.server";
 import { artifactRowReviewStatus, type ArtifactRowReviewStatus } from "@/features/work-artifact-review/contracts";
 import type { HebyModelFallback } from "@/features/heby-runtime/contracts";
-import { resolveGrantedTask, type TaskGrantDeps } from "@/features/agent-task-grant/agent-task-grant.server";
-import type { TaskGrantRunRefusal } from "@/features/agent-task-grant/contracts";
+import { isTaskGrantRunCurrent, readGrantedDrafts, resolveGrantedTask, wasWrittenUnderGrant, type TaskGrantDeps } from "@/features/agent-task-grant/agent-task-grant.server";
+import type { TaskGrantRunKey, TaskGrantRunRefusal } from "@/features/agent-task-grant/contracts";
 import type { WorkDeclaredState } from "@/features/organizational-work/work-contracts";
 import { suggestCompletion, type CompletionSuggestion } from "@/features/work-outcome/contracts";
 import { readWorkOutcomeEvidence } from "@/features/work-outcome/read-work-outcome-evidence.server";
@@ -173,7 +173,8 @@ export interface WorkDraftView {
   readonly author: { readonly kind: "agent"; readonly agentId: string; readonly name: string | null } | { readonly kind: "human" };
   /** The Governance review of the current revision. `unknown` when the ledger could not say. */
   readonly review: ArtifactRowReviewStatus;
-  readonly declaredAt: string;
+  /** Null: an agent wrote it for this work, and no person has linked it as this work's evidence. */
+  readonly declaredAt: string | null;
 }
 
 export type WorkDraftsRead =
@@ -184,6 +185,8 @@ export async function readWorkDrafts(
   tenant: TenantContext | null,
   workItemId: string,
   deps: AgentWorkDeps = {},
+  /** AGENT-WORK-PACKAGE-1 — drafts to read as well, though this work does not declare them (`declaredAt` null). */
+  undeclared: readonly string[] = [],
 ): Promise<WorkDraftsRead> {
   if (typeof window !== "undefined") throw new Error("Agent work reads are server-only.");
   if (!tenant?.tenantId) return { status: "unavailable" };
@@ -192,7 +195,11 @@ export async function readWorkDrafts(
   const evidence = await readWorkEvidenceReferences(tenant, { getDb: deps.getDb, listArtifacts: async () => listing });
   if (evidence.status !== "available") return { status: "unavailable" };
 
-  const references = evidence.references.filter((r) => r.workItemId === workItemId && r.kind === "work-artifact");
+  const declared = evidence.references.filter((r) => r.workItemId === workItemId && r.kind === "work-artifact");
+  const references: readonly { readonly referentId: string; readonly declaredAt: string | null }[] = [
+    ...declared,
+    ...[...new Set(undeclared)].filter((id) => !declared.some((r) => r.referentId === id)).map((id) => ({ referentId: id, declaredAt: null })),
+  ];
   if (references.length === 0) return { status: "read", drafts: [] };
 
   const identities = await readDurableAgentIdentityState(tenant, { getDb: deps.getDb });
@@ -233,7 +240,7 @@ export async function readWorkDrafts(
 }
 
 /** A draft by this agent that is still waiting on a human (or whose review could not be read). */
-function openDraftBy(drafts: readonly WorkDraftView[], agentId: string): WorkDraftView | undefined {
+export function openDraftBy(drafts: readonly WorkDraftView[], agentId: string): WorkDraftView | undefined {
   return drafts.find(
     (d) => !d.retired && d.author.kind === "agent" && d.author.agentId === agentId && d.review !== "accepted",
   );
@@ -318,6 +325,8 @@ export interface AssignWorkDraftInput {
   readonly title: unknown;
   readonly artifactType: unknown;
   readonly intendedDestination?: unknown;
+  /** AGENT-WORK-PACKAGE-1 — sent by a package run only: the permission it runs under, as the person saw it. */
+  readonly runKey?: TaskGrantRunKey;
 }
 
 export type AssignWorkDraftRefusal =
@@ -334,6 +343,8 @@ export type AssignWorkDraftRefusal =
   | TaskGrantRunRefusal
   /** This agent already has a draft on this work waiting for a human; review or revise it first. */
   | "draft-open"
+  /** AGENT-WORK-PACKAGE-1 — the permission this run was started from changed, or already let a call out. */
+  | "run-changed"
   /** The same agent is already being assigned this work by another request; nothing was asked twice. */
   | "assignment-in-progress";
 
@@ -402,6 +413,22 @@ export async function assignWorkDraft(input: AssignWorkDraftInput, deps: AssignW
     if (drafts.status !== "read") return { status: "refused", reason: "persistence-unavailable" };
     const open = openDraftBy(drafts.drafts, agentId);
     if (open) return { status: "refused", reason: "draft-open", openDraftId: open.artifactId };
+    if (input?.runKey) {
+      /*
+       * AGENT-WORK-PACKAGE-1. A click repeated after a lost answer finds what the first one did: a draft nobody has
+       * linked yet, or a call already let out. Read here, under the lock, so nothing can change before the call.
+       */
+      try {
+        const granted = await readGrantedDrafts(tenant, target.target.workItemId, { getDb: deps.getDb });
+        const written = await readWorkDrafts(tenant, target.target.workItemId, deps, granted.map((draft) => draft.artifactId));
+        if (written.status !== "read") return { status: "refused", reason: "persistence-unavailable" };
+        const waiting = openDraftBy(written.drafts, agentId);
+        if (waiting) return { status: "refused", reason: "draft-open", openDraftId: waiting.artifactId };
+        if (!(await isTaskGrantRunCurrent(tenant, target.target.workItemId, agentId, input.runKey, { getDb: deps.getDb }))) return { status: "refused", reason: "run-changed" };
+      } catch {
+        return { status: "refused", reason: "persistence-unavailable" };
+      }
+    }
     const grant = await resolveGrantedTask(tenant, target.target.workItemId, agentId, { getDb: deps.getDb, knowledge: deps.grantKnowledge });
     if (grant.status === "refused") return grant;
 
@@ -484,7 +511,7 @@ export interface ReviseWorkDraftInput {
 }
 
 export type ReviseWorkDraftRefusal =
-  | Exclude<AssignWorkDraftRefusal, "draft-open" | "assignment-in-progress">
+  | Exclude<AssignWorkDraftRefusal, "draft-open" | "run-changed" | "assignment-in-progress">
   /** The draft is not declared as this work's evidence — or is not this organization's draft at all. */
   | "draft-not-on-this-work"
   /** The draft's current revision has no standing change request (awaiting review, accepted, retired or unknown). */
@@ -550,6 +577,14 @@ export async function reviseWorkDraft(input: ReviseWorkDraftInput, deps: AssignW
     if (!isWorkArtifactType(draft.artifactType)) return { status: "refused", reason: "agent-not-eligible" };
     const grant = await resolveGrantedTask(tenant, target.target.workItemId, agentId, { getDb: deps.getDb, knowledge: deps.grantKnowledge });
     if (grant.status === "refused") return grant;
+    /* A draft written under a task permission is never revised outside one: an agent without its own for this work is not asked. */
+    if (grant.status === "none") {
+      try {
+        if (await wasWrittenUnderGrant(tenant, artifactId, { getDb: deps.getDb })) return { status: "refused", reason: "task-grant-draft-origin" };
+      } catch {
+        return { status: "refused", reason: "task-grant-unavailable" };
+      }
+    }
 
     const prepared = await (deps.prepare ?? prepareWorkArtifact)(
       {

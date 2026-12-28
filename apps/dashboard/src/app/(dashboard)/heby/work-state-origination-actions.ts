@@ -39,6 +39,8 @@ import {
 import type { StandingResearchAuthorizationRecord, StandingResearchWriteResult } from "@/features/standing-research-authority/contracts";
 import { grantTaskData, readTaskGrantPanel } from "@/features/agent-task-grant/agent-task-grant.server";
 import type { TaskGrantPanel, TaskGrantWriteResult } from "@/features/agent-task-grant/contracts";
+import type { StartWorkPackageResult, WorkPackageRead } from "@/features/agent-work-package/contracts";
+import { continueWorkPackage, readWorkPackage, startWorkPackage } from "@/features/agent-work-package/work-package.server";
 
 export async function proposeWorkStateChangeAction(input: {
   readonly workItemId: string;
@@ -200,6 +202,7 @@ export async function grantAgentTaskDataAction(input: {
   readonly maxCostMicroUsd: number;
   readonly justification: string;
   readonly observedGrantRevision: number | null;
+  readonly emptyScopeConfirmed?: boolean;
 }): Promise<TaskGrantWriteResult> {
   return grantTaskData(await resolveTenantContext(), {
     workItemId: input?.workItemId,
@@ -211,5 +214,79 @@ export async function grantAgentTaskDataAction(input: {
     maxCostMicroUsd: input?.maxCostMicroUsd,
     justification: input?.justification,
     observedGrantRevision: input?.observedGrantRevision,
+    emptyScopeConfirmed: input?.emptyScopeConfirmed,
   });
+}
+
+/*
+ * AGENT-WORK-PACKAGE-1 — a prepared work package: read it, approve and start it, continue one that was interrupted.
+ * What the client sends is checked by the seam and again by the grant writer and the assignment. Linking, accepting,
+ * asking for changes and withdrawing keep their own doors.
+ */
+export async function readWorkPackageAction(input: {
+  readonly workItemId: string;
+  readonly agentId?: string;
+  readonly nextWorkItemId?: string;
+  readonly nextAgentId?: string;
+}): Promise<WorkPackageRead> {
+  return readWorkPackage(await resolveTenantContext(), {
+    workItemId: input?.workItemId,
+    agentId: input?.agentId,
+    nextWorkItemId: input?.nextWorkItemId,
+    nextAgentId: input?.nextAgentId,
+  });
+}
+
+interface RunFields {
+  readonly workItemId: string;
+  readonly agentId: string;
+  readonly draftTitle: string;
+  readonly artifactType: string;
+  readonly intendedDestination?: string;
+  readonly words: string;
+}
+
+const runFields = (input: RunFields) => ({
+  workItemId: input?.workItemId,
+  agentId: input?.agentId,
+  draftTitle: input?.draftTitle,
+  artifactType: input?.artifactType,
+  ...(input?.intendedDestination === undefined ? {} : { intendedDestination: input.intendedDestination }),
+  words: input?.words,
+});
+
+function told(result: StartWorkPackageResult): StartWorkPackageResult {
+  if (result.status === "ran" && (result.run.status === "prepared" || result.run.status === "prepared-stale")) revalidatePath("/operations");
+  return result;
+}
+
+export async function startWorkPackageAction(
+  input: RunFields & {
+    readonly roleMandateId: string | null;
+    readonly inputRefs: readonly string[];
+    readonly hours: number;
+    readonly maxCalls: number;
+    readonly maxCostMicroUsd: number;
+    readonly justification: string;
+    readonly observedGrantRevision: number | null;
+    readonly emptyScopeConfirmed: boolean;
+  },
+): Promise<StartWorkPackageResult> {
+  return told(
+    await startWorkPackage(await resolveTenantContext(), {
+      ...runFields(input),
+      roleMandateId: input?.roleMandateId,
+      inputRefs: input?.inputRefs,
+      hours: input?.hours,
+      maxCalls: input?.maxCalls,
+      maxCostMicroUsd: input?.maxCostMicroUsd,
+      justification: input?.justification,
+      observedGrantRevision: input?.observedGrantRevision,
+      emptyScopeConfirmed: input?.emptyScopeConfirmed,
+    }),
+  );
+}
+
+export async function continueWorkPackageAction(input: RunFields & { readonly grantId: string; readonly observedCalls: number }): Promise<StartWorkPackageResult> {
+  return told(await continueWorkPackage(await resolveTenantContext(), { ...runFields(input), grantId: input?.grantId, observedCalls: input?.observedCalls }));
 }

@@ -76,6 +76,15 @@ export function parseKnowledgeVersionRef(value: unknown): string | null {
   return typeof value === "string" ? (KNOWLEDGE_REF.exec(value)?.[1] ?? null) : null;
 }
 
+/**
+ * AGENT-WORK-PACKAGE-1. What one started package run was looking at. The run is refused unless the permission in
+ * force is this one and has let out exactly this many calls, so one click can pay for at most one call.
+ */
+export interface TaskGrantRunKey {
+  readonly grantId: string;
+  readonly calls: number;
+}
+
 /** Why a granted task may not run. Every one is answered before the model is asked. */
 export type TaskGrantRunRefusal =
   | "task-grant-unavailable"
@@ -97,6 +106,8 @@ export type TaskGrantWriteRefusal =
   | "not-the-governance-authority"
   | "justification-required"
   | "invalid-grant"
+  /** Neither the role nor any record is named, and the person did not say that is what they want. */
+  | "empty-scope-unconfirmed"
   | "input-not-sendable"
   /** The role the person read is not the agent's role now, or the agent has none that may be sent. */
   | "role-changed"

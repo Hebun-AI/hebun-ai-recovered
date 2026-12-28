@@ -7,6 +7,7 @@ import { and, count, desc, eq, sql } from "drizzle-orm";
 import type { ControlPlaneDatabase } from "@/db/client.server";
 import { auditLog } from "@/db/schema/audit-log";
 import { messages } from "@/db/schema/conversation";
+import { workArtifactRevisions } from "@/db/schema/work-artifact";
 import { EXTERNAL_AI_DISCLOSURE_AUTHORIZED } from "./external-ai-disclosure-audit.server";
 import { MODEL_CALL_USAGE_RECORDED } from "./model-call-usage-audit.server";
 
@@ -62,4 +63,29 @@ export async function readTaskGrantOfMessage(
     .limit(2);
   const [call] = calls;
   return calls.length === 1 && call?.grantId ? { grantId: call.grantId, content: call.content } : null;
+}
+
+export interface GrantedDraft {
+  readonly artifactId: string;
+  readonly grantId: string;
+}
+
+/**
+ * AGENT-WORK-PACKAGE-1. Every draft a model call wrote under a grant of this work item, by whichever agent; or
+ * whether this one draft was ever written under any grant, whatever work it is linked to now.
+ * The link is the call's own record, so a draft whose answer never reached the person's screen is found too.
+ */
+export async function readDraftsWrittenUnderGrants(db: Pick<ControlPlaneDatabase, "selectDistinct">, tenantId: string, of: { readonly workItemId: string } | { readonly artifactId: string }): Promise<readonly GrantedDraft[]> {
+  return db
+    .selectDistinct({ artifactId: workArtifactRevisions.artifactId, grantId: sql<string>`${auditLog.metadata}->'taskGrant'->>'grantId'` })
+    .from(auditLog)
+    .innerJoin(messages, and(eq(messages.tenantId, auditLog.tenantId), eq(messages.correlationId, auditLog.correlationId), eq(messages.origin, "model")))
+    .innerJoin(workArtifactRevisions, and(eq(workArtifactRevisions.tenantId, messages.tenantId), eq(workArtifactRevisions.sourceMessageId, messages.id)))
+    .where(
+      and(
+        eq(auditLog.tenantId, tenantId),
+        eq(auditLog.action, EXTERNAL_AI_DISCLOSURE_AUTHORIZED),
+        "workItemId" in of ? sql`${auditLog.metadata}->'taskGrant'->>'workItemId' = ${of.workItemId}` : and(eq(workArtifactRevisions.artifactId, of.artifactId), sql`${auditLog.metadata}->'taskGrant' is not null`),
+      ),
+    );
 }

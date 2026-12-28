@@ -1,0 +1,147 @@
+/*
+ * agent-work-package/contracts.ts — AGENT-WORK-PACKAGE-1 vocabulary. Client-safe: types, constants, pure rules.
+ *
+ * A work package is what Hebun prepares so that a person decides instead of filling in a form: one agent, one work
+ * item, the records that agent may be sent, a time, a call and a cost limit. It is a PROPOSAL read from the
+ * authorities that own each part. It is stored nowhere, permits nothing and asks no model; approving it runs the
+ * same writer and the same assignment a person reaches by hand, which check everything again.
+ */
+import type { TaskGrantCandidate, TaskGrantRunRefusal, TaskGrantWriteRefusal } from "@/features/agent-task-grant/contracts";
+import type { AssignWorkDraftRefusal, AssignWorkDraftResult, WorkDraftView } from "@/features/agent-work/assign-work-draft.server";
+import type { AgentWorkRole } from "@/features/agent-work/capabilities";
+import type { WorkArtifactType } from "@/features/work-artifacts/contracts";
+
+export const PACKAGE_DEFAULTS = Object.freeze({ hours: 8, maxCalls: 2, maxCostMicroUsd: 250_000, artifactType: "operational-plan" as WorkArtifactType });
+
+/**
+ * What the agent is asked, in Hebun's own fixed words. It takes no argument ON PURPOSE: an instruction leaves for the
+ * model as the person's conversation, so no title, reason or other record of the organization may be written into it
+ * (EAI-SYSTEM-COPY-INTO-CONVERSATION-1). What the agent needs to know travels as a named record, or as words the
+ * person types themselves.
+ */
+export const PACKAGE_INSTRUCTION =
+  "Prepare the draft your role is responsible for, as the next step of this work. Use the records you were given. " +
+  "Where they do not cover something, say what is missing instead of guessing. Keep it short enough to review in one " +
+  "sitting, and end with the questions the next step needs answered.";
+
+export const MAX_PACKAGE_WORDS = 1_500;
+
+/** The whole instruction: Hebun's fixed words, then the person's own, when they typed any. */
+export const packageInstruction = (words: string): string => (words.trim() ? `${PACKAGE_INSTRUCTION}\n\n${words.trim()}` : PACKAGE_INSTRUCTION);
+
+/** Prepared reasons say who prepared them. The person reads them, may change them, and signs by clicking. */
+export const PACKAGE_REASONS = Object.freeze({
+  start: "Reason prepared by Hebun, confirmed by the person who approved: this agent needs only these records for this one task.",
+  accept: "Reason prepared by Hebun, confirmed by the person who approved: this exact revision was read and is accepted for the next step.",
+  stop: "Reason prepared by Hebun, confirmed by the person who clicked: this permission was stopped by that person.",
+  end: "Reason prepared by Hebun, confirmed by the person who approved: this agent's draft was accepted, so its permission is no longer needed.",
+});
+
+/** One proposed package. Every value is shown to the person and sent back as they left it. */
+export interface WorkPackage {
+  readonly workItemId: string;
+  readonly workTitle: string;
+  /** Everyone responsible for this work who has nothing open on it, so the person can choose another. */
+  readonly agents: readonly { readonly agentId: string; readonly name: string; readonly role: AgentWorkRole }[];
+  readonly agentId: string;
+  readonly agentName: string;
+  readonly agentReason: string;
+  /** The role as it would be sent; null when the agent has none that may be sent. */
+  readonly role: { readonly mandateId: string; readonly text: string } | null;
+  /** Everything that may be chosen; `inputRefs` is what Hebun chose. */
+  readonly candidates: readonly TaskGrantCandidate[];
+  readonly inputRefs: readonly string[];
+  /** Records of `candidates` that were not chosen because there were more than fit. */
+  readonly leftOut: number;
+  readonly knowledgeRead: boolean;
+  readonly withheldDrafts: number;
+  readonly draftTitle: string;
+  readonly observedGrantRevision: number | null;
+}
+
+/** A permission that is in force and has produced no draft yet: started, interrupted, or failed. */
+export interface WorkPackageRun {
+  readonly workItemId: string;
+  readonly workTitle: string;
+  readonly agentId: string;
+  readonly agentName: string;
+  readonly grantId: string;
+  readonly includeRole: boolean;
+  readonly inputTitles: readonly string[];
+  readonly calls: number;
+  readonly maxCalls: number;
+  readonly reservedMicroUsd: number;
+  readonly maxCostMicroUsd: number;
+  readonly notAfter: string;
+  readonly draftTitle: string;
+}
+
+export interface WorkPackageDraft extends WorkDraftView {
+  readonly revisionId: string;
+  readonly content: string;
+}
+
+/** What would come after this draft. The draft itself is among its records only when it may travel. */
+export type WorkPackageNext =
+  | { readonly status: "ready"; readonly package: WorkPackage; readonly handoff: { readonly ref: string; readonly mayTravel: boolean }; readonly works: readonly { readonly workItemId: string; readonly title: string }[] }
+  | { readonly status: "none" }
+  | { readonly status: "unavailable" };
+
+export type WorkPackageRead =
+  | { readonly status: "proposed"; readonly package: WorkPackage }
+  | { readonly status: "started"; readonly run: WorkPackageRun }
+  | {
+      readonly status: "draft";
+      readonly workItemId: string;
+      readonly workTitle: string;
+      readonly draft: WorkPackageDraft;
+      readonly agents: WorkPackage["agents"];
+      /** Agents that still hold a permission in force on this work. */
+      readonly openPermissions: readonly { readonly agentId: string; readonly name: string }[];
+      readonly next: WorkPackageNext | null;
+    }
+  | { readonly status: "none"; readonly reason: "no-responsible-agent" }
+  | { readonly status: "refused"; readonly reason: AssignWorkDraftRefusal }
+  | { readonly status: "unavailable" };
+
+export type StartWorkPackageRefusal =
+  | Exclude<AssignWorkDraftRefusal, TaskGrantRunRefusal>
+  | TaskGrantWriteRefusal
+  /** This agent already has a permission in force on this work: continue it, or end it first. */
+  | "already-started"
+  /** The draft title, type, destination or the person's own words are not usable. */
+  | "invalid-package";
+
+export type StartWorkPackageResult =
+  /** Nothing was permitted and nothing was asked. */
+  | { readonly status: "refused"; readonly reason: StartWorkPackageRefusal }
+  /** The permission is recorded, and this is what the one run under it came to. */
+  | { readonly status: "ran"; readonly run: AssignWorkDraftResult };
+
+const words = (text: string): ReadonlySet<string> => new Set(text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 3));
+
+/**
+ * Which records a package names: the drafts handed over first, then public Knowledge in the room that is left. When
+ * all of it does not fit, only records whose title shares a word with the work's title, most shared first; the rest
+ * is counted, never dropped in silence. A plain word match, compared on the server and sent nowhere.
+ */
+export function choosePackageInputs(
+  workTitle: string,
+  handoffs: readonly string[],
+  candidates: readonly TaskGrantCandidate[],
+  room: number,
+): { readonly inputRefs: readonly string[]; readonly leftOut: number } {
+  const chosen = handoffs.slice(0, room);
+  const knowledge = candidates.filter((candidate) => candidate.kind === "knowledge");
+  const left = room - chosen.length;
+  let picked = knowledge;
+  if (knowledge.length > left) {
+    const wanted = words(workTitle);
+    const shared = (title: string) => [...words(title)].filter((word) => wanted.has(word)).length;
+    picked = knowledge
+      .filter((record) => shared(record.title) > 0)
+      .sort((a, b) => shared(b.title) - shared(a.title))
+      .slice(0, left);
+  }
+  return { inputRefs: [...chosen, ...picked.map((record) => record.ref)], leftOut: knowledge.length - picked.length + handoffs.length - chosen.length };
+}
