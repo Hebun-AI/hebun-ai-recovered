@@ -82,6 +82,8 @@ export * from "./media-asset";
 export * from "./work-item";
 export * from "./work-evidence-reference";
 export * from "./follow-up-source-work";
+/* HEBY-COORDINATOR-1. A goal and its approved, ordered tasks. Written once; standing is read, never stored. */
+export * from "./coordination-plan";
 export * from "./external-recipient";
 export * from "./action-execution";
 export * from "./content-publication-intent";

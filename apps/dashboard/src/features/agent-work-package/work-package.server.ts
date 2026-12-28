@@ -13,8 +13,12 @@
  *
  * Linking, accepting and withdrawing are not here: each is the person's own act through its own door.
  *
+ * HEBY-COORDINATOR-1. When a plan opened the work, the plan decides what comes next, which earlier drafts go in and what the
+ * agent is told. All three are read from the plan here; the client can add words, never replace the approved ones.
+ *
  * Server-only.
  */
+import { randomUUID } from "node:crypto";
 import { getControlPlaneDb, type ControlPlaneDatabase } from "@/db/client.server";
 import {
   authorityOf,
@@ -42,6 +46,7 @@ import {
 } from "@/features/agent-work/assign-work-draft.server";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import type { GovernanceAuthorityResolution } from "@/features/governance-decision/authority-read.server";
+import { readPlannedWorkIds, readPlanOfWork, type RecordedPlanStep } from "@/features/heby-coordination/read-plan.server";
 import { isOpenFollowUp, readWorkFollowUpLinks, type WorkFollowUpLink } from "@/features/organizational-work/follow-up-source-work.server";
 import { readWorkEvidenceReferences } from "@/features/organizational-work/read-work-evidence.server";
 import { readWorkRegister } from "@/features/organizational-work/read-work.server";
@@ -53,11 +58,14 @@ import {
   MAX_PACKAGE_WORDS,
   choosePackageInputs,
   packageInstruction,
+  plannedTaskText,
+  type PackageTask,
   type StartWorkPackageRefusal,
   type StartWorkPackageResult,
   type WorkPackage,
   type WorkPackageNext,
   type WorkPackageRead,
+  type WorkStanding,
 } from "./contracts";
 
 export interface WorkPackageDeps extends Omit<AssignWorkDraftDeps, "resolveTenant" | "resolveAuthority"> {
@@ -98,6 +106,10 @@ interface Standing {
   readonly inForce: readonly TaskGrantRecord[];
   /** In force, with no draft of the agent left to decide on: none came, or it was retired or rewritten by a person. */
   readonly running: readonly TaskGrantRecord[];
+  /** Not retired, and last written by a person: usually an agent's draft that a person corrected in Operations. */
+  readonly byPeople: readonly WorkDraftView[];
+  /** Permissions in force whose draft a person has since rewritten. */
+  readonly rewritten: readonly TaskGrantRecord[];
 }
 
 /** Throws on a failed read: an unknown standing is never "nothing is open". */
@@ -110,12 +122,33 @@ async function standingOf(tenant: TenantContext, workItemId: string, deps: WorkP
   if (read.status !== "read") throw new Error("The drafts of this work could not be read.");
   const at = now(deps);
   const drafts = read.drafts.filter((draft) => !draft.retired && draft.author.kind === "agent");
+  const byPeople = read.drafts.filter((draft) => !draft.retired && draft.author.kind === "human");
   const inForce = grants.filter((grant) => taskGrantStanding(grant, at) === "in-force");
+  const wroteOne = (grant: TaskGrantRecord, among: readonly WorkDraftView[]) => granted.some((made) => made.grantId === grant.grantId && among.some((draft) => draft.artifactId === made.artifactId));
   return {
     drafts,
     inForce,
-    running: inForce.filter((grant) => !granted.some((made) => made.grantId === grant.grantId && drafts.some((draft) => draft.artifactId === made.artifactId))),
+    running: inForce.filter((grant) => !wroteOne(grant, drafts)),
+    byPeople,
+    rewritten: inForce.filter((grant) => wroteOne(grant, byPeople)),
   };
+}
+
+/** Where one work item of a plan stands. Throws on a failed read. */
+export async function workStandingOf(tenant: TenantContext, workItemId: string, deps: WorkPackageDeps): Promise<WorkStanding> {
+  assertServerOnly();
+  const read = await readTarget(tenant, workItemId, { getDb: deps.getDb });
+  if (read.status === "refused") {
+    if (read.reason === "persistence-unavailable") throw new Error("The work item could not be read.");
+    return "closed";
+  }
+  if (read.target.declaredState === "complete") return "closed";
+  const { drafts, running, byPeople, rewritten } = await standingOf(tenant, workItemId, deps);
+  /* A draft a person corrected and accepted finishes a task as well as one accepted as the agent wrote it. */
+  const all = [...drafts, ...byPeople];
+  if (all.some((draft) => draft.review !== "accepted")) return "draft";
+  if (running.some((grant) => !rewritten.includes(grant))) return "started";
+  return all.length > 0 ? "done" : "not-started";
 }
 
 const authorOf = (draft: WorkDraftView): string | null => (draft.author.kind === "agent" ? draft.author.agentId : null);
@@ -139,6 +172,27 @@ function chooseAgent(agents: readonly EligibleAgent[], wanted: string | null): {
     : { agent: (specialists[0] ?? agents[0])!, reason: `One of ${(specialists.length || agents.length)} equally responsible agents. Change it if another fits better.` };
 }
 
+/** What an approved plan, or one about to be approved, says about the work being prepared. */
+interface Planned {
+  readonly steps: readonly RecordedPlanStep[];
+  readonly step: RecordedPlanStep;
+}
+
+const plannedOf = (steps: readonly RecordedPlanStep[], workItemId: string): Planned | null => {
+  const step = steps.find((candidate) => candidate.workItemId === workItemId);
+  return step ? { steps, step } : null;
+};
+
+const taskOf = ({ steps, step }: Planned, missing: readonly string[]): PackageTask => ({
+  planId: step.planId,
+  stepNo: step.stepNo,
+  steps: steps.length,
+  text: plannedTaskText(step),
+  artifactType: step.artifactType,
+  intendedDestination: step.intendedDestination,
+  missing,
+});
+
 /** Null when nobody can take it now. `handoffs` go in first; `pending` names one that is not accepted yet. */
 async function prepare(
   tenant: TenantContext,
@@ -149,6 +203,7 @@ async function prepare(
   excluded: string | null,
   links: readonly WorkFollowUpLink[],
   deps: WorkPackageDeps,
+  planned: Planned | null,
   /** Only work with nothing open on it: Hebun never proposes work over a draft or a run that waits for the person. */
   untouchedOnly = false,
 ): Promise<WorkPackage | null> {
@@ -157,19 +212,28 @@ async function prepare(
   const agents = responsible.filter(
     (agent) => agent.agentId !== excluded && !openDraftBy(standing.drafts, agent.agentId) && !standing.inForce.some((grant) => grant.agentId === agent.agentId),
   );
-  const chosen = chooseAgent(agents, wanted);
+  const named = wanted === null && planned ? agents.find((agent) => agent.agentId === planned.step.agentId) : undefined;
+  const chosen = named ? { agent: named, reason: "The agent named in the plan." } : chooseAgent(agents, wanted);
   if (!chosen) return null;
   const panel = await readTaskGrantPanel(tenant, { workItemId: target.workItemId, agentId: chosen.agent.agentId }, grantDeps(deps));
   if (panel.status !== "read") throw new Error("The records that may be sent could not be read.");
 
-  /* Accepted drafts of this work, and of the work it is recorded as following up. */
+  /* Accepted drafts of this work, of the tasks its plan says it reads, and of the work it is recorded as following up. */
   const own: string[] = [];
-  for (const source of [target.workItemId, ...links.filter((link) => link.workItemId === target.workItemId).map((link) => link.sourceWorkItemId)]) {
-    const { drafts } = source === target.workItemId ? standing : await standingOf(tenant, source, deps);
-    own.push(...drafts.filter((draft) => draft.review === "accepted").map((draft) => formatWorkArtifactRef(draft.artifactId, draft.revisionNo)));
+  const reads = planned ? planned.steps.filter((step) => planned.step.uses.includes(step.stepNo)) : [];
+  const readFrom = new Map<string, readonly string[]>();
+  const followed = links.filter((link) => link.workItemId === target.workItemId).map((link) => link.sourceWorkItemId);
+  for (const source of new Set([target.workItemId, ...reads.map((step) => step.workItemId), ...followed])) {
+    const from = source === target.workItemId ? standing : await standingOf(tenant, source, deps);
+    const drafts = reads.some((step) => step.workItemId === source) ? [...from.drafts, ...from.byPeople] : from.drafts;
+    const all = drafts.map((draft) => ({ ref: formatWorkArtifactRef(draft.artifactId, draft.revisionNo), accepted: draft.review === "accepted" }));
+    readFrom.set(source, all.map((draft) => draft.ref));
+    own.push(...all.filter((draft) => draft.accepted).map((draft) => draft.ref));
   }
   const candidates = pending && !panel.candidates.some((c) => c.ref === pending.ref) ? [{ ref: pending.ref, kind: "work-artifact" as const, title: pending.title }, ...panel.candidates] : panel.candidates;
   const first = [...new Set([...handoffs, ...own])].filter((ref) => candidates.some((candidate) => candidate.ref === ref));
+  const inputs = choosePackageInputs(target.title, first, candidates, MAX_TASK_GRANT_INPUTS);
+  const missing = reads.filter((step) => !readFrom.get(step.workItemId)!.some((ref) => inputs.inputRefs.includes(ref))).map((step) => step.title);
   return {
     workItemId: target.workItemId,
     workTitle: target.title,
@@ -179,12 +243,33 @@ async function prepare(
     agentReason: chosen.reason,
     role: panel.role,
     candidates,
-    ...choosePackageInputs(target.title, first, candidates, MAX_TASK_GRANT_INPUTS),
+    ...inputs,
     knowledgeRead: panel.knowledgeRead,
     withheldDrafts: panel.withheldDrafts,
-    draftTitle: draftTitleAt(now(deps)),
+    /* A plan's own title for the task may travel: it is among the words approved for the agents. */
+    draftTitle: planned?.step.title ?? draftTitleAt(now(deps)),
     observedGrantRevision: panel.grant?.grantRevision ?? null,
+    task: planned ? taskOf(planned, missing) : null,
   };
+}
+
+/**
+ * HEBY-COORDINATOR-1. The package of a plan's first task before the plan is on record, so a person sees what the agent
+ * would be permitted before approving. It is prepared for a work item id nothing carries yet: nothing is open on it.
+ */
+export async function previewPlannedPackage(
+  tenant: TenantContext,
+  step: Omit<RecordedPlanStep, "planId" | "stepNo" | "workItemId" | "uses">,
+  workDomainId: string,
+  stepCount: number,
+  deps: WorkPackageDeps,
+): Promise<WorkPackage | null> {
+  assertServerOnly();
+  const workItemId = randomUUID();
+  const first: RecordedPlanStep = { ...step, planId: "", stepNo: 1, workItemId, uses: [] };
+  const target: Target = { workItemId, title: step.title, workScope: { kind: "domain", workDomainId }, declaredState: "planned" };
+  const prepared = await prepare(tenant, target, null, [], null, null, [], deps, { steps: [first], step: first });
+  return prepared && { ...prepared, task: { ...prepared.task!, steps: stepCount } };
 }
 
 /** The recorded follow-ups of this work, or an empty list when none is recorded. Throws when that is not known. */
@@ -208,6 +293,11 @@ async function prepareNext(
 ): Promise<WorkPackageNext> {
   try {
     const ref = formatWorkArtifactRef(draft.artifactId, draft.revisionNo);
+    const plan = await readPlanOfWork(dbOf(deps), tenant.tenantId, target.workItemId);
+    if (plan.length > 0) return await preparePlanned(tenant, target, draft, wanted, links, plan, deps);
+    const planned = await readPlannedWorkIds(dbOf(deps), tenant.tenantId);
+    /* A plan's task is prepared from its plan, where its words are shown. */
+    if (wanted.workItemId !== null && planned.has(wanted.workItemId)) return { status: "none" };
     const [register, evidence, mayTravel] = await Promise.all([
       readWorkRegister(tenant, { getDb: deps.getDb }),
       readWorkEvidenceReferences(tenant, { getDb: deps.getDb }),
@@ -219,11 +309,11 @@ async function prepareNext(
     const follows = (id: string) => links.some((link) => link.workItemId === id && link.sourceWorkItemId === target.workItemId);
     const before = (recordedAt: string) => current !== undefined && recordedAt < current.recordedAt;
     const open = register.items
-      .filter((item) => item.workItemId !== target.workItemId && isOpenFollowUp(item) && !drafted.has(item.workItemId))
+      .filter((item) => item.workItemId !== target.workItemId && isOpenFollowUp(item) && !drafted.has(item.workItemId) && !planned.has(item.workItemId))
       .sort((a, b) => Number(follows(b.workItemId)) - Number(follows(a.workItemId)) || Number(before(a.recordedAt)) - Number(before(b.recordedAt)) || a.recordedAt.localeCompare(b.recordedAt));
     const works = [...open.map(({ workItemId, title }) => ({ workItemId, title })), { workItemId: target.workItemId, title: target.title }];
 
-    const handoff = { ref, mayTravel };
+    const handoff = { ref, mayTravel, meant: true };
     const pending = mayTravel ? { ref, title: `${draft.title} (revision ${draft.revisionNo})` } : null;
     const order = wanted.workItemId === null ? [...open.slice(0, NEXT_WORK_LOOKUPS).map((item) => item.workItemId), target.workItemId] : [wanted.workItemId];
     for (const workItemId of order) {
@@ -233,13 +323,49 @@ async function prepareNext(
         continue;
       }
       const excluded = workItemId === target.workItemId ? authorOf(draft) : null;
-      const prepared = await prepare(tenant, read.target, wanted.agentId, mayTravel ? [ref] : [], pending, excluded, links, deps, wanted.workItemId === null && workItemId !== target.workItemId);
+      const prepared = await prepare(tenant, read.target, wanted.agentId, mayTravel ? [ref] : [], pending, excluded, links, deps, null, wanted.workItemId === null && workItemId !== target.workItemId);
       if (prepared) return { status: "ready", package: prepared, handoff, works };
     }
     return { status: "none" };
   } catch {
     return { status: "unavailable" };
   }
+}
+
+/** The plan's first task that is not finished, whatever else is open in the organization. Throws on a failed read. */
+async function preparePlanned(
+  tenant: TenantContext,
+  target: Target,
+  draft: WorkDraftView,
+  wanted: { readonly workItemId: string | null; readonly agentId: string | null },
+  links: readonly WorkFollowUpLink[],
+  plan: readonly RecordedPlanStep[],
+  deps: WorkPackageDeps,
+): Promise<WorkPackageNext> {
+  const left: { readonly step: RecordedPlanStep; readonly standing: WorkStanding }[] = [];
+  for (const step of plan) {
+    if (step.workItemId === target.workItemId) continue;
+    const standing = await workStandingOf(tenant, step.workItemId, deps);
+    if (standing !== "done" && standing !== "closed") left.push({ step, standing });
+  }
+  if (left.length === 0) return { status: "plan-finished" };
+  const next = wanted.workItemId === null ? left[0] : left.find(({ step }) => step.workItemId === wanted.workItemId);
+  if (!next) return { status: "none" };
+  const { step } = next;
+  if (next.standing !== "not-started") return { status: "plan-open", workItemId: step.workItemId, title: step.title };
+  const read = await readTarget(tenant, step.workItemId, { getDb: deps.getDb });
+  if (read.status === "refused") return read.reason === "persistence-unavailable" ? { status: "unavailable" } : { status: "none" };
+
+  const ref = formatWorkArtifactRef(draft.artifactId, draft.revisionNo);
+  const from = plan.find((candidate) => candidate.workItemId === target.workItemId)!;
+  const meant = step.uses.includes(from.stepNo);
+  const mayTravel = await mayTravelOnceAccepted(tenant, ref, grantDeps(deps));
+  const handsOver = meant && mayTravel;
+  const pending = handsOver ? { ref, title: `${draft.title} (revision ${draft.revisionNo})` } : null;
+  const prepared = await prepare(tenant, read.target, wanted.agentId, handsOver ? [ref] : [], pending, null, links, deps, { steps: plan, step });
+  return prepared
+    ? { status: "ready", package: prepared, handoff: { ref, mayTravel, meant }, works: left.map(({ step: open }) => ({ workItemId: open.workItemId, title: open.title })) }
+    : { status: "none" };
 }
 
 /* ═══ THE PERSON'S VIEW ══════════════════════════════════════════════════════════════════════════ */
@@ -263,7 +389,13 @@ export async function readWorkPackage(tenant: TenantContext | null, input: ReadW
     if (!(await mayDecide(tenant, deps))) return { status: "refused", reason: "not-authorized" };
     const { target } = read;
     const wanted = idOrNull(input?.agentId);
-    const [standing, agents, links] = await Promise.all([standingOf(tenant, target.workItemId, deps), agentsFor(tenant, target, deps), followUps(tenant, deps)]);
+    const [standing, agents, links, plan] = await Promise.all([
+      standingOf(tenant, target.workItemId, deps),
+      agentsFor(tenant, target, deps),
+      followUps(tenant, deps),
+      readPlanOfWork(dbOf(deps), tenant.tenantId, target.workItemId),
+    ]);
+    const planned = plannedOf(plan, target.workItemId);
     const nameOf = (agentId: string) => agents.find((agent) => agent.agentId === agentId)?.name ?? "An agent no longer responsible for this work";
     const mine = (agentId: string | null) => wanted === null || agentId === wanted;
 
@@ -288,7 +420,8 @@ export async function readWorkPackage(tenant: TenantContext | null, input: ReadW
           reservedMicroUsd: panel.usage.reservedMicroUsd,
           maxCostMicroUsd: running.maxCostMicroUsd,
           notAfter: running.notAfter,
-          draftTitle: draftTitleAt(now(deps)),
+          draftTitle: planned?.step.title ?? draftTitleAt(now(deps)),
+          task: planned ? taskOf(planned, []) : null,
         },
       };
     }
@@ -310,7 +443,7 @@ export async function readWorkPackage(tenant: TenantContext | null, input: ReadW
       };
     }
 
-    const prepared = await prepare(tenant, target, wanted, [], null, null, links, deps);
+    const prepared = await prepare(tenant, target, wanted, [], null, null, links, deps, planned);
     /* The chosen agent cannot take it now. What else is open on this work is shown, never "nobody". */
     if (!prepared && wanted !== null) return readWorkPackage(tenant, { ...input, agentId: undefined }, deps);
     return prepared ? { status: "proposed", package: prepared } : { status: "none", reason: "no-responsible-agent" };
@@ -321,7 +454,7 @@ export async function readWorkPackage(tenant: TenantContext | null, input: ReadW
 
 /* ═══ STARTING, AND CONTINUING AFTER AN INTERRUPTION ═════════════════════════════════════════════ */
 
-/** What the one run writes. `words` are the person's own; Hebun's fixed instruction is added here, never read from the client. */
+/** What the one run writes. `words` are the person's own; Hebun's fixed instruction and the plan's are added here, never read from the client. */
 interface RunInput {
   readonly draftTitle: unknown;
   readonly artifactType: unknown;
@@ -337,20 +470,27 @@ export interface ContinueWorkPackageInput extends RunInput {
   readonly observedCalls: unknown;
 }
 
-function runFields(input: RunInput): Pick<AssignWorkDraftInput, "prompt" | "title" | "artifactType" | "intendedDestination"> | null {
+function runFields(input: RunInput, task: string | null): Pick<AssignWorkDraftInput, "prompt" | "title" | "artifactType" | "intendedDestination"> | null {
   const { draftTitle: title, artifactType, intendedDestination, words } = input;
   if (typeof words !== "string" || [...words].length > MAX_PACKAGE_WORDS) return null;
   const run = { title, artifactType, ...(intendedDestination === undefined ? {} : { intendedDestination }) };
   /* The same rules the draft is filed under, asked before anything is permitted. The content is the agent's to write. */
-  return validateWorkArtifactInput({ ...run, content: "-" }).length === 0 ? { ...run, prompt: packageInstruction(words) } : null;
+  return validateWorkArtifactInput({ ...run, content: "-" }).length === 0 ? { ...run, prompt: packageInstruction(words, task) } : null;
+}
+
+/** The approved words for this task; null when no plan opened the work. Throws on a failed read, before anything is permitted. */
+async function plannedTask(tenant: TenantContext, workItemId: unknown, deps: WorkPackageDeps): Promise<string | null> {
+  if (typeof workItemId !== "string") return null;
+  const planned = plannedOf(await readPlanOfWork(dbOf(deps), tenant.tenantId, workItemId), workItemId);
+  return planned && plannedTaskText(planned.step);
 }
 
 export async function startWorkPackage(tenant: TenantContext | null, input: StartWorkPackageInput, deps: WorkPackageDeps = {}): Promise<StartWorkPackageResult> {
   assertServerOnly();
   const refuse = (reason: StartWorkPackageRefusal): StartWorkPackageResult => ({ status: "refused", reason });
   if (!tenant?.tenantId || !tenant.userId) return refuse("unauthenticated");
-  const run = runFields(input);
-  if (!run) return refuse("invalid-package");
+  if (!runFields(input, null)) return refuse("invalid-package");
+  let run: ReturnType<typeof runFields>;
   /* Everything that would stop the run is asked before the permission is recorded, so a refusal leaves nothing behind. */
   try {
     const read = await readTarget(tenant, input.workItemId, { getDb: deps.getDb });
@@ -361,9 +501,11 @@ export async function startWorkPackage(tenant: TenantContext | null, input: Star
     if (!agent) return refuse("agent-not-eligible");
     if (openDraftBy(standing.drafts, agent.agentId)) return refuse("draft-open");
     if (standing.inForce.some((grant) => grant.agentId === agent.agentId)) return refuse("already-started");
+    run = runFields(input, await plannedTask(tenant, read.target.workItemId, deps));
   } catch {
     return refuse("persistence-unavailable");
   }
+  if (!run) return refuse("invalid-package");
   const given = await grantTaskData(tenant, input, grantDeps(deps));
   if (given.status === "refused") return refuse(given.reason);
   return { status: "ran", run: await assign(tenant, { ...run, workItemId: input.workItemId, agentId: input.agentId, runKey: { grantId: given.grant.grantId, calls: 0 } }, deps) };
@@ -372,7 +514,13 @@ export async function startWorkPackage(tenant: TenantContext | null, input: Star
 export async function continueWorkPackage(tenant: TenantContext | null, input: ContinueWorkPackageInput, deps: WorkPackageDeps = {}): Promise<StartWorkPackageResult> {
   assertServerOnly();
   if (!tenant?.tenantId || !tenant.userId) return { status: "refused", reason: "unauthenticated" };
-  const run = runFields(input);
+  if (!runFields(input, null)) return { status: "refused", reason: "invalid-package" };
+  let run: ReturnType<typeof runFields>;
+  try {
+    run = runFields(input, await plannedTask(tenant, input.workItemId, deps));
+  } catch {
+    return { status: "refused", reason: "persistence-unavailable" };
+  }
   if (!run || typeof input.grantId !== "string" || !Number.isSafeInteger(input.observedCalls)) return { status: "refused", reason: "invalid-package" };
   return {
     status: "ran",

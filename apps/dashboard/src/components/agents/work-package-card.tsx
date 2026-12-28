@@ -31,6 +31,7 @@ import {
   PACKAGE_DEFAULTS,
   PACKAGE_INSTRUCTION,
   PACKAGE_REASONS,
+  type PackageTask,
   type StartWorkPackageRefusal,
   type StartWorkPackageResult,
   type WorkPackage,
@@ -82,6 +83,13 @@ interface RunChoice {
   readonly destination: ContentDestination | "";
 }
 
+/** What the plan says it writes, or Hebun's default. */
+const proposedRun = (draftTitle: string, task: PackageTask | null): RunChoice => ({
+  draftTitle,
+  artifactType: task?.artifactType ?? PACKAGE_DEFAULTS.artifactType,
+  destination: task?.intendedDestination ?? "",
+});
+
 const runReady = (run: RunChoice): boolean => run.draftTitle.trim() !== "" && (run.artifactType !== "content-draft" || run.destination !== "");
 
 const runFields = (run: RunChoice, words: string) => ({
@@ -132,14 +140,19 @@ function OwnWords({ instruction, setInstruction }: { readonly instruction: strin
 
 /* `instruction` holds only what the person types: it leaves for the model as their conversation, so no record is copied in. */
 /** Exactly what the agent is told, word for word. */
-function Instruction({ instruction }: { readonly instruction: string }) {
+function Instruction({ instruction, task }: { readonly instruction: string; readonly task: PackageTask | null }) {
   return (
     <>
       <p className="break-words">{PACKAGE_INSTRUCTION}</p>
+      {task ? <p className="mt-1 whitespace-pre-wrap break-words">{task.text}</p> : null}
       {instruction.trim() ? <p className="mt-1 whitespace-pre-wrap break-words">{instruction.trim()}</p> : null}
-      <p className="mt-1 text-fg-muted">
-        The work item’s title is not sent. If the agent needs more than its role and these records say, add it in your own words under Edit.
-      </p>
+      {task ? (
+        <p className="mt-1 text-fg-muted">The task comes from the plan you approve for it. You can add your own words under Edit.</p>
+      ) : (
+        <p className="mt-1 text-fg-muted">
+          The work item’s title is not sent. If the agent needs more than its role and these records say, add it in your own words under Edit.
+        </p>
+      )}
     </>
   );
 }
@@ -155,12 +168,12 @@ function Row({ name, children }: { readonly name: string; readonly children: Rea
 
 /* ═══ THE PACKAGE ════════════════════════════════════════════════════════════════════════════════ */
 
-const packageKey = (pkg: WorkPackage): string => [pkg.workItemId, pkg.agentId, pkg.role?.mandateId, ...pkg.candidates.map((candidate) => candidate.ref).sort()].join(" ");
+export const packageKey = (pkg: WorkPackage): string => [pkg.workItemId, pkg.agentId, pkg.role?.mandateId, ...pkg.candidates.map((candidate) => candidate.ref).sort()].join(" ");
 
-type StartInput = Parameters<typeof startWorkPackageAction>[0];
+export type StartInput = Parameters<typeof startWorkPackageAction>[0];
 
 /** Mount with `packageKey`: edits stay while the same things are offered, and never carry over to anything else. */
-function Package({
+export function Package({
   pkg,
   works,
   pending,
@@ -196,7 +209,7 @@ function Package({
     maxCostMicroUsd: PACKAGE_DEFAULTS.maxCostMicroUsd,
     emptyConfirmed: false,
   });
-  const [run, setRun] = useState<RunChoice>({ draftTitle: pkg.draftTitle, artifactType: PACKAGE_DEFAULTS.artifactType, destination: "" });
+  const [run, setRun] = useState<RunChoice>(() => proposedRun(pkg.draftTitle, pkg.task));
   const [instruction, setInstruction] = useState("");
   const [justification, setJustification] = useState<string>(PACKAGE_REASONS.start);
   const titleOf = (ref: string) => pkg.candidates.find((candidate) => candidate.ref === ref)?.title ?? ref;
@@ -205,7 +218,7 @@ function Package({
   return (
     <fieldset disabled={pending} className="min-w-0 space-y-2" data-work-package={pkg.workItemId}>
       <dl className="grid min-w-0 gap-2 sm:grid-cols-2">
-        <Row name="Task">{pkg.workTitle}</Row>
+        <Row name={pkg.task ? `Task ${pkg.task.stepNo} of ${pkg.task.steps}` : "Task"}>{pkg.workTitle}</Row>
         <Row name="Agent">
           {pkg.agentName}
           <span className="block text-fg-muted">{pkg.agentReason}</span>
@@ -232,10 +245,15 @@ function Package({
           <span className="block text-fg-muted">A draft for you to read. It sends and publishes nothing.</span>
         </Row>
       </dl>
+      {pkg.task && pkg.task.missing.length > 0 ? (
+        <p role="note" className="break-words font-medium text-warning">
+          The plan wants this agent to read the draft of {pkg.task.missing.map((title) => `“${title}”`).join(", ")}, and it is not among the records: it is not accepted yet, or it may not be sent.
+        </p>
+      ) : null}
       <details className="min-w-0 rounded border border-border bg-bg">
         <summary className="cursor-pointer px-2 py-1.5 text-fg-secondary">What it is asked, word for word{instruction.trim() ? " (with your words)" : ""}</summary>
         <div className="border-t border-border p-2 text-fg-secondary">
-          <Instruction instruction={instruction} />
+          <Instruction instruction={instruction} task={pkg.task} />
         </div>
       </details>
 
@@ -340,7 +358,7 @@ function Started({
   readonly onStop: () => void;
   readonly onReread: () => void;
 }) {
-  const [fields, setFields] = useState<RunChoice>({ draftTitle: run.draftTitle, artifactType: PACKAGE_DEFAULTS.artifactType, destination: "" });
+  const [fields, setFields] = useState<RunChoice>(() => proposedRun(run.draftTitle, run.task));
   const [instruction, setInstruction] = useState("");
   const left = run.maxCalls - run.calls;
   return (
@@ -363,7 +381,7 @@ function Started({
         <details className="rounded border border-border bg-bg">
           <summary className="cursor-pointer px-2 py-1.5 text-fg-secondary">What it is asked and writes</summary>
           <div className="space-y-2 border-t border-border p-2">
-            <Instruction instruction={instruction} />
+            <Instruction instruction={instruction} task={run.task} />
             <p className="text-fg-muted">Words you added the first time are not kept; add them again if you want them.</p>
             <RunFields run={fields} onRun={setFields} />
             <OwnWords instruction={instruction} setInstruction={setInstruction} />
@@ -405,7 +423,8 @@ const shownAgent = (read: WorkPackageRead): string | null =>
 /** A step the records refused, in the words shown to the person. */
 class Stopped extends Error {}
 
-export function WorkPackageCard({ workItemId: first }: { readonly workItemId: string }) {
+/** `onActed`: called after an act was read back, so a page around the card can read its own part again. */
+export function WorkPackageCard({ workItemId: first, onActed }: { readonly workItemId: string; readonly onActed?: () => void }) {
   const [asked, setAsked] = useState<Parameters<typeof readWorkPackageAction>[0]>({ workItemId: first });
   const [read, setRead] = useState<WorkPackageRead | null>(null);
   /** Counts reads, so a form about a draft or a run shown again after an act starts from what is on record now. */
@@ -466,6 +485,7 @@ export function WorkPackageCard({ workItemId: first }: { readonly workItemId: st
       /* Until a draft is accepted, the person stays with the agent they chose. */
       if (settled.current && show === asked) show = { ...asked, agentId: undefined };
       await load(show);
+      onActed?.();
       acting.current = false;
       card.current?.scrollIntoView({ block: "start" });
     });
@@ -667,7 +687,7 @@ export function WorkPackageCard({ workItemId: first }: { readonly workItemId: st
         {ready ? (
           <section aria-label="Next task" className="min-w-0 space-y-2 border-t border-border pt-2">
             <p className="font-medium text-fg">Next: {ready.package.agentName}</p>
-            {ready.handoff.mayTravel ? null : (
+            {ready.handoff.mayTravel || !ready.handoff.meant ? null : (
               <p role="note" className="font-medium text-warning">
                 This draft cannot be handed over: it is too long, holds contact details or a credential, or its origin is not verified. The next agent would not see it.
               </p>
@@ -695,6 +715,15 @@ export function WorkPackageCard({ workItemId: first }: { readonly workItemId: st
               onWork={(nextWorkItemId) => choose({ nextWorkItemId, nextAgentId: undefined })}
             />
           </section>
+        ) : next?.status === "plan-finished" ? (
+          <p className="text-fg">{accepted ? "This plan is finished: every task has an accepted draft or was closed." : "This is the last open task of the plan. Accepting this draft finishes it."}</p>
+        ) : next?.status === "plan-open" ? (
+          <p className="break-words text-fg-secondary">
+            The plan’s next task was started already:{" "}
+            <Link href={`/heby?workItem=${next.workItemId}`} className="underline underline-offset-2">
+              {next.title}
+            </Link>
+          </p>
         ) : next?.status === "none" ? (
           <div className="space-y-1">
             <p className="text-fg-muted">{asked.nextWorkItemId ? "No responsible agent is free to take the task you chose." : "Hebun has no next task to propose. It looked at recorded follow-ups and the open tasks closest to this one, and skipped tasks where a draft or a permission is still open."}</p>

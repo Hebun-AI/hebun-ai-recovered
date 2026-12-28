@@ -86,6 +86,7 @@ const USE_SERVER_MODULES = [
   "src/app/(dashboard)/heby/actions.ts",
   /* CONTROLLED AGENT REASONING · PHASE 4 — "plan with AI": resolves the session tenant and forwards the message to the AI planning runtime. It writes nothing and holds no authority; the EAI gate inside the generator decides whether anything reaches a model. */
   "src/app/(dashboard)/heby/ai-plan-actions.ts",
+  "src/app/(dashboard)/heby/coordination-plan-actions.ts", /* HEBY-COORDINATOR-1 — propose, review, approve and read a plan. */
   /* AGENT-TEST-RECOVERY names later server actions: WF-3C knowledge-grounded origination, WF-1 origination availability. */
   "src/app/(dashboard)/heby/knowledge-origination-actions.ts",
   "src/app/(dashboard)/heby/origination-availability-actions.ts",

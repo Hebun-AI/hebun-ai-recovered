@@ -9,7 +9,7 @@
 import type { TaskGrantCandidate, TaskGrantRunRefusal, TaskGrantWriteRefusal } from "@/features/agent-task-grant/contracts";
 import type { AssignWorkDraftRefusal, AssignWorkDraftResult, WorkDraftView } from "@/features/agent-work/assign-work-draft.server";
 import type { AgentWorkRole } from "@/features/agent-work/capabilities";
-import type { WorkArtifactType } from "@/features/work-artifacts/contracts";
+import type { ContentDestination, WorkArtifactType } from "@/features/work-artifacts/contracts";
 
 export const PACKAGE_DEFAULTS = Object.freeze({ hours: 8, maxCalls: 2, maxCostMicroUsd: 250_000, artifactType: "operational-plan" as WorkArtifactType });
 
@@ -21,13 +21,35 @@ export const PACKAGE_DEFAULTS = Object.freeze({ hours: 8, maxCalls: 2, maxCostMi
  */
 export const PACKAGE_INSTRUCTION =
   "Prepare the draft your role is responsible for, as the next step of this work. Use the records you were given. " +
-  "Where they do not cover something, say what is missing instead of guessing. Keep it short enough to review in one " +
-  "sitting, and end with the questions the next step needs answered.";
+  "Where they do not cover something, say what is missing instead of guessing. Keep the whole draft under 350 words, so " +
+  "it is complete and can be reviewed in one sitting, and end with the questions the next step needs answered.";
 
 export const MAX_PACKAGE_WORDS = 1_500;
 
-/** The whole instruction: Hebun's fixed words, then the person's own, when they typed any. */
-export const packageInstruction = (words: string): string => (words.trim() ? `${PACKAGE_INSTRUCTION}\n\n${words.trim()}` : PACKAGE_INSTRUCTION);
+/**
+ * HEBY-COORDINATOR-1. What a plan says about one task, as the agent reads it. These are the words a person approved for
+ * the agent, written from the goal they typed and read back from the plan; a register title is never put here.
+ */
+export const plannedTaskText = (step: { readonly title: string; readonly instruction: string }): string => `Your task: ${step.title}\n${step.instruction}`;
+
+/** The whole instruction: Hebun's fixed words, then the approved plan's for this task, then the person's own. */
+export const packageInstruction = (words: string, task: string | null): string => [PACKAGE_INSTRUCTION, task ?? "", words.trim()].filter((part) => part !== "").join("\n\n");
+
+/** Where one work item stands, read from its drafts and permissions. */
+export type WorkStanding = "not-started" | "started" | "draft" | "done" | "closed";
+
+/** HEBY-COORDINATOR-1. What the approved plan says about this work item. */
+export interface PackageTask {
+  readonly planId: string;
+  readonly stepNo: number;
+  readonly steps: number;
+  /** Sent word for word. */
+  readonly text: string;
+  readonly artifactType: WorkArtifactType;
+  readonly intendedDestination: ContentDestination | null;
+  /** Earlier tasks whose drafts the plan wanted read here and that are not among the chosen records. */
+  readonly missing: readonly string[];
+}
 
 /** Prepared reasons say who prepared them. The person reads them, may change them, and signs by clicking. */
 export const PACKAGE_REASONS = Object.freeze({
@@ -57,6 +79,8 @@ export interface WorkPackage {
   readonly withheldDrafts: number;
   readonly draftTitle: string;
   readonly observedGrantRevision: number | null;
+  /** Null when no plan opened this work. */
+  readonly task: PackageTask | null;
 }
 
 /** A permission that is in force and has produced no draft yet: started, interrupted, or failed. */
@@ -74,6 +98,7 @@ export interface WorkPackageRun {
   readonly maxCostMicroUsd: number;
   readonly notAfter: string;
   readonly draftTitle: string;
+  readonly task: PackageTask | null;
 }
 
 export interface WorkPackageDraft extends WorkDraftView {
@@ -83,8 +108,11 @@ export interface WorkPackageDraft extends WorkDraftView {
 
 /** What would come after this draft. The draft itself is among its records only when it may travel. */
 export type WorkPackageNext =
-  | { readonly status: "ready"; readonly package: WorkPackage; readonly handoff: { readonly ref: string; readonly mayTravel: boolean }; readonly works: readonly { readonly workItemId: string; readonly title: string }[] }
+  | { readonly status: "ready"; readonly package: WorkPackage; /** `meant`: this draft is supposed to reach that agent. */ readonly handoff: { readonly ref: string; readonly mayTravel: boolean; readonly meant: boolean }; readonly works: readonly { readonly workItemId: string; readonly title: string }[] }
   | { readonly status: "none" }
+  | { readonly status: "plan-finished" }
+  /** The plan's next task was started already. */
+  | { readonly status: "plan-open"; readonly workItemId: string; readonly title: string }
   | { readonly status: "unavailable" };
 
 export type WorkPackageRead =

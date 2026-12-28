@@ -15,6 +15,7 @@ import { HebyWorkspaceClient } from "@/components/layout/heby/heby-workspace-cli
 import { readWorkStateSelection } from "@/features/heby-action-inlet/work-state-proposal.server";
 import { resolveSelectedReport } from "@/features/work-artifacts/selected-report.server";
 import type { ReportSelection } from "@/features/work-artifacts/selected-report";
+import { CoordinationEntry, CoordinationPlanSection } from "@/components/agents/coordination-plan-section";
 import { HebyWorkStateSelection } from "@/components/layout/heby/heby-work-state-selection";
 
 export const metadata = { title: "Heby — Hebun AI" };
@@ -75,7 +76,7 @@ async function readReportSelection(ref: string): Promise<ReportSelection> {
 export default async function HebyPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string | string[]; workItem?: string | string[]; conversation?: string | string[]; report?: string | string[] }>;
+  searchParams: Promise<{ from?: string | string[]; workItem?: string | string[]; conversation?: string | string[]; report?: string | string[]; plan?: string | string[] }>;
 }) {
   const params = await searchParams;
   /*
@@ -86,6 +87,8 @@ export default async function HebyPage({
   const rawWorkItem = Array.isArray(params.workItem) ? params.workItem[0] : params.workItem;
   const selection =
     rawWorkItem === undefined ? null : await readWorkStateSelection(await resolveTenantContext(), rawWorkItem);
+  /* HEBY-COORDINATOR-1 — `?plan=new` or a plan's id, a lookup key like the others; the reads answer it for the session. */
+  const rawPlan = Array.isArray(params.plan) ? params.plan[0] : params.plan;
   const rawFrom = Array.isArray(params.from) ? params.from[0] : params.from;
   /*
    * HEBY-CONVERSATION-CONTINUITY-1 — `?conversation=<id>` is a lookup key, never a grant. Nothing is
@@ -145,7 +148,7 @@ export default async function HebyPage({
         stream={stream}
         pendingCount={pendingCount}
         report={report}
-        selection={selection ? <HebyWorkStateSelection selection={selection} /> : undefined}
+        selection={selection ? <HebyWorkStateSelection selection={selection} /> : rawPlan === undefined ? <CoordinationEntry /> : <CoordinationPlanSection tenant={tenant} plan={rawPlan} />}
       />
     </>
   );
