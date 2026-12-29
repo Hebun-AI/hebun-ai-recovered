@@ -30,8 +30,10 @@ of the review writer, because an acceptance now refuses more than before. No sec
 
 ## Limits
 
-- TO1-MEASURE-1: how well the real model judges meaning is not measured. The free tests prove what follows from each verdict.
-  Release waits for the measurement: no real claim passes, and at least nine of ten harmless sentences pass.
+- TO1-MEASURE-1: measured on 2026-12-29 with the real model, 60 synthetic items in Turkish and English, and the bar for release
+  was NOT met. No claim passed (0 of 18), but 10 of 18 harmless single sentences were withheld; 16 of 16 harmless longer drafts
+  passed. In 25 of 60 answers the model added an explanation after its JSON or ran into the output limit, so the verdict was not
+  read; 5 general statements were judged to be claims. Both need a correction and a new measurement before release.
 - TO1-KNOWLEDGE-1: the organization's approved Knowledge does not say what its agents can produce or whom it serves, so a
   specific commercial text may still be thin. New records are a Director decision; no data access is widened.
 - TO1-UNPLANNED-1: outside a plan the check knows only the words the person wrote to the agent, and the person words a new request.
@@ -52,4 +54,4 @@ of the review writer, because an acceptance now refuses more than before. No sec
 - Deployment evidence: N/A
 - Production acceptance evidence: N/A
 - Deferred risks: TO1-MEASURE-1 (BLOCKED); TO1-KNOWLEDGE-1 (BLOCKED); TO1-UNPLANNED-1 (DEFERRED); TO1-CONTENT-1 (DEFERRED)
-- Director approvals: the plan with its conditions and local development, 2026-12-29. The paid measurement, merge, release and TEST-3 are not approved.
+- Director approvals: the plan with its conditions and local development, 2026-12-29. The paid measurement (60 items, at most 0.20 USD), 2026-12-29. Merge, release and TEST-3 are not approved.
