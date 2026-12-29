@@ -485,6 +485,11 @@ export interface ModelGenerationRequest {
    * (the generator refuses otherwise). Absent for every other request, which is byte-identical to before.
    */
   readonly webSearch?: { readonly maxUses: number };
+  /**
+   * TASK-OUTPUT-1 — a closed JSON schema the provider enforces on the answer text. Set only by the draft check, whose own
+   * parser still reads the text. Fixed Hebun words, never content. Absent: the request is byte-identical to before.
+   */
+  readonly answerSchema?: Readonly<Record<string, unknown>>;
 }
 
 /**

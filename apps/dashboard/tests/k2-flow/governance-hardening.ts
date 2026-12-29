@@ -227,6 +227,8 @@ function main(): void {
        */
       "src/features/governance-audit/content-schedule-audit.server.ts",
       "src/features/governance-audit/departmental-placement-audit.server.ts",
+      /* TASK-OUTPUT-1 — what the check of an agent's draft came to: closed codes and ids only. Appends to the SHARED sink. The census GREW; nothing in it was widened. */
+      "src/features/governance-audit/draft-check-audit.server.ts",
       /* APF-5 — evidence of an External AI disclosure decision, recorded as the authority made it. */
       "src/features/governance-audit/external-ai-disclosure-audit.server.ts",
       "src/features/governance-audit/genesis-nomination-audit.server.ts",

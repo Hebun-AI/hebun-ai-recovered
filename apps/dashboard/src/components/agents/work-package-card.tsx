@@ -22,15 +22,17 @@ import {
   ReviseWorkDraft,
   STALE_WORDING,
   describeAssignment,
+  describeRevision,
 } from "@/components/layout/heby/heby-work-draft-affordance";
 import { acceptArtifactRevisionAction, requestArtifactRevisionChangesAction } from "@/app/(dashboard)/operations/actions";
 import { declareWorkReferenceAction } from "@/app/(dashboard)/director/work/actions";
-import { continueWorkPackageAction, readWorkPackageAction, startWorkPackageAction } from "@/app/(dashboard)/heby/work-state-origination-actions";
+import { continueWorkPackageAction, readWorkPackageAction, reviseWorkDraftAction, startWorkPackageAction } from "@/app/(dashboard)/heby/work-state-origination-actions";
 import {
   MAX_PACKAGE_WORDS,
   PACKAGE_DEFAULTS,
   PACKAGE_INSTRUCTION,
   PACKAGE_REASONS,
+  PLANNED_PACKAGE_INSTRUCTION,
   type PackageTask,
   type StartWorkPackageRefusal,
   type StartWorkPackageResult,
@@ -45,6 +47,7 @@ import {
   type ContentDestination,
   type WorkArtifactType,
 } from "@/features/work-artifacts/contracts";
+import { GAP_REQUEST, GAP_WORDING, isInsufficient, type DraftDeliveryView } from "@/features/agent-draft-check/contracts";
 import { utcInstant } from "@/lib/format";
 
 /*
@@ -143,7 +146,7 @@ function OwnWords({ instruction, setInstruction }: { readonly instruction: strin
 function Instruction({ instruction, task }: { readonly instruction: string; readonly task: PackageTask | null }) {
   return (
     <>
-      <p className="break-words">{PACKAGE_INSTRUCTION}</p>
+      <p className="break-words">{task ? PLANNED_PACKAGE_INSTRUCTION : PACKAGE_INSTRUCTION}</p>
       {task ? <p className="mt-1 whitespace-pre-wrap break-words">{task.text}</p> : null}
       {instruction.trim() ? <p className="mt-1 whitespace-pre-wrap break-words">{instruction.trim()}</p> : null}
       {task ? (
@@ -239,6 +242,7 @@ export function Package({
         </Row>
         <Row name="Limits">
           {choice.hours === 1 ? "1 hour" : `${choice.hours} hours`} · at most {choice.maxCalls === 1 ? "1 model call" : `${choice.maxCalls} model calls`} · at most {usd(choice.maxCostMicroUsd)}
+          {run.artifactType === "content-draft" ? null : <span className="block text-fg-muted">One call writes a draft. A second one sends that draft back to the model to check it.</span>}
         </Row>
         <Row name="It writes">
           {ARTIFACT_TYPE_LABELS[run.artifactType]} “{run.draftTitle}”
@@ -414,6 +418,24 @@ function Started({
   );
 }
 
+/* ═══ WHAT THE CHECK SAID ════════════════════════════════════════════════════════════════════════ */
+
+const gapsOf = (delivery: DraftDeliveryView): string => delivery.gaps.map((gap) => GAP_WORDING[gap]).join("; ");
+/** Governance records why; the agent is asked in Hebun's fixed words for the same gaps. */
+const askAgainReason = (delivery: DraftDeliveryView): string => `${PACKAGE_REASONS.askAgain}: ${gapsOf(delivery)}.`;
+const askAgainWords = (delivery: DraftDeliveryView): string => ["Hebun's check found that this draft does not fully deliver its task.", ...delivery.gaps.map((gap) => GAP_REQUEST[gap])].join(" ");
+
+function Delivery({ delivery }: { readonly delivery: DraftDeliveryView | null }) {
+  if (isInsufficient(delivery)) {
+    return (
+      <p role="note" className="break-words font-medium text-warning">
+        Hebun’s check: this draft delivers {delivery.delivers === "partly" ? "only part of its task" : "not what its task asks for"}: {gapsOf(delivery)}. The next agent would start from it as it is.
+      </p>
+    );
+  }
+  return <p className="text-fg-muted">{delivery?.delivers === "yes" ? "Hebun’s check: this draft delivers what its task asks for. The check can be wrong; you decide." : "There is no answer from Hebun’s check on whether this draft delivers its task. Judge that yourself."}</p>;
+}
+
 /* ═══ THE CARD ═══════════════════════════════════════════════════════════════════════════════════ */
 
 type DraftRead = Extract<WorkPackageRead, { status: "draft" }>;
@@ -433,6 +455,8 @@ export function WorkPackageCard({ workItemId: first, onActed }: { readonly workI
   const [rejected, setRejected] = useState(false);
   const [changes, setChanges] = useState<string | null>(null);
   const [acceptReason, setAcceptReason] = useState<string>(PACKAGE_REASONS.accept);
+  /** The revision the person said they accept although the check found it insufficient. */
+  const [acceptedAnyway, setAcceptedAnyway] = useState<string | null>(null);
   const [pending, start] = useTransition();
   /** Set at the click itself: a second click before the buttons are disabled is ignored, not sent and refused. */
   const acting = useRef(false);
@@ -505,11 +529,33 @@ export function WorkPackageCard({ workItemId: first, onActed }: { readonly workI
   const authorId = (at: DraftRead) => (at.draft.author.kind === "agent" ? at.draft.author.agentId : null);
   const holdsPermission = (at: DraftRead) => at.openPermissions.some((open) => open.agentId === authorId(at));
 
+  /** The person's reason, and before it that the check found the draft insufficient: the record never leaves that out. */
+  const reasonFor = (at: DraftRead): string => {
+    if (!isInsufficient(at.draft.delivery)) return acceptReason;
+    return acceptReason === PACKAGE_REASONS.accept ? PACKAGE_REASONS.acceptAnyway : `${PACKAGE_REASONS.acceptAnyway} ${acceptReason}`;
+  };
+
+  /** One click: the change request with the check's reasons, then the same agent once, under the permission it holds. */
+  const askAgain = async (at: DraftRead, delivery: DraftDeliveryView, agentId: string, author: string): Promise<string> => {
+    await link(at);
+    const requested = await requestArtifactRevisionChangesAction({ artifactId: at.draft.artifactId, revisionId: at.draft.revisionId, justification: askAgainReason(delivery) });
+    if (requested.status !== "reviewed") throw new Stopped(`Your change request was not recorded (${requested.reason}). No agent was asked.`);
+    const revised = await reviseWorkDraftAction({
+      workItemId: at.workItemId,
+      artifactId: at.draft.artifactId,
+      agentId,
+      prompt: askAgainWords(delivery),
+      expectedRevisionNo: requested.revisionNo,
+      reviewBasisDecisionId: requested.decisionId,
+    });
+    return `Your change request is recorded. ${describeRevision(revised, author)}`;
+  };
+
   /** Each step is recorded on its own and is safe to repeat; the first one refused stops the rest. */
   const accept = async (at: DraftRead): Promise<string> => {
     await link(at);
     if (at.draft.review !== "accepted") {
-      const accepted = await acceptArtifactRevisionAction({ artifactId: at.draft.artifactId, revisionId: at.draft.revisionId, justification: acceptReason });
+      const accepted = await acceptArtifactRevisionAction({ artifactId: at.draft.artifactId, revisionId: at.draft.revisionId, justification: reasonFor(at), insufficientAccepted: isInsufficient(at.draft.delivery) && acceptedAnyway === at.draft.revisionId });
       if (accepted.status !== "reviewed") throw new Stopped(`Stopped: the draft was not accepted (${accepted.reason}). No agent was asked.`);
     }
     settled.current = true;
@@ -531,7 +577,7 @@ export function WorkPackageCard({ workItemId: first, onActed }: { readonly workI
 
   const steps = (at: DraftRead): string[] => [
     ...(at.draft.declaredAt === null ? ["the draft as this work’s evidence"] : []),
-    ...(at.draft.review === "accepted" ? [] : [`your acceptance of revision ${at.draft.revisionNo}, with the reason: “${acceptReason.trim()}”`]),
+    ...(at.draft.review === "accepted" ? [] : [`your acceptance of revision ${at.draft.revisionNo}, with the reason: “${reasonFor(at).trim()}”`]),
     ...(holdsPermission(at) ? ["the end of its author’s permission"] : []),
   ];
 
@@ -595,6 +641,9 @@ export function WorkPackageCard({ workItemId: first, onActed }: { readonly workI
     const accepted = draft.review === "accepted";
     const author = draft.author.kind === "agent" ? (draft.author.name ?? "An agent no longer listed") : "A person";
     const ready = next?.status === "ready" ? next : null;
+    const insufficient = !accepted && isInsufficient(draft.delivery) ? draft.delivery : null;
+    const needsWord = insufficient !== null && acceptedAnyway !== draft.revisionId;
+    const again = authorId(at);
     body = (
       <div className="min-w-0 space-y-3">
         <div className="space-y-1">
@@ -604,6 +653,7 @@ export function WorkPackageCard({ workItemId: first, onActed }: { readonly workI
           <div tabIndex={0} role="region" aria-label="The draft" className="max-h-96 overflow-y-auto rounded border border-border bg-bg p-2 whitespace-pre-wrap break-words text-fg">
             {draft.content}
           </div>
+          {draft.author.kind === "agent" ? <Delivery delivery={draft.delivery} /> : null}
         </div>
         {!at.agents.some((agent) => agent.agentId === authorId(at)) ? (
           <p role="note" className="break-words font-medium text-warning">
@@ -634,6 +684,26 @@ export function WorkPackageCard({ workItemId: first, onActed }: { readonly workI
 
         {draft.review === "awaiting-review" ? (
           <div className="space-y-2">
+            {insufficient ? (
+              <>
+                {again && draft.mayAskAgain ? (
+                  <div className="space-y-1">
+                    <Button type="button" size="sm" className={WRAPS} disabled={pending} onClick={() => doing(async () => ({ told: await askAgain(at, insufficient, again, author) }))}>
+                      {pending ? "Working…" : `Ask ${author} again for what is missing`}
+                    </Button>
+                    <p className="break-words text-fg-muted">
+                      Records {draft.declaredAt === null ? "the draft as this work’s evidence and " : ""}a change request with the reason: “{askAgainReason(insufficient)}” Then asks {author} once, under the permission it has, with the task and these words: “{askAgainWords(insufficient)}”
+                    </p>
+                  </div>
+                ) : (
+                  <p className="break-words text-fg-muted">To have it done again, ask for changes below and tell the agent in your own words what the result must contain.</p>
+                )}
+                <label className="flex items-start gap-2 text-fg">
+                  <input type="checkbox" className="mt-1" checked={!needsWord} disabled={pending} onChange={(event) => setAcceptedAnyway(event.target.checked ? draft.revisionId : null)} />
+                  <span>I read what is missing and accept this draft anyway.</span>
+                </label>
+              </>
+            ) : null}
             <details className="rounded border border-border bg-bg">
               <summary className="cursor-pointer px-2 py-1.5 text-fg-secondary">Reason recorded with your acceptance</summary>
               <textarea value={acceptReason} onChange={(event) => setAcceptReason(event.target.value)} aria-label="Reason recorded with your acceptance" rows={2} disabled={pending} className={`w-full ${field}`} />
@@ -642,9 +712,9 @@ export function WorkPackageCard({ workItemId: first, onActed }: { readonly workI
               <Button
                 type="button"
                 size="sm"
-                variant={ready ? "outline" : "primary"}
+                variant={ready || insufficient ? "outline" : "primary"}
                 className="h-auto min-h-9"
-                disabled={pending || acceptReason.trim().length < 24}
+                disabled={pending || needsWord || acceptReason.trim().length < 24}
                 onClick={() => doing(async () => ({ told: await accept(at) }))}
               >
                 {ready ? "Accept only" : "Accept this draft"}
@@ -697,7 +767,7 @@ export function WorkPackageCard({ workItemId: first, onActed }: { readonly workI
               pkg={ready.package}
               works={ready.works}
               pending={pending}
-              blocked={!accepted && acceptReason.trim().length < 24 ? "The reason recorded with your acceptance needs at least 24 characters." : null}
+              blocked={needsWord ? "Hebun’s check found this draft insufficient. Ask again, or say above that you accept it anyway." : !accepted && acceptReason.trim().length < 24 ? "The reason recorded with your acceptance needs at least 24 characters." : null}
               approve={accepted ? `Approve and start ${ready.package.agentName}` : `Accept this draft and start ${ready.package.agentName}`}
               alongside={steps(at)}
               onApprove={(input) => {

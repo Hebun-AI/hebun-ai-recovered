@@ -14,7 +14,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NOTHING_CHOSEN, TaskGrantChoices, TaskGrantSummary, describeTaskGrantScope, taskGrantGaps, type TaskGrantChoice } from "../../src/components/layout/heby/agent-task-grant-panel";
 import { PACKAGE_REFUSAL_WORDING, WorkPackageCard, describePackageStart } from "../../src/components/agents/work-package-card";
-import { MAX_PACKAGE_WORDS, PACKAGE_DEFAULTS, PACKAGE_INSTRUCTION, PACKAGE_REASONS, packageInstruction, plannedTaskText } from "../../src/features/agent-work-package/contracts";
+import { MAX_PACKAGE_WORDS, PACKAGE_DEFAULTS, PACKAGE_INSTRUCTION, PACKAGE_REASONS, PLANNED_PACKAGE_INSTRUCTION, packageInstruction, plannedTaskText } from "../../src/features/agent-work-package/contracts";
 import { MAX_STEP_INSTRUCTION_LENGTH, MAX_STEP_TITLE_LENGTH } from "../../src/features/heby-coordination/contracts";
 import { MAX_TASK_GRANT_CALLS, TASK_GRANT_HOURS } from "../../src/features/agent-task-grant/contracts";
 import { MAX_PROMPT_LENGTH } from "../../src/features/heby-runtime/prompt-validation";
@@ -36,7 +36,9 @@ assert.equal([...codeOf(CARD).matchAll(/\[instruction, setInstruction\] = useSta
 assert.equal([...codeOf(SEAM).matchAll(/packageInstruction\(/g)].length, 1, "one place composes it");
 assert.match(codeOf(SEAM), /packageInstruction\(words, task\)/);
 /* HEBY-COORDINATOR-1 — `task` is the plan's own text, read back on the server; never the client's, never a register title. */
-assert.equal(packageInstruction("mine", "TASK"), `${PACKAGE_INSTRUCTION}\n\nTASK\n\nmine`);
+/* TASK-OUTPUT-1 — a task of a plan names its result: the agent is told to deliver that, not to end with questions. */
+assert.match(PLANNED_PACKAGE_INSTRUCTION, /finished result, not a plan/);
+assert.equal(packageInstruction("mine", "TASK"), `${PLANNED_PACKAGE_INSTRUCTION}\n\nTASK\n\nmine`);
 assert.deepEqual([...codeOf(SEAM).matchAll(/plannedTaskText\(([^)]*)\)/g)].map((m) => m[1]).sort(), ["planned.step", "step"]);
 assert.equal([...codeOf(SEAM).matchAll(/runFields\(input, await plannedTask\(/g)].length, 2, "a start and a continuation both read it from the plan");
 for (const reason of Object.values(PACKAGE_REASONS)) assert.ok(reason.startsWith("Reason prepared by Hebun") && reason.length >= 24, "a prepared reason says who prepared it");
@@ -58,6 +60,13 @@ assert.match(summary(full), /data-task-grant-scope="complete"/);
 assert.ok(!/checkbox/.test(summary(full)));
 assert.match(summary({ ...full, refs: [] }), /data-task-grant-scope="incomplete"/);
 assert.match(summary(NOTHING_CHOSEN), /data-task-grant-scope="empty"[\s\S]*type="checkbox"[\s\S]*I want this permission to name nothing/);
+/* TASK-OUTPUT-1 — an insufficient draft: asking again is the primary action; accepting it needs a word of its own, on both ways to accept, and the record says so. */
+for (const reason of Object.values(PACKAGE_REASONS)) assert.ok(reason.length >= 24);
+assert.match(codeOf(CARD), /disabled=\{pending \|\| needsWord \|\| acceptReason/);
+assert.match(codeOf(CARD), /blocked=\{needsWord \? /);
+assert.match(codeOf(CARD), /needsWord = insufficient !== null && acceptedAnyway !== draft\.revisionId/, "the word is for exactly this revision");
+assert.match(codeOf(CARD), /justification: reasonFor\(at\)/);
+assert.ok(!/act-claimed|act-own|act-unchecked|safety/.test(codeOf(CARD)), "a draft withheld for safety is offered nowhere: there is no way to accept it");
 for (const file of ["components/agents/work-package-card.tsx", "components/layout/heby/agent-task-grant-panel.tsx"]) {
   assert.match(read(file), /!isEmptyScope\(choice\) \|\| choice\.emptyConfirmed|isEmptyScope\(choice\) && !choice\.emptyConfirmed/, `${file}: the button waits for that yes`);
 }

@@ -66,6 +66,10 @@
  *
  * Server-only.
  */
+import { randomUUID } from "node:crypto";
+import { UNCHECKED, type DraftVerdict } from "@/features/agent-draft-check/contracts";
+import { checkDraft, type AskUnderSameGrant } from "@/features/agent-draft-check/check-draft.server";
+import { recordDraftCheck } from "@/features/governance-audit/draft-check-audit.server";
 import {
   answerHebyModelRequest,
   type HebyModelAnswerDeps,
@@ -225,6 +229,8 @@ export interface PrepareWorkArtifactDeps {
    * workspace source, other author's draft or conversation.
    */
   readonly grantedTask?: GrantedTask;
+  /** TASK-OUTPUT-1 — an approved plan opened this work, so the draft is the task's finished result. Server-derived only. */
+  readonly plannedTask?: boolean;
   /** AOR-1a — where the one diagnosis line goes. The host's runtime log unless a test captures it. */
   readonly log?: (line: string) => void;
 }
@@ -541,8 +547,23 @@ export async function prepareWorkArtifact(
    * type gets internal semantics and an artifact that can never become public content.
    */
   if (agentRole) briefInput = { ...briefInput, agentRole };
+  if (deps.plannedTask) briefInput = { ...briefInput, finishedResult: true };
   const briefClasses: readonly DataClass[] = input.observationSupplement ? ["work-artifact", "provider-observation"] : ["work-artifact"];
   const publicContent = briefInput.artifactType === CONTENT_DRAFT_TYPE;
+
+  /*
+   * TASK-OUTPUT-1 — an internal draft written under a task permission is checked once before it is served or stored, and
+   * what came of it is recorded either way. The verdict on acts goes back to the validator, which alone may withhold; the
+   * verdict on delivery is kept with the revision for the person who decides. Public content keeps its own, stricter rule.
+   */
+  const checks = grantedTask && !publicContent ? grantedTask : null;
+  let verdict: DraftVerdict = UNCHECKED;
+  let checkCorrelationId: string | null = null;
+  let answered = false;
+  const recordCheck = async (outcome: "filed" | "withheld" | "refused", codes: readonly string[], artifact: { readonly artifactId: string; readonly revisionNo: number } | null) => {
+    if (!checks) return;
+    await recordDraftCheck({ tenantId: tenant.tenantId, actorUserId: tenant.userId, checkCorrelationId, answered, taskGrant: checks.ref, verdict, outcome, codes, artifact }, { getDb: deps.write?.getDb });
+  };
 
   /* ── INVOCATION: from here on, a refusal may follow a real model call ── */
   const answerFn = deps.answer ?? answerHebyModelRequest;
@@ -591,6 +612,21 @@ export async function prepareWorkArtifact(
        * answer rule. Never from a client field or the model.
        */
       ...(publicContent ? {} : { actionClaimMode: "internal-draft" as const }),
+      ...(checks
+        ? {
+            reviewDraft: async (draft: string, ask: AskUnderSameGrant) => {
+              const correlationId = randomUUID();
+              const task = typeof input.prompt === "string" ? input.prompt : "";
+              verdict = await checkDraft({ tenantId: tenant.tenantId, correlationId, task, draft }, async (request) => {
+                checkCorrelationId = correlationId;
+                const reply = await ask(request);
+                answered = reply !== null;
+                return reply;
+              });
+              return verdict.safety;
+            },
+          }
+        : {}),
     },
   );
 
@@ -601,6 +637,8 @@ export async function prepareWorkArtifact(
   const diagnosis = preparationDiagnosisLine(answer);
   if (diagnosis) (deps.log ?? ((line: string) => console.info(line)))(diagnosis);
 
+  const fallback = answer.outcome.response.modelFallback;
+  if (fallback?.kind === "withheld") await recordCheck("withheld", fallback.issueCodes ?? [], null);
   /*
    * ONLY MODEL-ORIGIN TEXT BECOMES PREPARED WORK. `origin` is set by the answer flow from what
    * actually happened, never by this module, so this cannot be talked into storing a fallback.
@@ -609,6 +647,7 @@ export async function prepareWorkArtifact(
     return { status: "refused", reason: "no-model-answer", answer };
   }
   if (!answer.persistence.durable) {
+    await recordCheck("refused", ["not-durable"], null);
     return { status: "refused", reason: "not-durable", answer };
   }
   /*
@@ -617,15 +656,17 @@ export async function prepareWorkArtifact(
    * provider's explicit `max_tokens` refuses: an unreported stop reason is not evidence of a cut.
    */
   if (answer.modelStopReason === "max_tokens") {
+    await recordCheck("refused", ["output-truncated"], null);
     return { status: "refused", reason: "output-truncated", answer };
   }
   /* B2-REFUSAL-GUARD-1 — the provider's own refusal is not a draft, whatever text came with it. */
   if (answer.modelStopReason === "refusal") {
+    await recordCheck("refused", ["model-refused"], null);
     return { status: "refused", reason: "model-refused", answer };
   }
 
   /* A mandate withdrawn while the model was writing stops the filing, exactly as a stale revision does. */
-  if (await askCeiling()) return { status: "refused", reason: "agent-mandate-changed-while-preparing", answer };
+  if (await askCeiling()) return recordCheck("refused", ["agent-mandate-changed-while-preparing"], null).then(() => ({ status: "refused", reason: "agent-mandate-changed-while-preparing", answer }) as const);
 
   const content = answer.outcome.response.body.join("\n");
   const sourceMessageId = answer.persistence.assistantMessageId;
@@ -671,12 +712,14 @@ export async function prepareWorkArtifact(
         deps.write,
       );
 
+  if (written.status !== "created" && written.status !== "revised") await recordCheck("refused", ["not-filed"], null);
   if (written.status === "refused" && (written.reason === "revision-stale" || written.reason === "review-basis-stale")) {
     return { status: "refused", reason: "changed-while-preparing", answer };
   }
   if (written.status !== "created" && written.status !== "revised") {
     return { status: "refused", reason: "write-refused", answer };
   }
+  await recordCheck("filed", [], { artifactId: written.artifactId, revisionNo: written.revisionNo });
 
   return {
     status: "prepared",

@@ -48,8 +48,11 @@ const CONTROL = "src/components/operations-preparation/artifact-revision-review.
  * READ-ONLY `FOR SHARE` lock on the artifact row first, so a decision and a revision append are
  * ordered by one lock protocol. It still writes only the ledger — the per-string assertions in
  * TRH-10 and CONTENT-AGENT-2 hold that — and nothing else in this region moved.
+ *
+ * TASK-OUTPUT-1 re-pinned it (was af4f4ce1fbcf7d9a…): an acceptance now REFUSES a draft its check found insufficient unless
+ * the person said they accept it anyway, and the decision keeps what the check found. A stricter gate; no new write.
  */
-const RELEASED_REVIEW_WRITER_DIGEST = "af4f4ce1fbcf7d9abe58d7d4be66b9679f743bed99157ad8c95edbfa2f5930e3";
+const RELEASED_REVIEW_WRITER_DIGEST = "4d9ed58792aa9bce1dddac22986fa816f4cb9d72f002437ca4b486d997e90235";
 
 const stateOf = (over: Partial<ArtifactRevisionReviewState>): ArtifactRevisionReviewState => ({
   revisionId: "r1",

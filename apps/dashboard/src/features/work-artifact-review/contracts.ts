@@ -152,6 +152,8 @@ export type ArtifactReviewRefusal =
    */
   | "revision-unresolvable"
   | "justification-required"
+  /** TASK-OUTPUT-1 — the check found the draft insufficient for its task, and the person has not said they accept it anyway. */
+  | "draft-insufficient"
   | "persistence-unavailable";
 
 export type ArtifactReviewDecision = "accepted" | "changes-requested";

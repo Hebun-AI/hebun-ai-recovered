@@ -161,6 +161,8 @@ async function main(): Promise<void> {
   walk("src");
   const minters = files.filter((f) => /\bhebunInstruction\(/.test(code(f))).sort();
   assert.deepEqual(minters, [
+    /* TASK-OUTPUT-1 — the draft check mints its one fixed instruction from Hebun's own lines; the task and the draft travel as material, never in it. */
+    "src/features/agent-draft-check/check-draft.server.ts",
     "src/features/agent-origination/originate-action.server.ts",
     /* WORK-UPDATE V1 — the declared-state origination mints its one fixed instruction from Hebun's own lines; no tenant data and no user text enter it. */
     "src/features/agent-origination/originate-work-state.server.ts",

@@ -18,6 +18,7 @@
  * DERIVED from the Governance ledger by the server; this component computes none of it, and stores
  * none of it. A refusal is rendered as the reason the server gave.
  */
+import { INSUFFICIENT_REFUSAL_WORDING } from "@/features/agent-draft-check/contracts";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -53,6 +54,7 @@ const REFUSAL_COPY: Record<ArtifactReviewRefusal, string> = {
     "Reviewing is a Governance act. Preparing work does not confer it, and you do not hold it here.",
   "revision-unresolvable": "That revision could not be resolved in this organization.",
   "justification-required": `A reason of at least ${JUSTIFICATION_MINIMUM} characters is required.`,
+  "draft-insufficient": INSUFFICIENT_REFUSAL_WORDING,
   "persistence-unavailable": "The decision could not be recorded. Nothing was written.",
 };
 

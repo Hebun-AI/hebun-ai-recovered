@@ -70,6 +70,8 @@ import { artifactRowReviewStatus, type ArtifactRowReviewStatus } from "@/feature
 import type { HebyModelFallback } from "@/features/heby-runtime/contracts";
 import { isTaskGrantRunCurrent, readGrantedDrafts, resolveGrantedTask, wasWrittenUnderGrant, type TaskGrantDeps } from "@/features/agent-task-grant/agent-task-grant.server";
 import type { TaskGrantRunKey, TaskGrantRunRefusal } from "@/features/agent-task-grant/contracts";
+import { plannedTaskText } from "@/features/agent-work-package/contracts";
+import { readPlanOfWork, type RecordedPlanStep } from "@/features/heby-coordination/read-plan.server";
 import type { WorkDeclaredState } from "@/features/organizational-work/work-contracts";
 import { suggestCompletion, type CompletionSuggestion } from "@/features/work-outcome/contracts";
 import { readWorkOutcomeEvidence } from "@/features/work-outcome/read-work-outcome-evidence.server";
@@ -316,6 +318,15 @@ export async function readWorkDraftChoices(
   };
 }
 
+/** TASK-OUTPUT-1 — the approved plan's step for this work; null when no plan opened it. */
+async function plannedStepOf(db: Pick<ControlPlaneDatabase, "select">, tenantId: string, workItemId: string): Promise<RecordedPlanStep | null | "unread"> {
+  try {
+    return (await readPlanOfWork(db, tenantId, workItemId)).find((step) => step.workItemId === workItemId) ?? null;
+  } catch {
+    return "unread";
+  }
+}
+
 /* ═══ ASSIGN — the person's request, performed by the agent, linked by the person ════════════ */
 
 export interface AssignWorkDraftInput {
@@ -431,6 +442,8 @@ export async function assignWorkDraft(input: AssignWorkDraftInput, deps: AssignW
     }
     const grant = await resolveGrantedTask(tenant, target.target.workItemId, agentId, { getDb: deps.getDb, knowledge: deps.grantKnowledge });
     if (grant.status === "refused") return grant;
+    const planned = await plannedStepOf(db, tenant.tenantId, target.target.workItemId);
+    if (planned === "unread") return { status: "refused", reason: "persistence-unavailable" };
 
     const prepared = await (deps.prepare ?? prepareWorkArtifact)(
       {
@@ -446,6 +459,7 @@ export async function assignWorkDraft(input: AssignWorkDraftInput, deps: AssignW
         ...deps.preparation,
         resolveTenant: deps.resolveTenant,
         workScope: target.target.workScope,
+        plannedTask: planned !== null,
         ...(grant.status === "granted" ? { grantedTask: grant.task } : {}),
       },
     );
@@ -585,10 +599,13 @@ export async function reviseWorkDraft(input: ReviseWorkDraftInput, deps: AssignW
         return { status: "refused", reason: "task-grant-unavailable" };
       }
     }
+    const planned = await plannedStepOf(tx, tenant.tenantId, target.target.workItemId);
+    if (planned === "unread") return { status: "refused", reason: "persistence-unavailable" };
 
     const prepared = await (deps.prepare ?? prepareWorkArtifact)(
       {
-        prompt: input?.prompt,
+        /* TASK-OUTPUT-1 — a revision is still measured by its task, so the plan's approved words go with the person's. */
+        prompt: planned && typeof input?.prompt === "string" && input.prompt.trim() !== "" ? `${plannedTaskText(planned)}\n\n${input.prompt}` : input?.prompt,
         route: PREPARATION_ROUTE,
         /* A revision is briefed from the STORED type and title; these are the draft's own, never the client's. */
         artifactType: draft.artifactType,
@@ -602,6 +619,7 @@ export async function reviseWorkDraft(input: ReviseWorkDraftInput, deps: AssignW
         ...deps.preparation,
         resolveTenant: deps.resolveTenant,
         workScope: scope,
+        plannedTask: planned !== null,
         ...(grant.status === "granted" ? { grantedTask: grant.task } : {}),
       },
     );

@@ -55,6 +55,7 @@ export function worstCaseCostMicroUsd(request: ModelGenerationRequest, modelId: 
     request.evidence,
     request.material ?? [],
     request.history ?? [],
+    request.answerSchema ?? null,
   ]);
   const usd = estimateModelCostUsd(modelId, {
     inputTokens: 0,

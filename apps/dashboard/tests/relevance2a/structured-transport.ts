@@ -72,6 +72,15 @@ async function main(): Promise<void> {
     assert.equal(bodies.length, 1);
   }
 
+  /* ── 2b. TASK-OUTPUT-1: an answer schema travels as the documented field, and the answer stays text ── */
+  {
+    const { bodies, fetchImpl } = capturingFetch();
+    const schema = { type: "object", properties: {}, additionalProperties: false };
+    const response = await createLiveClaudeTransport({ apiKey: "k", fetchImpl, spendBudget: createLiveSpendBudget(3) }).send({ ...TEXT_REQUEST, answerSchema: schema });
+    assert.deepEqual(JSON.parse(bodies[0]!).output_config, { format: { type: "json_schema", schema } });
+    assert.deepEqual([response.structured, response.content[0]?.text], [undefined, "ok"], "no parsed value is promised");
+  }
+
   /* ── 3. the text client never asks for structured output ── */
   {
     let seen: ClaudeTransportRequest | undefined;

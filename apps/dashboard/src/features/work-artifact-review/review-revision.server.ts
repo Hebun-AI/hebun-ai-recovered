@@ -30,6 +30,8 @@
  *
  * Server-only.
  */
+import { readDraftDelivery } from "@/features/governance-audit/draft-check-audit.server";
+import { isInsufficient } from "@/features/agent-draft-check/contracts";
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { ControlPlaneDatabase } from "@/db/client.server";
 import { decisionRecords } from "@/db/schema/governance";
@@ -151,6 +153,7 @@ async function review(
     readonly artifactId: string;
     readonly revisionId: string;
     readonly justification: string;
+    readonly insufficientAccepted?: boolean;
   },
   decision: ArtifactReviewDecision,
   deps: ArtifactReviewDeps,
@@ -192,6 +195,14 @@ async function review(
       );
 
       /*
+       * TASK-OUTPUT-1 — a draft that its check found insufficient is accepted only by a person who said so, on whichever
+       * screen the acceptance comes from, and the decision keeps what the check found.
+       */
+      const delivery = accepted ? await readDraftDelivery(tx, authenticated.tenantId, revision.artifactId, revision.revisionNo) : null;
+      const insufficient = isInsufficient(delivery) ? delivery : null;
+      if (insufficient && input.insufficientAccepted !== true) throw new ReviewAbort("draft-insufficient");
+
+      /*
        * The decision, bound to the REVISION row — never to the artifact. `contentDigest` rides in
        * the evidence so the ledger records WHICH BYTES were judged: a reader years later can prove
        * the reviewed text is the text still stored, without trusting the revision ordinal alone.
@@ -209,6 +220,7 @@ async function review(
             workArtifactId: revision.artifactId,
             revisionNo: revision.revisionNo,
             contentDigest: revision.contentDigest,
+            ...(insufficient ? { acceptedAsInsufficient: insufficient } : {}),
           },
         },
         now,
@@ -265,7 +277,7 @@ async function review(
  */
 export async function acceptArtifactRevision(
   tenant: TenantContext | null,
-  input: { readonly artifactId: string; readonly revisionId: string; readonly justification: string },
+  input: { readonly artifactId: string; readonly revisionId: string; readonly justification: string; readonly insufficientAccepted?: boolean },
   deps: ArtifactReviewDeps = {},
 ): Promise<ArtifactReviewResult> {
   return review(tenant, input, "accepted", deps);

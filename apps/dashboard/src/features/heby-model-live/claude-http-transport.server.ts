@@ -377,6 +377,7 @@ export function createLiveClaudeTransport(config: LiveClaudeTransportConfig): Cl
             max_tokens: request.maxTokens,
             messages: request.messages.map((message) => ({ role: message.role, content: message.content })),
             ...(webSearch ? { tools: [{ type: WEB_SEARCH_TOOL_VERSION, name: "web_search", max_uses: webSearch.maxUses }] } : {}),
+            ...(request.answerSchema ? { output_config: { format: { type: "json_schema", schema: request.answerSchema } } } : {}),
           }),
           signal: controller.signal,
         });
