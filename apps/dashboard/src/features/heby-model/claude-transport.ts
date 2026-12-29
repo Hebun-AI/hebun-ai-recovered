@@ -46,6 +46,12 @@ export interface ClaudeTransportRequest {
   readonly maxTokens: number;
   /** RELEVANCE-2A — absent for every text request. See `ClaudeTransportStructuredOutput`. */
   readonly structuredOutput?: ClaudeTransportStructuredOutput;
+  /**
+   * TASK-OUTPUT-1 — a closed JSON schema for the answer TEXT, sent as the provider's documented `output_config.format`
+   * (Messages API, supported by the configured model). Unlike `structuredOutput` it promises no parsed value: the caller
+   * reads the text itself. Absent for every request but the draft check.
+   */
+  readonly answerSchema?: Readonly<Record<string, unknown>>;
   /** P6-3 — attach the provider's web-search tool with this per-request search cap. Absent: no tool. */
   readonly webSearch?: { readonly maxUses: number };
 }

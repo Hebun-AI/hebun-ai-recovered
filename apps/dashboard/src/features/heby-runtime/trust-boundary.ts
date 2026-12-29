@@ -109,6 +109,8 @@ export const MODEL_REQUEST_TRUST: Readonly<Record<keyof ModelGenerationRequest, 
      * third-party content the model reads; they never enter this request and are untrusted on return.
      */
     webSearch: "control-metadata",
+    /* TASK-OUTPUT-1 — the closed shape of one answer: a constant of Hebun's own code, never built from content. */
+    answerSchema: "control-metadata",
   });
 
 /** The single class that may direct model behaviour. Everything else informs at most. */

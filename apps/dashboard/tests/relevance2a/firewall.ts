@@ -110,7 +110,16 @@ function main(): void {
   {
     const code = codeOf(read("src/features/heby-model-live/claude-http-transport.server.ts"));
     assert.ok(code.includes("request.structuredOutput !== undefined"), "the live transport refuses a structured request");
-    assert.ok(!/output_format|output_config|tool_choice|json_schema|anthropic-beta/.test(code), "no provider structured mechanism is guessed");
+    /*
+     * TASK-OUTPUT-1 — the one documented mechanism (`output_config.format`) is sent for `answerSchema` alone, and only the
+     * draft check sets that field. The judge's `structuredOutput` is refused exactly as before; nothing else is guessed.
+     */
+    const documented = "...(request.answerSchema ? { output_config: { format: { type: \"json_schema\", schema: request.answerSchema } } } : {}),";
+    assert.equal(code.split(documented).length - 1, 1, "the answer schema is serialised once, in its documented form");
+    assert.ok(!/output_format|output_config|tool_choice|json_schema|anthropic-beta/.test(code.replace(documented, "")), "no provider structured mechanism is guessed");
+    const setters = collect("src").filter((file) => /\banswerSchema:/.test(codeOf(read(file)).replace("{ answerSchema: request.answerSchema }", "")));
+    /* The second file is the trust map, which classifies the field and sends nothing. */
+    assert.deepEqual([...setters].sort(), ["src/features/agent-draft-check/check-draft.server.ts", "src/features/heby-runtime/trust-boundary.ts"], "only the draft check asks for an enforced answer");
     const body = /body:\s*JSON\.stringify\(\{([\s\S]*?)\}\),\s*signal/.exec(code)?.[1] ?? "";
     assert.ok(!/structured/i.test(body), "the wire body carries no structured field");
   }

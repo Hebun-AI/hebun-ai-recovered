@@ -93,6 +93,7 @@ function translate(request: ModelGenerationRequest, fenceId: string): ClaudeTran
     messages,
     maxTokens: request.maxOutputTokens,
     ...(request.webSearch ? { webSearch: { maxUses: request.webSearch.maxUses } } : {}),
+    ...(request.answerSchema ? { answerSchema: request.answerSchema } : {}),
   };
 }
 

@@ -1,7 +1,10 @@
 /* TASK-OUTPUT-1 — the provider's side of a draft check, for tests that capture the wire. */
 import { DRAFT_CHECK_INSTRUCTIONS } from "../../src/features/agent-draft-check/check-draft.server";
 
-export const SUFFICIENT = '{"claimsAct": false, "delivers": "yes", "gaps": []}';
+/** The provider's closed answer; `claims` true or false, or any other value to put in the list's place. */
+export const verdictAnswer = (claims: unknown, delivers: unknown = "yes", gaps: unknown = [], more: object = {}): string =>
+  JSON.stringify({ statements: claims === true ? ["how-it-works", "completed-act"] : claims === false ? ["how-it-works"] : claims, delivers, gaps, ...more });
+export const SUFFICIENT = verdictAnswer(false);
 
 /** Whether this request body is a draft check, and not the draft itself. */
 export const isDraftCheck = (body: string): boolean => body.includes(JSON.stringify(String(DRAFT_CHECK_INSTRUCTIONS).slice(0, 80)).slice(1, -1));

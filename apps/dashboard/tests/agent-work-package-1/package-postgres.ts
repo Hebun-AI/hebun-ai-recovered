@@ -16,7 +16,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { Client } from "pg";
-import { draftCheckAnswer, isDraftCheck, SUFFICIENT } from "../helpers/draft-check-stub";
+import { draftCheckAnswer, isDraftCheck, SUFFICIENT, verdictAnswer } from "../helpers/draft-check-stub";
 import { createDisposablePostgresHarness } from "../helpers/disposable-postgres";
 import { seedLocalIdentity } from "../helpers/r1-identity-seed";
 import { seedGovernanceAuthority } from "../helpers/agent-mandate-seed";
@@ -575,7 +575,7 @@ async function main(): Promise<void> {
     assert.ok(insisted?.status === "ready" && insisted.package.agentId === second, "8: the person may still choose it");
 
     /* ═══ 9 · TASK-OUTPUT-1: THE DRAFT IS CHECKED UNDER THE SAME PERMISSION ══════════════════════ */
-    const says = (claimsAct: boolean, delivers: string, gaps: readonly string[] = []) => JSON.stringify({ claimsAct, delivers, gaps });
+    const says = (claims: boolean, delivers: string, gaps: readonly string[] = []) => verdictAnswer(claims, delivers, gaps);
     const record = async (workItemId: string) =>
       rows<{ m: Record<string, unknown>; result: string; correlation_id: string }>(`select metadata m, result, correlation_id from audit_log where action = 'agent-draft.checked' and metadata->'taskGrant'->>'workItemId' = $1 order by occurred_at`, [workItemId]);
     const checked = async (answer: string, text: string, over: Record<string, unknown> = {}) => {
@@ -627,7 +627,7 @@ async function main(): Promise<void> {
     await filedNothing("a claim by meaning, Turkish", says(true, "yes"), "Kampanya pazartesi günü yayınlandı.", [1, 1], ["act-claimed"], "answered");
     await filedNothing("a claim by meaning, English", says(true, "yes"), "The campaign went live on Monday.", [1, 1], ["act-claimed"], "answered");
     await filedNothing("an own act is not even asked about", says(false, "yes"), "Teklifi onayladım.", [1, 0], ["act-own"], "not-asked");
-    await filedNothing("an answer that is no verdict", "It looks fine.", "Teklif müşteriye gönderildi.", [1, 1], ["act-unchecked"], "answered");
+    await filedNothing("an answer that is no verdict", "It looks fine.", "Teklif müşteriye gönderildi.", [1, 1], ["act-unchecked"], "unreadable");
     checkFails = true;
     await filedNothing("the check fails", says(false, "yes"), "The invoice has been sent.", [1, 1], ["act-unchecked"], "unanswered");
     /* A failed check and nothing suspicious: shown, and said to be unchecked. */

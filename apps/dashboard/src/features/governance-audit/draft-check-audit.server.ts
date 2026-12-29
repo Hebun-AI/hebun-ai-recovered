@@ -21,7 +21,7 @@ export interface DraftCheckRecord {
   readonly actorUserId: string;
   /** Joins this row to the usage of the check's own call; null when no check was asked. */
   readonly checkCorrelationId: string | null;
-  /** Whether the check's call came back with an answer: a check that never runs must be visible in the record. */
+  /** Whether the check's call came back with an answer: a check that never runs, and an answer nobody can read, must be visible in the record. */
   readonly answered: boolean;
   readonly taskGrant: TaskGrantRef;
   readonly verdict: DraftVerdict;
@@ -60,7 +60,7 @@ export async function recordDraftCheck(record: DraftCheckRecord, deps: { readonl
       occurredAt: new Date(),
       metadata: {
         ...verdict,
-        check: checkCorrelationId === null ? "not-asked" : answered ? "answered" : "unanswered",
+        check: checkCorrelationId === null ? "not-asked" : !answered ? "unanswered" : verdict.safety === "unknown" ? "unreadable" : "answered",
         outcome,
         codes,
         ...artifact,

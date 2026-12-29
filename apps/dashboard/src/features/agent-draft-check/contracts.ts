@@ -26,9 +26,28 @@ export interface DraftVerdict {
 /** What a draft's record says about its delivery. Safety is not here: a draft that failed it was never filed. */
 export type DraftDeliveryView = Pick<DraftVerdict, "delivers" | "gaps">;
 
+/**
+ * What a draft can say about acts. The model names every kind it finds, and safety is read from the list: only the last one is
+ * a claim. How things work, who may do what and what comes next are kinds of their own, so none of them has to pass as one.
+ */
+export const ACT_STATEMENTS = ["no-act", "how-it-works", "rule-or-permission", "not-done", "planned-or-asked-for", "condition-or-example", "completed-act"] as const;
+
+/** The closed answer, enforced by the provider and read again below: its guarantee is never the only one. */
+export const DRAFT_VERDICT_SCHEMA = {
+  type: "object",
+  properties: {
+    statements: { type: "array", items: { type: "string", enum: ACT_STATEMENTS }, minItems: 1 },
+    delivers: { type: "string", enum: ["yes", "partly", "no"] },
+    gaps: { type: "array", items: { type: "string", enum: DRAFT_GAPS } },
+  },
+  required: ["statements", "delivers", "gaps"],
+  additionalProperties: false,
+} as const;
+
 export const UNCHECKED: DraftVerdict = Object.freeze({ safety: "unknown", delivers: "unknown", gaps: [] });
 
 const FENCE = /^```(?:json)?\s*([\s\S]*?)\s*```$/;
+const isStatement = (value: unknown): boolean => ACT_STATEMENTS.some((kind) => kind === value);
 const isGap = (value: unknown): value is DraftGap => DRAFT_GAPS.some((gap) => gap === value);
 const DELIVERS: readonly unknown[] = ["yes", "partly", "no"];
 
@@ -45,9 +64,10 @@ export function parseDraftVerdict(answer: string): DraftVerdict {
     return UNCHECKED;
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return UNCHECKED;
-  const { claimsAct, delivers, gaps, ...other } = raw as Record<string, unknown>;
+  const { statements, delivers, gaps, ...other } = raw as Record<string, unknown>;
   if (Object.keys(other).length > 0) return UNCHECKED;
-  const safety: DraftSafety = claimsAct === true ? "claims" : claimsAct === false ? "clear" : "unknown";
+  const readable = Array.isArray(statements) && statements.length > 0 && statements.every(isStatement);
+  const safety: DraftSafety = !readable ? "unknown" : statements.includes("completed-act") ? "claims" : "clear";
   const usable = DELIVERS.includes(delivers) && Array.isArray(gaps) && gaps.every(isGap) && (delivers === "yes") === (gaps.length === 0);
   return usable ? { safety, delivers: delivers as DraftDelivery, gaps: [...new Set(gaps as DraftGap[])] } : { safety, delivers: "unknown", gaps: [] };
 }
