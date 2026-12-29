@@ -5750,6 +5750,13 @@ is not created, no mandate is changed and no ceremony is selected
 > That fault alone is corrected now. **After agent coordination is complete, the Heby interface is redesigned with the way
 > ChatGPT is used as the reference.** Until then there is no wide design change to Heby. The redesign has no scope, date or
 > design yet; it is a later part of Experience 2.0, not a new program.
+>
+> **Director, 2026-12-29 — autonomous coordination stage.** TEST-2 also showed that Heby plans without knowing which agents
+> exist: it names a kind of work, and Hebun looks for an agent afterwards. In TEST-2 one task therefore got no agent. The
+> repair is small: Heby names three kinds, best first, and Hebun uses the first one the organization has. **The long-term
+> goal is that Heby safely knows what the organization's agents can do and distributes tasks by it.** It belongs to a later
+> stage, autonomous coordination, which is not selected, designed or approved. Today no agent, role or work domain is sent to
+> the model for planning. Sending any of it is a data-use decision of its own, and a person still approves every plan.
 
 ---
 
