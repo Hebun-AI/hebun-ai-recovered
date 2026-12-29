@@ -361,6 +361,8 @@ async function main(): Promise<void> {
       ["seven tasks", Array.from({ length: 7 }, () => step({}))],
       ["no task", []],
       ["an unknown kind of work", [step({ work: "hacking" })]],
+      ["an unknown kind of work after a known one", [step({ work: ["engineering", "hacking"] })]],
+      ["an empty list of kinds", [step({ work: [] })]],
       ["a task that reads itself", [step({ uses: [1] })]],
       ["a task that reads a later one", [step({ uses: [2] }), step({})]],
       ["a destination on a plan", [step({ intendedDestination: "instagram" })]],
@@ -375,6 +377,9 @@ async function main(): Promise<void> {
     assert.equal(reviewed(await propose("```json\n" + JSON.stringify({ steps: [step({})] }) + "\n```")).steps.length, 1, "2: a fenced answer is the same answer");
     const nobody = reviewed(await propose([step({ work: "legal" }), step({ work: "content", artifactType: "content-draft" })]));
     assert.deepEqual([nobody.steps[0]!.workDomainId, nobody.steps[0]!.agentId, nobody.first], [null, null, null], "2: a kind of work the organization does not have is left to the person");
+    /* TEST-2 (2026-12-28): a first task named a kind the organization does not have, so it got no agent. */
+    const ranked = reviewed(await propose([step({ work: ["legal", "engineering", "content"] }), step({ work: ["legal", "finance", "people"] })]));
+    assert.deepEqual([ranked.steps[0]!.agentId, ranked.first?.agentId, ranked.steps[1]!.agentId], [engineer, engineer, null], "2: the best-fitting kind the organization has is used; with none, the person picks");
     failing = true;
     const failedCall = await propose(THREE);
     failing = false;

@@ -19,8 +19,9 @@ export const MAX_STEP_INSTRUCTION_LENGTH = 600;
 
 /**
  * The kinds of work the model may choose from, in Hebun's words, and the work-domain names each one stands for. The
- * match to an organization's own domains is made on the server after the answer; no domain of theirs is sent. A kind
- * without a domain here is not guessed: the person picks one.
+ * match to an organization's own domains is made on the server after the answer; no domain of theirs is sent. The model
+ * cannot know which kinds an organization has, so it names several, best first, and the first one that exists is used.
+ * When none does, nothing is guessed: the person picks one.
  */
 export const WORK_KINDS = Object.freeze({
   engineering: ["engineering", "product", "development", "software", "technology"],
@@ -133,7 +134,8 @@ function stepText(raw: Record<string, unknown>, stepNo: number, destinationMayBe
   return { title, instruction, artifactType, intendedDestination: intendedDestination as ContentDestination | null, uses: [...(uses as number[])].sort((a, b) => a - b) };
 }
 
-export type ProposedStep = PlanStepText & { readonly work: WorkKind };
+/** `work`: the kinds that fit the task, best first. */
+export type ProposedStep = PlanStepText & { readonly work: readonly WorkKind[] };
 
 const FENCE = /^```(?:json)?\s*([\s\S]*?)\s*```$/;
 
@@ -153,10 +155,12 @@ export function parseProposedPlan(answer: string): readonly ProposedStep[] | nul
   if (parsed.steps.length < 1 || parsed.steps.length > MAX_PLAN_STEPS) return null;
   const steps: ProposedStep[] = [];
   for (const [index, raw] of parsed.steps.entries()) {
-    if (!isObject(raw) || !onlyKeys(raw, ["title", "work", "artifactType", "intendedDestination", "instruction", "uses"]) || !isWorkKind(raw.work)) return null;
+    if (!isObject(raw) || !onlyKeys(raw, ["title", "work", "artifactType", "intendedDestination", "instruction", "uses"])) return null;
+    const work: readonly unknown[] = Array.isArray(raw.work) ? raw.work : [raw.work];
+    if (work.length === 0 || !work.every(isWorkKind)) return null;
     const text = stepText(raw, index + 1, true);
     if (!text) return null;
-    steps.push({ ...text, work: raw.work });
+    steps.push({ ...text, work });
   }
   return steps;
 }
