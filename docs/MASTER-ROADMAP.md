@@ -5763,6 +5763,12 @@ is not created, no mandate is changed and no ceremony is selected
 > action claims judges meaning and context without weaker safety; and what is handed to the next agent is checked against its
 > task. The plan waits for approval; nothing is built. The interface redesign stays deferred. Record:
 > `hebun-heby-coordinator-1-closure.md`, §22.
+>
+> **Director, 2026-12-29 — TASK-OUTPUT-1 approved for local development.** Conditions: safety and quality are judged apart and
+> no person can override a safety refusal; the check counts in the task budget and in the performance record; tests in Turkish
+> and English; before TEST-3 the approved Knowledge about what agents can do is checked, without wider data access. It is built
+> locally. The paid measurement, the release and TEST-3 each wait for their own approval. Record:
+> `hebun-task-output-1-closure.md`, §22.
 
 ---
 
@@ -5894,6 +5900,7 @@ re-graded here.
 | AGENT-TASK-GRANT-1 | VERIFIED | `docs/product-vision/runtime/hebun-agent-task-grant-1-closure.md` |
 | AGENT-WORK-PACKAGE-1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-agent-work-package-1-closure.md` |
 | HEBY-COORDINATOR-1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` |
+| TASK-OUTPUT-1 | IMPLEMENTED | `docs/product-vision/runtime/hebun-task-output-1-closure.md` |
 
 ---
 
@@ -6180,10 +6187,14 @@ before §16.1 are not yet indexed (Phase B).
 | HC1-PROPOSAL-1 | HEBY-COORDINATOR-1 | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` | Product usefulness | DEFERRED | Technical debt: a proposal that was not approved survives a reload |
 | HC1-WORK-CLOSE-1 | HEBY-COORDINATOR-1 | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` | Product usefulness | DEFERRED | Technical debt: a finished plan offers to declare its work items complete |
 | HC1-OWN-KEY-1 | HEBY-COORDINATOR-1 | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` | External AI disclosure | DEFERRED | Before an organization with its own Anthropic key uses plans: the planning calls go through that organization's connection |
-| HC1-OUTPUT-KIND-1 | HEBY-COORDINATOR-1 | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` | Product usefulness | DEFERRED | Next phase, plan awaiting approval: the agent is asked for the deliverable itself |
-| HC1-CLAIM-CHECK-1 | HEBY-COORDINATOR-1 | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` | Product usefulness | DEFERRED | Next phase, plan awaiting approval: action claims are judged by meaning, fail closed |
-| HC1-HANDOVER-CHECK-1 | HEBY-COORDINATOR-1 | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` | Product usefulness | DEFERRED | Next phase, plan awaiting approval: a draft is compared with its task before it is handed on |
+| HC1-OUTPUT-KIND-1 | HEBY-COORDINATOR-1 | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` | Product usefulness | DEFERRED | Built in TASK-OUTPUT-1, not released; closes with its release |
+| HC1-CLAIM-CHECK-1 | HEBY-COORDINATOR-1 | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` | Product usefulness | DEFERRED | Built in TASK-OUTPUT-1, not released; closes with its release |
+| HC1-HANDOVER-CHECK-1 | HEBY-COORDINATOR-1 | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` | Product usefulness | DEFERRED | Built in TASK-OUTPUT-1, not released; closes with its release |
 | HC1-WITHHELD-REASON-1 | HEBY-COORDINATOR-1 | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` | UX failure legibility | DEFERRED | Technical debt: the reason of a withheld answer survives a reload |
 | HC1-SESSION-WORDING-1 | HEBY-COORDINATOR-1 | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` | UX failure legibility | DEFERRED | Technical debt: an ended session asks to sign in again |
 | HC1-DOMAIN-SEARCH-1 | HEBY-COORDINATOR-1 | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` | Product usefulness | DEFERRED | Technical debt accepted by the Director: the next kind of work is tried when an area has no eligible agent |
 | HC1-KIND-COUNT-1 | HEBY-COORDINATOR-1 | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` | Product usefulness | DEFERRED | Technical debt accepted by the Director: at most three kinds of work are used |
+| TO1-MEASURE-1 | TASK-OUTPUT-1 | `docs/product-vision/runtime/hebun-task-output-1-closure.md` | Release safety | BLOCKED | Before release: the approved paid measurement finds no missed claim and passes nine of ten harmless sentences |
+| TO1-KNOWLEDGE-1 | TASK-OUTPUT-1 | `docs/product-vision/runtime/hebun-task-output-1-closure.md` | Product usefulness | BLOCKED | Before TEST-3: the Director adds approved Knowledge on what agents produce and whom the organization serves |
+| TO1-UNPLANNED-1 | TASK-OUTPUT-1 | `docs/product-vision/runtime/hebun-task-output-1-closure.md` | Product usefulness | DEFERRED | Technical debt: the original request of a draft outside a plan is compared with its revision |
+| TO1-CONTENT-1 | TASK-OUTPUT-1 | `docs/product-vision/runtime/hebun-task-output-1-closure.md` | Product usefulness | DEFERRED | Technical debt: public content drafts are checked for delivery too |

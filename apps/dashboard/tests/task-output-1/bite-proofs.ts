@@ -15,7 +15,7 @@ const BITES = [
   ["B3 an unanswered check counts as clear", VALIDATOR, 'if (draftSafety === "unknown" && codes.length === 0', 'if ((false as boolean) && codes.length === 0', PURE, "3 unanswered is never clear"],
   ["B4 a failed check is reported as clear", "src/features/agent-draft-check/contracts.ts", 'safety: "unknown", delivers: "unknown", gaps: [] });', 'safety: "clear", delivers: "unknown", gaps: [] });', PG, "9: an answer that is no verdict"],
   ["B5 an insufficient draft is accepted without the person's word", "src/features/work-artifact-review/review-revision.server.ts", "input.insufficientAccepted !== true", "(false as boolean)", PG, "draft-insufficient"],
-  ["B6 the check is not charged to the permission", "src/features/heby-answer/model-answer.server.ts", 'dataClasses: ["conversation", "work-artifact"], taskGrant: options.granted.ref', 'dataClasses: ["conversation", "work-artifact"]', PG, "9: "],
+  ["B6 the check is not charged to the permission", "src/features/heby-answer/model-answer.server.ts", 'dataClasses: ["conversation", "work-artifact"], taskGrant: options.granted.ref', 'dataClasses: ["conversation", "work-artifact"]', PG, "3: a retired draft does not hide its permission"],
 ] as const;
 
 for (const [label, file, find, replace, suite, because] of BITES) {
