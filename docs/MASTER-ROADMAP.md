@@ -5769,6 +5769,11 @@ is not created, no mandate is changed and no ceremony is selected
 > and English; before TEST-3 the approved Knowledge about what agents can do is checked, without wider data access. It is built
 > locally. The paid measurement, the release and TEST-3 each wait for their own approval. Record:
 > `hebun-task-output-1-closure.md`, §22.
+>
+> **Director, 2026-12-30 — TASK-OUTPUT-1 goes on with a controlled exception.** Three measurements with the real model: every claim of
+> the last one was caught, but 17 of 20 harmless long drafts passed where 18 were required. The criterion stays recorded as not met.
+> No safety rule is loosened and no further synthetic measurement is made; real tasks in TEST-3 are the next evidence. Production
+> waits for its own approval.
 
 ---
 
@@ -6194,7 +6199,8 @@ before §16.1 are not yet indexed (Phase B).
 | HC1-SESSION-WORDING-1 | HEBY-COORDINATOR-1 | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` | UX failure legibility | DEFERRED | Technical debt: an ended session asks to sign in again |
 | HC1-DOMAIN-SEARCH-1 | HEBY-COORDINATOR-1 | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` | Product usefulness | DEFERRED | Technical debt accepted by the Director: the next kind of work is tried when an area has no eligible agent |
 | HC1-KIND-COUNT-1 | HEBY-COORDINATOR-1 | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` | Product usefulness | DEFERRED | Technical debt accepted by the Director: at most three kinds of work are used |
-| TO1-MEASURE-1 | TASK-OUTPUT-1 | `docs/product-vision/runtime/hebun-task-output-1-closure.md` | Release safety | BLOCKED | Before release: the approved paid measurement finds no missed claim and passes nine of ten harmless texts. Third run: claims and sentences met it, long drafts missed it by one (17 of 20, bar 18) |
+| TO1-MEASURE-1 | TASK-OUTPUT-1 | `docs/product-vision/runtime/hebun-task-output-1-closure.md` | Release safety | DEFERRED | Criterion NOT met (17 of 20 harmless long drafts, bar 18); accepted by the Director as a controlled exception. Next evidence: real tasks in TEST-3 |
+| TO1-TR-LONG-1 | TASK-OUTPUT-1 | `docs/product-vision/runtime/hebun-task-output-1-closure.md` | Product usefulness | DEFERRED | Technical debt: harmless long Turkish drafts are withheld too often (3 of 10); measured on real tasks in TEST-3, no safety rule loosened |
 | TO1-KNOWLEDGE-1 | TASK-OUTPUT-1 | `docs/product-vision/runtime/hebun-task-output-1-closure.md` | Product usefulness | BLOCKED | Before TEST-3: the Director adds approved Knowledge on what agents produce and whom the organization serves |
 | TO1-UNPLANNED-1 | TASK-OUTPUT-1 | `docs/product-vision/runtime/hebun-task-output-1-closure.md` | Product usefulness | DEFERRED | Technical debt: the original request of a draft outside a plan is compared with its revision |
 | TO1-CONTENT-1 | TASK-OUTPUT-1 | `docs/product-vision/runtime/hebun-task-output-1-closure.md` | Product usefulness | DEFERRED | Technical debt: public content drafts are checked for delivery too |

@@ -30,13 +30,17 @@ of the review writer, because an acceptance now refuses more than before. No sec
 
 ## Limits
 
-- TO1-MEASURE-1: measured three times with the real model; the bar for release is still NOT met, by one draft. First run (60
+- TO1-MEASURE-1: measured three times with the real model; the bar for release was NOT met, by one draft. The Director accepted this
+  result as a controlled exception on 2026-12-30; it stays recorded as not met, and no further synthetic measurement follows. First run (60
   items): 10 of 18 harmless sentences withheld, 25 answers unreadable. Second run (56 new items), with an answer shape the provider
   enforces: 20 of 20 claims caught, none unreadable, 7 of 10 harmless longer drafts passed (bar 9). Third run (42 new items, 28 of
   them drafts of 176 to 350 words), with one quoted sentence and its kind instead of a list: 12 of 12 claims caught, none
   unreadable, 10 of 10 harmless sentences, 17 of 20 harmless long drafts (bar 18). The three are Turkish: two misread by the model,
   one stopped by the fixed own-act rule on a quoted "gönderdim". The word rule in production missed all 12 claims. The delivery
   judgement matched the label in 22 of 28 long drafts. The drafts are synthetic, written with the product's own brief.
+- TO1-TR-LONG-1: harmless long Turkish drafts are withheld too often: 3 of 10 in the third run, none of 10 in English. A withheld draft
+  has to be asked for again; no person can override the refusal. Real tasks in TEST-3 show how often it happens. No safety rule is
+  loosened for it.
 - TO1-KNOWLEDGE-1: the organization's approved Knowledge does not say what its agents can produce or whom it serves, so a
   specific commercial text may still be thin. New records are a Director decision; no data access is widened.
 - TO1-UNPLANNED-1: outside a plan the check knows only the words the person wrote to the agent, and the person words a new request.
@@ -56,5 +60,5 @@ of the review writer, because an acceptance now refuses more than before. No sec
 - Test environment: local macOS, Node 20, a throwaway PostgreSQL 18 cluster, a stubbed provider; no model call and no production access
 - Deployment evidence: N/A
 - Production acceptance evidence: N/A
-- Deferred risks: TO1-MEASURE-1 (BLOCKED); TO1-KNOWLEDGE-1 (BLOCKED); TO1-UNPLANNED-1 (DEFERRED); TO1-CONTENT-1 (DEFERRED)
-- Director approvals: the plan with its conditions and local development, 2026-12-29. The paid measurement (60 items, at most 0.20 USD), 2026-12-29. The correction and a second measurement (at most 60 requests and 0.20 USD), 2026-12-29. One more correction and a third measurement with the same limits and criteria, 2026-12-30. Merge, release and TEST-3 are not approved.
+- Deferred risks: TO1-MEASURE-1 (DEFERRED); TO1-TR-LONG-1 (DEFERRED); TO1-KNOWLEDGE-1 (BLOCKED); TO1-UNPLANNED-1 (DEFERRED); TO1-CONTENT-1 (DEFERRED)
+- Director approvals: the plan with its conditions and local development, 2026-12-29. The paid measurement (60 items, at most 0.20 USD), 2026-12-29. The correction and a second measurement (at most 60 requests and 0.20 USD), 2026-12-29. One more correction and a third measurement with the same limits and criteria, 2026-12-30. The missed criterion (17 of 20, bar 18) accepted as a controlled exception, with commit, push and pull request, 2026-12-30. Merge, release and TEST-3 are not approved.
