@@ -1542,7 +1542,7 @@ export async function answerHebyModelRequest(
       deps.selectTransport
       ? deps.selectTransport(env)
       : await (deps.selectTenantTransport ?? selectTenantModelTransport)(tenant, env);
-    const selection = await select();
+    const selection: TenantModelTransportSelection = await select();
     const correlationId = (deps.newCorrelationId ?? defaultCorrelationId)();
     const preparedWork = report
       ? report.view.ref

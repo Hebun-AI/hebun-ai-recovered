@@ -267,7 +267,8 @@ export function ReviseWorkDraft({
             * EAI-SYSTEM-COPY-INTO-CONVERSATION-1 — the reason is shown, never copied into the instruction:
             * it is Governance's record, and in the textarea it would leave as `conversation`.
             */}
-          <p className="text-fg-muted">Write your own instruction below; the reason is not sent to the agent. If a plan opened this work, its words for the task are sent with yours.</p>
+          <p className="text-fg-muted">Write your own instruction below; the reason is not sent to the agent.</p>
+          <p className="text-fg-muted">If a plan opened this work, its words for the task are sent with yours.</p>
           <p className="text-fg-muted">
             {suggestion.text}{" "}
             {suggestion.agentId && agentId !== suggestion.agentId ? (

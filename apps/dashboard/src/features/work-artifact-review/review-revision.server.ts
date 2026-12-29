@@ -30,7 +30,7 @@
  *
  * Server-only.
  */
-import { readDraftDelivery } from "@/features/agent-draft-check/check-draft.server";
+import { readDraftDelivery } from "@/features/governance-audit/draft-check-audit.server";
 import { isInsufficient } from "@/features/agent-draft-check/contracts";
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { ControlPlaneDatabase } from "@/db/client.server";

@@ -44,7 +44,7 @@ import {
   type TargetRead,
   type WorkDraftView,
 } from "@/features/agent-work/assign-work-draft.server";
-import { readDraftDelivery } from "@/features/agent-draft-check/check-draft.server";
+import { readDraftDelivery } from "@/features/governance-audit/draft-check-audit.server";
 import { isInsufficient } from "@/features/agent-draft-check/contracts";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import type { GovernanceAuthorityResolution } from "@/features/governance-decision/authority-read.server";

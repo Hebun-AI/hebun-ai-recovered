@@ -1,6 +1,6 @@
 /*
- * agent-draft-check/check-draft.server.ts — TASK-OUTPUT-1. The one call that checks an agent's internal draft, and the
- * record of what it came to.
+ * agent-draft-check/check-draft.server.ts — TASK-OUTPUT-1. The one call that checks an agent's internal draft. What
+ * came of it is recorded by governance-audit/draft-check-audit.server.ts.
  *
  * WHAT IS SENT. The words the agent was asked with and the draft it wrote, as ONE JSON string in the material section, so
  * nothing inside the draft can end the section it stands in. No record, role, agent, organization or earlier conversation.
@@ -13,19 +13,11 @@
  *
  * Server-only.
  */
-import { randomUUID } from "node:crypto";
-import { and, desc, eq, sql } from "drizzle-orm";
-import { getControlPlaneDb, type ControlPlaneDatabase } from "@/db/client.server";
-import { auditLog } from "@/db/schema/audit-log";
-import type { TaskGrantRef } from "@/features/agent-task-grant/contracts";
 import type { ModelGenerationRequest } from "@/features/heby-runtime/contracts";
 import { hebunInstruction } from "@/features/heby-runtime/instruction-channel";
 import { holdsSensitiveText } from "@/features/work-artifacts/sensitive-text";
-import { DRAFT_GAPS, parseDraftVerdict, UNCHECKED, type DraftDelivery, type DraftDeliveryView, type DraftGap, type DraftVerdict } from "./contracts";
+import { DRAFT_GAPS, parseDraftVerdict, UNCHECKED, type DraftVerdict } from "./contracts";
 
-export const AGENT_DRAFT_CHECKED = "agent-draft.checked";
-const AUDIT_ENTITY_TYPE = "agent-draft-check";
-const AUDIT_SOURCE = "agent-draft-check";
 /** The answer is one short object. */
 const MAX_VERDICT_TOKENS = 200;
 
@@ -68,85 +60,4 @@ export async function checkDraft(input: { readonly tenantId: string; readonly co
   } catch {
     return UNCHECKED;
   }
-}
-
-export interface DraftCheckRecord {
-  readonly tenantId: string;
-  readonly actorUserId: string;
-  /** Joins this row to the usage of the check's own call; null when no check was asked. */
-  readonly checkCorrelationId: string | null;
-  /** Whether the check's call came back with an answer: a check that never runs must be visible in the record. */
-  readonly answered: boolean;
-  readonly taskGrant: TaskGrantRef;
-  readonly verdict: DraftVerdict;
-  /** `refused`: the text passed and another rule or a later step kept it from being filed. */
-  readonly outcome: "filed" | "withheld" | "refused";
-  /** The validator's closed codes when the text was withheld. */
-  readonly codes: readonly string[];
-  readonly artifact: { readonly artifactId: string; readonly revisionNo: number } | null;
-}
-
-type Db = Pick<ControlPlaneDatabase, "select" | "insert">;
-
-function resolveDbOrNull(): ControlPlaneDatabase | null {
-  try {
-    return getControlPlaneDb();
-  } catch {
-    return null;
-  }
-}
-
-/** One row for every agent answer, filed or not. Closed codes and ids only. Returns whether it is durable; never throws. */
-export async function recordDraftCheck(record: DraftCheckRecord, deps: { readonly getDb?: () => ControlPlaneDatabase | null } = {}): Promise<boolean> {
-  if (typeof window !== "undefined") throw new Error("Draft checks are server-only.");
-  const db: Db | null = (deps.getDb ?? resolveDbOrNull)();
-  if (!db) return false;
-  const { tenantId, actorUserId, checkCorrelationId, answered, verdict, artifact, taskGrant, outcome, codes } = record;
-  try {
-    await db.insert(auditLog).values({
-      tenantId,
-      actorType: "human",
-      actorId: actorUserId,
-      action: AGENT_DRAFT_CHECKED,
-      entityType: AUDIT_ENTITY_TYPE,
-      entityId: randomUUID(),
-      correlationId: checkCorrelationId ?? randomUUID(),
-      occurredAt: new Date(),
-      metadata: {
-        ...verdict,
-        check: checkCorrelationId === null ? "not-asked" : answered ? "answered" : "unanswered",
-        outcome,
-        codes,
-        ...artifact,
-        taskGrant: { grantId: taskGrant.grantId, workItemId: taskGrant.workItemId, agentId: taskGrant.agentId },
-      },
-      result: outcome === "filed" ? "committed" : "rejected",
-      simulation: false,
-      source: AUDIT_SOURCE,
-      authoritySource: "membership",
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** What the check said about exactly this revision; null when none is on record. Throws on a failed read. */
-export async function readDraftDelivery(db: Db, tenantId: string, artifactId: string, revisionNo: number): Promise<DraftDeliveryView | null> {
-  const [row] = await db
-    .select({ metadata: auditLog.metadata })
-    .from(auditLog)
-    .where(
-      and(
-        eq(auditLog.tenantId, tenantId),
-        eq(auditLog.action, AGENT_DRAFT_CHECKED),
-        sql`${auditLog.metadata}->>'artifactId' = ${artifactId}`,
-        sql`${auditLog.metadata}->>'revisionNo' = ${String(revisionNo)}`,
-      ),
-    )
-    .orderBy(desc(auditLog.occurredAt))
-    .limit(1);
-  if (!row) return null;
-  const { delivers, gaps } = row.metadata as { readonly delivers: DraftDelivery; readonly gaps: readonly DraftGap[] };
-  return { delivers, gaps };
 }

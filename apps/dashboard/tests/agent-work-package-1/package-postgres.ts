@@ -643,7 +643,7 @@ async function main(): Promise<void> {
     const over = await checked(says(false, "yes"), "The invoice has been sent.", { maxCalls: 1 });
     assert.deepEqual([over.result, over.asked, over.filed, over.log[0]!.m.codes], ["not-prepared", [1, 0], 0, ["act-unchecked"]], "9: an exhausted permission is no way past the check");
     /* Another organization's record is never read. */
-    const { readDraftDelivery } = await import("../../src/features/agent-draft-check/check-draft.server");
+    const { readDraftDelivery } = await import("../../src/features/governance-audit/draft-check-audit.server");
     assert.equal(await readDraftDelivery(handle.db, globex.tenantId, thinRead.draft.artifactId, 1), null);
     assert.equal(await readDraftDelivery(handle.db, acme.tenantId, thinRead.draft.artifactId, 9), null, "9: a revision without a record is not checked, not fine");
     verdict = SUFFICIENT;

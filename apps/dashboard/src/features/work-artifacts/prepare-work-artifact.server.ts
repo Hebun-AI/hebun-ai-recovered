@@ -68,7 +68,8 @@
  */
 import { randomUUID } from "node:crypto";
 import { UNCHECKED, type DraftVerdict } from "@/features/agent-draft-check/contracts";
-import { checkDraft, recordDraftCheck, type AskUnderSameGrant } from "@/features/agent-draft-check/check-draft.server";
+import { checkDraft, type AskUnderSameGrant } from "@/features/agent-draft-check/check-draft.server";
+import { recordDraftCheck } from "@/features/governance-audit/draft-check-audit.server";
 import {
   answerHebyModelRequest,
   type HebyModelAnswerDeps,
@@ -636,13 +637,13 @@ export async function prepareWorkArtifact(
   const diagnosis = preparationDiagnosisLine(answer);
   if (diagnosis) (deps.log ?? ((line: string) => console.info(line)))(diagnosis);
 
+  const fallback = answer.outcome.response.modelFallback;
+  if (fallback?.kind === "withheld") await recordCheck("withheld", fallback.issueCodes ?? [], null);
   /*
    * ONLY MODEL-ORIGIN TEXT BECOMES PREPARED WORK. `origin` is set by the answer flow from what
    * actually happened, never by this module, so this cannot be talked into storing a fallback.
    */
   if (answer.outcome.response.origin !== "model") {
-    const fallback = answer.outcome.response.modelFallback;
-    if (fallback?.kind === "withheld") await recordCheck("withheld", fallback.issueCodes ?? [], null);
     return { status: "refused", reason: "no-model-answer", answer };
   }
   if (!answer.persistence.durable) {
