@@ -1539,7 +1539,9 @@ export async function answerHebyModelRequest(
     //    continuity — as DATA only. Evidence is re-resolved FRESH for this turn and never carried
     //    from a prior turn, and a prior assistant turn never enters the evidence set.
     const select = async (): Promise<TenantModelTransportSelection> =>
-      deps.selectTransport ? deps.selectTransport(env) : (deps.selectTenantTransport ?? selectTenantModelTransport)(tenant, env);
+      deps.selectTransport
+      ? deps.selectTransport(env)
+      : await (deps.selectTenantTransport ?? selectTenantModelTransport)(tenant, env);
     const selection = await select();
     const correlationId = (deps.newCorrelationId ?? defaultCorrelationId)();
     const preparedWork = report
@@ -1620,7 +1622,7 @@ export async function answerHebyModelRequest(
       actionClaims: HEBY_INTENT_DESCRIPTORS[intent].prepares ? options.actionClaimMode : undefined,
       reviewDraft: options.granted ? options.reviewDraft : undefined,
       reviewDisclosure: options.granted
-        ? { tenantId: tenant.tenantId, actorUserId: tenant.userId, purpose: options.dataUsePurpose ?? "assistance", dataClasses: ["conversation", "work-artifact"], taskGrant: options.granted.ref }
+        ? { tenantId: tenant.tenantId, actorUserId: tenant.userId, purpose: disclosure?.purpose ?? "assistance", dataClasses: ["conversation", "work-artifact"], taskGrant: options.granted.ref }
         : undefined,
     });
   }
@@ -1779,14 +1781,14 @@ async function produceAnswer(args: {
   let validation = validateResponse(candidate, assembled, authority, { actionClaims });
   /* A cut or declined reply is never filed, so nothing is paid to check it; the word rule stands for it. */
   const whole = outcome.result.stopReason !== "max_tokens" && outcome.result.stopReason !== "refusal";
-  if (reviewDraft && actionClaims && whole && mayAskAboutMeaning(validation, candidate)) {
+  if (reviewDraft && actionClaims && whole) {
     const ask: AskUnderSameGrant = async (request) => {
       const { transport, byokRefusal } = await selectAgain();
       if (byokRefusal) return null;
       const reviewed = await generate(request, { env, transport, disclosure: reviewDisclosure });
       return reviewed.status === "generated" && reviewed.result.stopReason !== "max_tokens" ? reviewed.result.text : null;
     };
-    const draftSafety = await reviewDraft(candidate.body.join("\n"), ask).catch(() => "unknown" as const);
+    const draftSafety = mayAskAboutMeaning(validation, candidate) ? await reviewDraft(candidate.body.join("\n"), ask).catch(() => "unknown" as const) : "unknown";
     validation = validateResponse(candidate, assembled, authority, { actionClaims, draftSafety });
   }
   if (!validation.valid) {

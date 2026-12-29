@@ -273,6 +273,7 @@ export async function acceptArtifactRevisionAction(input: {
   artifactId: string;
   revisionId: string;
   justification: string;
+  insufficientAccepted?: boolean;
 }): Promise<ArtifactReviewResult> {
   const tenant = await resolveTenantContext();
   const result = await acceptArtifactRevision(tenant, input);

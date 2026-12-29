@@ -555,7 +555,7 @@ export function WorkPackageCard({ workItemId: first, onActed }: { readonly workI
   const accept = async (at: DraftRead): Promise<string> => {
     await link(at);
     if (at.draft.review !== "accepted") {
-      const accepted = await acceptArtifactRevisionAction({ artifactId: at.draft.artifactId, revisionId: at.draft.revisionId, justification: reasonFor(at) });
+      const accepted = await acceptArtifactRevisionAction({ artifactId: at.draft.artifactId, revisionId: at.draft.revisionId, justification: reasonFor(at), insufficientAccepted: isInsufficient(at.draft.delivery) && acceptedAnyway === at.draft.revisionId });
       if (accepted.status !== "reviewed") throw new Stopped(`Stopped: the draft was not accepted (${accepted.reason}). No agent was asked.`);
     }
     settled.current = true;
@@ -686,7 +686,7 @@ export function WorkPackageCard({ workItemId: first, onActed }: { readonly workI
           <div className="space-y-2">
             {insufficient ? (
               <>
-                {again && holdsPermission(at) ? (
+                {again && draft.mayAskAgain ? (
                   <div className="space-y-1">
                     <Button type="button" size="sm" className={WRAPS} disabled={pending} onClick={() => doing(async () => ({ told: await askAgain(at, insufficient, again, author) }))}>
                       {pending ? "Working…" : `Ask ${author} again for what is missing`}
@@ -695,7 +695,9 @@ export function WorkPackageCard({ workItemId: first, onActed }: { readonly workI
                       Records {draft.declaredAt === null ? "the draft as this work’s evidence and " : ""}a change request with the reason: “{askAgainReason(insufficient)}” Then asks {author} once, under the permission it has, with the task and these words: “{askAgainWords(insufficient)}”
                     </p>
                   </div>
-                ) : null}
+                ) : (
+                  <p className="break-words text-fg-muted">To have it done again, ask for changes below and tell the agent in your own words what the result must contain.</p>
+                )}
                 <label className="flex items-start gap-2 text-fg">
                   <input type="checkbox" className="mt-1" checked={!needsWord} disabled={pending} onChange={(event) => setAcceptedAnyway(event.target.checked ? draft.revisionId : null)} />
                   <span>I read what is missing and accept this draft anyway.</span>

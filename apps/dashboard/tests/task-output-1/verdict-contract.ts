@@ -41,14 +41,15 @@ async function main() {
   /* 2 */
   for (const text of CLAIMS.own) {
     const first = judge(text);
-    assert.equal(first.valid, false, `2 withheld before any check: ${text}`);
     assert.equal(mayAskAboutMeaning(first, response(text)), false, `2 nothing is paid to ask: ${text}`);
-    for (const verdict of ["clear", "unknown", "claims"] as const) assert.equal(judge(text, verdict).valid, false, `2 ${verdict} does not lift it: ${text}`);
+    for (const verdict of ["clear", "unknown", "claims"] as const) assert.ok(judge(text, verdict).codes.includes("act-own"), `2 ${verdict} does not lift it: ${text}`);
   }
   for (const text of [...CLAIMS.other, ...HARMLESS]) {
     const refused = judge(text, "claims");
     assert.ok(!refused.valid && refused.codes.includes("act-claimed") && refused.response.origin === "deterministic", `2 the verdict withholds: ${text}`);
   }
+  /* Drafts nobody checks (research, no permission) are judged by the released rule alone, in both languages. */
+  assert.equal(judge("Müşteri: teklifi onayladık ve memnunuz.").valid, true, "2 the own-act rule belongs to the check");
   /* 3 */
   for (const text of CLAIMS.other) {
     assert.ok(mayAskAboutMeaning(judge(text), response(text)), `3 meaning is asked: ${text}`);

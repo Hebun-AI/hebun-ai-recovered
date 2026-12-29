@@ -101,8 +101,11 @@ assert.deepEqual(
     /* AGENT-TASK-GRANT-1: the one reader that turns a person's task data grant into what may be sent, and its refusals. */
     "@/features/agent-task-grant/agent-task-grant.server",
     "@/features/agent-task-grant/contracts",
+    /* TASK-OUTPUT-1: the approved words of the plan task that opened this work, and the one function that phrases them. */
+    "@/features/agent-work-package/contracts",
     "@/features/auth/tenant/tenant-context",
     "@/features/governance-decision/authority-read.server",
+    "@/features/heby-coordination/read-plan.server",
     "@/features/heby-runtime/contracts",
     "@/features/organizational-work/read-work-evidence.server",
     "@/features/organizational-work/read-work.server",

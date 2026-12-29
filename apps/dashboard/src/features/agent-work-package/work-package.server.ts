@@ -45,6 +45,7 @@ import {
   type WorkDraftView,
 } from "@/features/agent-work/assign-work-draft.server";
 import { readDraftDelivery } from "@/features/agent-draft-check/check-draft.server";
+import { isInsufficient } from "@/features/agent-draft-check/contracts";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import type { GovernanceAuthorityResolution } from "@/features/governance-decision/authority-read.server";
 import { readPlannedWorkIds, readPlanOfWork, type RecordedPlanStep } from "@/features/heby-coordination/read-plan.server";
@@ -433,11 +434,15 @@ export async function readWorkPackage(tenant: TenantContext | null, input: ReadW
       const revision = (await readWorkArtifactHistory(tenant, draft.artifactId, { getDb: deps.getDb })).find((r) => r.current);
       if (!revision || revision.revisionNo !== draft.revisionNo) return { status: "unavailable" };
       const decidable = draft.review === "awaiting-review" || draft.review === "accepted";
+      const delivery = await readDraftDelivery(dbOf(deps), tenant.tenantId, draft.artifactId, revision.revisionNo);
+      const held = isInsufficient(delivery) && planned ? standing.inForce.find((grant) => grant.agentId === authorOf(draft)) : undefined;
+      const panel = held ? await readTaskGrantPanel(tenant, { workItemId: target.workItemId, agentId: held.agentId }, grantDeps(deps)) : null;
+      const callsLeft = held && panel?.status === "read" && panel.grant?.grantId === held.grantId && panel.usage ? held.maxCalls - panel.usage.calls : 0;
       return {
         status: "draft",
         workItemId: target.workItemId,
         workTitle: target.title,
-        draft: { ...draft, revisionId: revision.id, content: revision.content, delivery: await readDraftDelivery(dbOf(deps), tenant.tenantId, draft.artifactId, revision.revisionNo) },
+        draft: { ...draft, revisionId: revision.id, content: revision.content, delivery, mayAskAgain: callsLeft >= 2 },
         agents,
         openPermissions: standing.inForce.map((grant) => ({ agentId: grant.agentId, name: nameOf(grant.agentId) })),
         next: decidable ? await prepareNext(tenant, target, draft, { workItemId: idOrNull(input?.nextWorkItemId), agentId: idOrNull(input?.nextAgentId) }, links, deps) : null,

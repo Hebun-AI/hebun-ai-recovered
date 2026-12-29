@@ -1,5 +1,6 @@
 "use client";
 
+import { INSUFFICIENT_REFUSAL_WORDING } from "@/features/agent-draft-check/contracts";
 import { useEffect, useRef, useState, useTransition, type ComponentProps } from "react";
 import { useRouter } from "next/navigation";
 import { utcInstant } from "@/lib/format";
@@ -99,7 +100,7 @@ export function ApprovalsDashboard(props: Props) {
         if (item.kind !== "content" || !item.content.revision) return { ok: false, detail: "Revision unavailable." };
         const input = { artifactId: item.content.artifact.id, revisionId: item.content.revision.id, justification };
         const answer = await (review.intent === "approve" ? acceptArtifactRevisionAction : requestArtifactRevisionChangesAction)(input);
-        return { ok: answer.status === "reviewed", detail: answer.status === "reviewed" ? answer.decision : answer.reason };
+        return { ok: answer.status === "reviewed", detail: answer.status === "reviewed" ? answer.decision : answer.reason === "draft-insufficient" ? INSUFFICIENT_REFUSAL_WORDING : answer.reason };
       });
       setOutcomes(result); setReview(null); setSelected(new Set()); router.refresh();
     } finally { running.current = false; }

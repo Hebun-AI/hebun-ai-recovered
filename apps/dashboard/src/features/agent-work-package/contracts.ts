@@ -119,6 +119,8 @@ export interface WorkPackageDraft extends WorkDraftView {
   readonly content: string;
   /** TASK-OUTPUT-1. Whether it delivers its task, as Hebun's check read it; null when no check is on record. Advice only. */
   readonly delivery: DraftDeliveryView | null;
+  /** Whether Hebun can ask its author again by itself: a plan holds the task's words, and the permission has calls for a draft and its check. */
+  readonly mayAskAgain: boolean;
 }
 
 /** What would come after this draft. The draft itself is among its records only when it may travel. */

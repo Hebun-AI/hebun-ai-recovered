@@ -665,10 +665,7 @@ export async function prepareWorkArtifact(
   }
 
   /* A mandate withdrawn while the model was writing stops the filing, exactly as a stale revision does. */
-  if (await askCeiling()) {
-    await recordCheck("refused", ["agent-mandate-changed-while-preparing"], null);
-    return { status: "refused", reason: "agent-mandate-changed-while-preparing", answer };
-  }
+  if (await askCeiling()) return recordCheck("refused", ["agent-mandate-changed-while-preparing"], null).then(() => ({ status: "refused", reason: "agent-mandate-changed-while-preparing", answer }) as const);
 
   const content = answer.outcome.response.body.join("\n");
   const sourceMessageId = answer.persistence.assistantMessageId;

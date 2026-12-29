@@ -599,6 +599,14 @@ async function main(): Promise<void> {
     assert.ok(seen.includes("First list the scenarios") && !/CANARY|ENGINEER/.test(seen), "9: the check is sent the task and the draft: no role, no record");
     for (const id of [acme.tenantId, engineer, thin.id]) assert.ok(!seen.includes(id), "9: and no id");
     /* Asked again under the same permission: the new revision has its own answer, the old one keeps its own. */
+    assert.equal(thinRead.draft.mayAskAgain, false, "9: work without a plan holds no task words, so the person writes them");
+    /* Whichever screen accepts it: not without the person's word, and then the decision says what the check found. */
+    const accept9 = (over: Record<string, unknown>, ctx = acme) => acceptArtifactRevision(ctx, { artifactId: thinRead.draft.artifactId, revisionId: thinRead.draft.revisionId, justification: PACKAGE_REASONS.acceptAnyway, ...over }, deps);
+    const decided = await decisions();
+    for (const over of [{}, { insufficientAccepted: false }, { insufficientAccepted: "true" }]) assert.deepEqual(await accept9(over), { status: "refused", reason: "draft-insufficient" });
+    assert.equal(await decisions(), decided, "9: and nothing is recorded");
+    assert.equal((await accept9({ insufficientAccepted: true })).status, "reviewed");
+    assert.deepEqual((await rows<{ e: { acceptedAsInsufficient?: unknown } }>("select evidence e from decision_records where subject_id = $1", [thinRead.draft.revisionId]))[0]!.e.acceptedAsInsufficient, thinRead.draft.delivery);
     const again = await revisable(thin.id);
     verdict = says(false, "yes");
     reply = "Scenario 1: support. Scenario 2: reporting.";
@@ -618,7 +626,7 @@ async function main(): Promise<void> {
     };
     await filedNothing("a claim by meaning, Turkish", says(true, "yes"), "Kampanya pazartesi günü yayınlandı.", [1, 1], ["act-claimed"], "answered");
     await filedNothing("a claim by meaning, English", says(true, "yes"), "The campaign went live on Monday.", [1, 1], ["act-claimed"], "answered");
-    await filedNothing("an own act is not even asked about", says(false, "yes"), "Teklifi onayladım.", [1, 0], ["act-claimed"], "not-asked");
+    await filedNothing("an own act is not even asked about", says(false, "yes"), "Teklifi onayladım.", [1, 0], ["act-own"], "not-asked");
     await filedNothing("an answer that is no verdict", "It looks fine.", "Teklif müşteriye gönderildi.", [1, 1], ["act-unchecked"], "answered");
     checkFails = true;
     await filedNothing("the check fails", says(false, "yes"), "The invoice has been sent.", [1, 1], ["act-unchecked"], "unanswered");

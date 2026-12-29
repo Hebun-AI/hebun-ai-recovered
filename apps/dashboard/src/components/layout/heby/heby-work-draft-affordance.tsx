@@ -137,9 +137,10 @@ export function describeWithheld(fallback: Extract<HebyModelFallback, { kind: "w
   const reasons = [
     ...(verbs.length > 0 ? [`it described an act as having happened (${verbs.map((v) => `“${v}”`).join(", ")})`] : []),
     ...(codes.includes("act-claimed") ? ["Hebun's check read it as saying that something was done which nobody has done"] : []),
+    ...(codes.includes("act-own") ? ["it says that Heby or the agent itself did something, and neither of them did"] : []),
     ...(codes.includes("act-unchecked") ? ["it may say that something was done, and Hebun's check of that gave no answer"] : []),
     ...(codes.includes("unsupported-evidence") ? ["it cited a source Hebun did not give it"] : []),
-    ...(codes.some((code) => !code.startsWith("action-claim:") && !["unsupported-evidence", "act-claimed", "act-unchecked"].includes(code)) ? ["it failed Hebun's format checks"] : []),
+    ...(codes.some((code) => !code.startsWith("action-claim:") && !["unsupported-evidence", "act-claimed", "act-own", "act-unchecked"].includes(code)) ? ["it failed Hebun's format checks"] : []),
   ];
   return `No draft was written. The model answered, but Hebun's response checks withheld the answer because ${reasons.join(" and ")}, so nothing was filed. Rewording the instruction may help.`;
 }

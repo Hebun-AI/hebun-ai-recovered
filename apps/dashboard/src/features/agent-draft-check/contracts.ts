@@ -54,6 +54,10 @@ export function parseDraftVerdict(answer: string): DraftVerdict {
 
 export const isInsufficient = (view: DraftDeliveryView | null): view is DraftDeliveryView & { readonly delivers: "partly" | "no" } => view?.delivers === "partly" || view?.delivers === "no";
 
+/** Where a draft is accepted without its task in view. */
+export const INSUFFICIENT_REFUSAL_WORDING =
+  "Hebun's check found that this draft does not fully deliver its task, so nothing was recorded. Open the task where its agent was started to see what is missing, ask again, or accept it anyway.";
+
 /** For the person: what is missing. */
 export const GAP_WORDING: Readonly<Record<DraftGap, string>> = {
   "plan-not-result": "it plans or describes the work instead of doing it",

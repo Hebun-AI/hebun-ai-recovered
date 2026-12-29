@@ -66,7 +66,7 @@ assert.match(codeOf(CARD), /disabled=\{pending \|\| needsWord \|\| acceptReason/
 assert.match(codeOf(CARD), /blocked=\{needsWord \? /);
 assert.match(codeOf(CARD), /needsWord = insufficient !== null && acceptedAnyway !== draft\.revisionId/, "the word is for exactly this revision");
 assert.match(codeOf(CARD), /justification: reasonFor\(at\)/);
-assert.ok(!/act-claimed|act-unchecked|safety/.test(codeOf(CARD)), "a draft withheld for safety is offered nowhere: there is no way to accept it");
+assert.ok(!/act-claimed|act-own|act-unchecked|safety/.test(codeOf(CARD)), "a draft withheld for safety is offered nowhere: there is no way to accept it");
 for (const file of ["components/agents/work-package-card.tsx", "components/layout/heby/agent-task-grant-panel.tsx"]) {
   assert.match(read(file), /!isEmptyScope\(choice\) \|\| choice\.emptyConfirmed|isEmptyScope\(choice\) && !choice\.emptyConfirmed/, `${file}: the button waits for that yes`);
 }
