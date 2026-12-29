@@ -30,9 +30,31 @@ Pins that count what exists: migrations 95 to 96 with the new newest file and di
 more server-action file, one more migration whose text names Instagram (as the destination of a content task), the callers
 of the released generator, id minter and work reader. No security assertion was removed or loosened.
 
+## First real use: TEST-2, 2026-12-28 and 2026-12-29
+
+The Director gave one goal; Heby ran the team; Claude only observed. Limit 8 model calls and 1 US dollar; used 8 calls and
+about 0.04 US dollar at list price. Two faults found on the way were repaired and released: the plan did not scroll (#53),
+and a task got no agent when the organization lacks the first kind of work Heby names (#54).
+
+**Coordination: partial.** One goal became three tasks for two different agents, chosen without a person. Two of the three
+tasks finished. Accepted drafts reached the next task without being copied. No task was duplicated, every draft and every
+permission was decided by the Director, and the plan resumed after a reload and after the session had ended. The third task
+gave no draft. Claude chose no agent and clicked nothing, but suggested wording for the agents and once named a wrong page.
+
+**Quality of the work: failed.** The second draft described how to prepare three scenarios instead of giving them, and the
+text the goal asked for was never written. Two of four agent answers were withheld by the check of action claims.
+
 ## Limits
 
-- HC1-PROD-MIGRATION-1: migration 96 must be applied before the code deploys (`hebun-heby-coordinator-1-release-plan.md`).
+- HC1-OUTPUT-KIND-1: every task that is not a message or a post is asked for as an operational plan, so an agent may plan the
+  work instead of delivering it.
+- HC1-CLAIM-CHECK-1: the check of action claims judges words and sentence shape, not meaning. It can withhold a harmless draft.
+- HC1-HANDOVER-CHECK-1: nothing checks that an accepted draft contains what its task asked for before the next agent reads it.
+- HC1-WITHHELD-REASON-1: why an answer was withheld is shown once and not after a reload.
+- HC1-SESSION-WORDING-1: an ended session is shown as missing Governance authority.
+- HC1-DOMAIN-SEARCH-1: a kind of work whose area has no eligible agent ends the search; the next kind is not tried.
+- HC1-KIND-COUNT-1: the model is asked for three kinds of work, but the number it returns is not capped.
+
 - HC1-CONTENT-KNOWLEDGE-1: a content task needs at least one Knowledge record approved for public use. Without one Hebun
   makes no call, as released, but the card only says that no draft was written, not why. Approving such a record lets the
   same task continue.
@@ -51,12 +73,12 @@ of the released generator, id minter and work reader. No security assertion was 
 
 - Phase: HEBY-COORDINATOR-1
 - Owner: `apps/dashboard/src/features/heby-coordination/` with `apps/dashboard/src/components/agents/coordination-plan.tsx`
-- Reached state: VERIFIED
-- Implementation commit: THIS COMMIT
+- Reached state: PRODUCTION-ACCEPTED
+- Implementation commit: 422d6a07d90ddc4659014078322f5325a3c796e9
 - Verification level: V3 — new tables, a new external model call and a new caller of the task permission, so schema, authority and provider boundaries need the full suite
 - Verification evidence: the full suite ran on the first commit of the branch (5e0faaf0) in four isolated copies: 1198 test files passed, 10 failed, 2 excluded by the released manifest. All 10 were counts of existing files that did not yet name the new server-action file or the new migration, or bite-proofs that build on those counts; no security assertion among them. They were corrected and passed. One independent review with clean context found no P0 or P1. Three of its findings were fixed after that run: other words under a recorded request, a draft corrected by a person, and an answer too long for the output limit; the rest are under Limits. Nobody else has read those fixes. On the final source these passed again: `tests/heby-coordinator-1/` over a real database with a captured provider and its 11 bite-proofs, `tests/agent-work-package-1/` and its 8, the bite-proofs of `cmdb2-canonical-command-l2` and `heby-nav-0`, and the five other suites that name the changed files; also tsc, eslint and the production build with a larger Node heap (the default heap ran out locally). The full suite on the final source is the pull request's own check. In a browser with a stubbed model, before those fixes, a plan of three agents was run to the end at 1280 px and 390 px with a page change in the middle and three fast clicks on every step: 1 call for the plan, 3 for the drafts, 3 permissions given and ended. A content task without public Knowledge made no call. A member saw no plan
 - Test environment: local macOS, Node 24, a throwaway PostgreSQL 18 cluster, a stubbed provider and refused outbound requests; no model call and no production access
-- Deployment evidence: N/A — not deployed
-- Production acceptance evidence: N/A — not deployed
-- Deferred risks: HC1-PROD-MIGRATION-1 (DEFERRED); HC1-CONTENT-KNOWLEDGE-1 (DEFERRED); HC1-PROPOSAL-1 (DEFERRED); HC1-WORK-CLOSE-1 (DEFERRED); HC1-OWN-KEY-1 (DEFERRED)
-- Director approvals: the authority change, the schema change, development, tests, commit, push and pull request, 2026-12-28. Production migration, merge and release are not approved.
+- Deployment evidence: migration 96 was applied before the merge, ledger 96 with digest db2104d1; the Vercel Production deployment record of the implementation commit was read as success, 2026-12-28. Ids are withheld because this repository is public
+- Production acceptance evidence: the Director accepted the release on 2026-12-28 and the TEST-2 result, partial, on 2026-12-29 (section "First real use")
+- Deferred risks: HC1-PROD-MIGRATION-1 (CLOSED); HC1-CONTENT-KNOWLEDGE-1 (DEFERRED); HC1-PROPOSAL-1 (DEFERRED); HC1-WORK-CLOSE-1 (DEFERRED); HC1-OWN-KEY-1 (DEFERRED); HC1-OUTPUT-KIND-1 (DEFERRED); HC1-CLAIM-CHECK-1 (DEFERRED); HC1-HANDOVER-CHECK-1 (DEFERRED); HC1-WITHHELD-REASON-1 (DEFERRED); HC1-SESSION-WORDING-1 (DEFERRED); HC1-DOMAIN-SEARCH-1 (DEFERRED); HC1-KIND-COUNT-1 (DEFERRED)
+- Director approvals: the authority change, the schema change, development, tests, commit, push and pull request, 2026-12-28. Production migration, merge and release, 2026-12-28. The plan and every permission and draft in TEST-2 were decided by the Director.
