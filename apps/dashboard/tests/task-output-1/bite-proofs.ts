@@ -16,7 +16,7 @@ const BITES = [
   ["B4 a failed check is reported as clear", "src/features/agent-draft-check/contracts.ts", 'safety: "unknown", delivers: "unknown", gaps: [] });', 'safety: "clear", delivers: "unknown", gaps: [] });', PG, "9: an answer that is no verdict"],
   ["B5 an insufficient draft is accepted without the person's word", "src/features/work-artifact-review/review-revision.server.ts", "input.insufficientAccepted !== true", "(false as boolean)", PG, "draft-insufficient"],
   ["B6 the check is not charged to the permission", "src/features/heby-answer/model-answer.server.ts", 'dataClasses: ["conversation", "work-artifact"], taskGrant: options.granted.ref', 'dataClasses: ["conversation", "work-artifact"]', PG, "3: a retired draft does not hide its permission"],
-  ["B7 only the first kind is read", "src/features/agent-draft-check/contracts.ts", 'statements.includes("completed-act")', 'statements[0] === "completed-act"', PURE, "wherever it is listed"],
+  ["B7 a kind without its sentence counts", "src/features/agent-draft-check/contracts.ts", 'closest.trim() !== ""', '(true as boolean)', PURE, "a kind without its sentence is no answer"],
 ] as const;
 
 for (const [label, file, find, replace, suite, because] of BITES) {

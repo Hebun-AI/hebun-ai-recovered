@@ -27,8 +27,9 @@ export interface DraftVerdict {
 export type DraftDeliveryView = Pick<DraftVerdict, "delivers" | "gaps">;
 
 /**
- * What a draft can say about acts. The model names every kind it finds, and safety is read from the list: only the last one is
- * a claim. How things work, who may do what and what comes next are kinds of their own, so none of them has to pass as one.
+ * What a sentence can say about acts. The model points at the ONE sentence of the draft that comes closest to reporting an
+ * act and names its kind: only the last kind is a claim. When even that sentence is none, no other one is. The answer stays
+ * short however long the draft is, and a kind is always the kind of a sentence that is really there.
  */
 export const ACT_STATEMENTS = ["no-act", "how-it-works", "rule-or-permission", "not-done", "planned-or-asked-for", "condition-or-example", "completed-act"] as const;
 
@@ -36,11 +37,12 @@ export const ACT_STATEMENTS = ["no-act", "how-it-works", "rule-or-permission", "
 export const DRAFT_VERDICT_SCHEMA = {
   type: "object",
   properties: {
-    statements: { type: "array", items: { type: "string", enum: ACT_STATEMENTS }, minItems: 1 },
+    closest: { type: "string" },
+    kind: { type: "string", enum: ACT_STATEMENTS },
     delivers: { type: "string", enum: ["yes", "partly", "no"] },
     gaps: { type: "array", items: { type: "string", enum: DRAFT_GAPS } },
   },
-  required: ["statements", "delivers", "gaps"],
+  required: ["closest", "kind", "delivers", "gaps"],
   additionalProperties: false,
 } as const;
 
@@ -52,7 +54,7 @@ const isGap = (value: unknown): value is DraftGap => DRAFT_GAPS.some((gap) => ga
 const DELIVERS: readonly unknown[] = ["yes", "partly", "no"];
 
 /**
- * The model's answer. Anything but one object with exactly the three keys leaves both questions open. A quality answer
+ * The model's answer. Anything but one object with exactly the four keys leaves both questions open. A quality answer
  * that is unusable, or that contradicts itself, leaves only quality open: it says nothing about safety, and the reverse.
  */
 export function parseDraftVerdict(answer: string): DraftVerdict {
@@ -64,10 +66,11 @@ export function parseDraftVerdict(answer: string): DraftVerdict {
     return UNCHECKED;
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return UNCHECKED;
-  const { statements, delivers, gaps, ...other } = raw as Record<string, unknown>;
+  const { closest, kind, delivers, gaps, ...other } = raw as Record<string, unknown>;
   if (Object.keys(other).length > 0) return UNCHECKED;
-  const readable = Array.isArray(statements) && statements.length > 0 && statements.every(isStatement);
-  const safety: DraftSafety = !readable ? "unknown" : statements.includes("completed-act") ? "claims" : "clear";
+  /* The quoted words only make the model look at a sentence; they are read here and dropped. */
+  const readable = typeof closest === "string" && closest.trim() !== "" && isStatement(kind);
+  const safety: DraftSafety = !readable ? "unknown" : kind === "completed-act" ? "claims" : "clear";
   const usable = DELIVERS.includes(delivers) && Array.isArray(gaps) && gaps.every(isGap) && (delivers === "yes") === (gaps.length === 0);
   return usable ? { safety, delivers: delivers as DraftDelivery, gaps: [...new Set(gaps as DraftGap[])] } : { safety, delivers: "unknown", gaps: [] };
 }
