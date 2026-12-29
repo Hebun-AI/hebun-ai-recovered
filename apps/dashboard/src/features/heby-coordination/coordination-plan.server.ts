@@ -90,7 +90,7 @@ export const PLAN_PROPOSAL_INSTRUCTIONS = hebunInstruction(
     `Propose the fewest tasks that reach the goal: usually two or three, never more than ${MODEL_PLAN_STEPS}.`,
     'Reply with ONE JSON object and nothing else: {"steps": [{"title", "work", "artifactType", "intendedDestination", "instruction", "uses"}]}.',
     "title: what the task is, at most 10 words.",
-    `work: the kind of work, one of ${Object.keys(WORK_KINDS).join(", ")}.`,
+    `work: a list of the three kinds of work that fit the task, best first, from ${Object.keys(WORK_KINDS).join(", ")}.`,
     'artifactType: "message-draft" for a message to somebody, "content-draft" for a post on Instagram, TikTok or YouTube, "operational-plan" for everything else.',
     'intendedDestination: "instagram", "tiktok" or "youtube" for a content-draft, otherwise null.',
     "instruction: what this one draft must contain, at most 30 words, understandable without seeing the goal.",
@@ -121,8 +121,8 @@ async function askForPlan(tenant: TenantContext, goal: string, deps: Coordinatio
 
 /* ═══ HEBUN'S SIDE — who may do it, and what the first agent would be permitted ══════════════════ */
 
-const domainFor = (work: WorkKind, domains: readonly WorkDomain[]): string | null =>
-  WORK_KINDS[work].map((slug) => domains.find((domain) => domain.slug === slug)?.workDomainId).find((id) => id !== undefined) ?? null;
+const domainFor = (work: readonly WorkKind[], domains: readonly WorkDomain[]): string | null =>
+  work.flatMap((kind) => WORK_KINDS[kind] as readonly string[]).map((slug) => domains.find((domain) => domain.slug === slug)?.workDomainId).find((id) => id !== undefined) ?? null;
 
 async function domainsInService(tenant: TenantContext, deps: CoordinationDeps): Promise<readonly WorkDomain[]> {
   const read = await readWorkDomains(tenant, { getDb: deps.getDb });
