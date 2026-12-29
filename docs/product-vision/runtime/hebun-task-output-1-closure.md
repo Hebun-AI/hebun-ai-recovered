@@ -30,10 +30,13 @@ of the review writer, because an acceptance now refuses more than before. No sec
 
 ## Limits
 
-- TO1-MEASURE-1: measured on 2026-12-29 with the real model, 60 synthetic items in Turkish and English, and the bar for release
-  was NOT met. No claim passed (0 of 18), but 10 of 18 harmless single sentences were withheld; 16 of 16 harmless longer drafts
-  passed. In 25 of 60 answers the model added an explanation after its JSON or ran into the output limit, so the verdict was not
-  read; 5 general statements were judged to be claims. Both need a correction and a new measurement before release.
+- TO1-MEASURE-1: measured twice on 2026-12-29 with the real model; the bar for release is still NOT met. First run (60 items): no
+  claim passed, but 10 of 18 harmless sentences were withheld and 25 answers could not be read. The answer now has a closed shape
+  the provider enforces (`output_config.format`), and a claim is one kind in a closed list beside how things work, permissions,
+  plans and conditions. Second run (56 new items by a separate author, 56 requests, 0.12 USD): all 20 claims were caught by a
+  readable answer, no answer was unreadable, 20 of 22 harmless sentences passed (bar 20), but only 7 of 10 harmless longer drafts
+  (bar 9). Descriptions of a process step by step are still sometimes read as acts. The answer for a draft much longer than the
+  130 words measured can still reach the output limit. The word rule in production missed all 20 claims of the same set.
 - TO1-KNOWLEDGE-1: the organization's approved Knowledge does not say what its agents can produce or whom it serves, so a
   specific commercial text may still be thin. New records are a Director decision; no data access is widened.
 - TO1-UNPLANNED-1: outside a plan the check knows only the words the person wrote to the agent, and the person words a new request.
@@ -47,11 +50,11 @@ of the review writer, because an acceptance now refuses more than before. No sec
 - Phase: TASK-OUTPUT-1
 - Owner: `apps/dashboard/src/features/agent-draft-check/` with `apps/dashboard/src/features/heby-runtime/response-validator.ts`
 - Reached state: IMPLEMENTED
-- Implementation commit: db9322c1
+- Implementation commit: bf00e0c9
 - Verification level: V3 — a new external model call, a changed safety rule and a changed acceptance authority need the full suite
-- Verification evidence: the full suite ran once on db9322c1 in six isolated copies, 1213 files: 1207 passed, 6 failed, every copy clean afterwards. None is a regression. Three need a newer Node than the local one and pass on Node 25 (ci-quality-gates-1/defended-suite-run, live-map-experience/bite-proofs, tb1-trust-boundary/bite-proofs). plan-step-idempotency-1/bite-proofs is PRE-EXISTING: B1 fails with the same message on the unchanged da5c5566. r3w-flow/ambient-database-safety is BLOCKED: it needs a local database that is not running here, and does not count as passed. task-output-1/bite-proofs expected the wrong message for B6; corrected in the test only, and all six mutations bite. 84 labelled Turkish and English sentences, eslint, tsc and the production build are clean
+- Verification evidence: bf00e0c9 (the enforced answer shape) was checked by 169 suites that name the changed modules, all passing (ci-quality-gates-1/defended-suite-run needs Node 25), all seven mutations bite, and eslint, tsc and the production build are clean. The full suite was NOT repeated on bf00e0c9; it is due on the commit that will be released. Before that commit, the full suite ran once on db9322c1 in six isolated copies, 1213 files: 1207 passed, 6 failed, every copy clean afterwards. None is a regression. Three need a newer Node than the local one and pass on Node 25 (ci-quality-gates-1/defended-suite-run, live-map-experience/bite-proofs, tb1-trust-boundary/bite-proofs). plan-step-idempotency-1/bite-proofs is PRE-EXISTING: B1 fails with the same message on the unchanged da5c5566. r3w-flow/ambient-database-safety is BLOCKED: it needs a local database that is not running here, and does not count as passed. task-output-1/bite-proofs expected the wrong message for B6; corrected in the test only, and all six mutations bite. 84 labelled Turkish and English sentences, eslint, tsc and the production build are clean
 - Test environment: local macOS, Node 20, a throwaway PostgreSQL 18 cluster, a stubbed provider; no model call and no production access
 - Deployment evidence: N/A
 - Production acceptance evidence: N/A
 - Deferred risks: TO1-MEASURE-1 (BLOCKED); TO1-KNOWLEDGE-1 (BLOCKED); TO1-UNPLANNED-1 (DEFERRED); TO1-CONTENT-1 (DEFERRED)
-- Director approvals: the plan with its conditions and local development, 2026-12-29. The paid measurement (60 items, at most 0.20 USD), 2026-12-29. Merge, release and TEST-3 are not approved.
+- Director approvals: the plan with its conditions and local development, 2026-12-29. The paid measurement (60 items, at most 0.20 USD), 2026-12-29. The correction and a second measurement (at most 60 requests and 0.20 USD), 2026-12-29. Merge, release and TEST-3 are not approved.
