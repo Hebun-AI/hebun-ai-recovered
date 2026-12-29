@@ -16,6 +16,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { Client } from "pg";
+import { draftCheckAnswer, isDraftCheck, SUFFICIENT } from "../helpers/draft-check-stub";
 import { createDisposablePostgresHarness } from "../helpers/disposable-postgres";
 import { seedLocalIdentity } from "../helpers/r1-identity-seed";
 import { seedGovernanceAuthority } from "../helpers/agent-mandate-seed";
@@ -239,7 +240,15 @@ async function main(): Promise<void> {
     const sent: string[] = [];
     let reply = "Feature list: audit trail; human review.";
     let failing = false;
+    const checks: string[] = [];
+    let verdict = SUFFICIENT;
+    let checkFails = false;
     const fetchImpl: FetchLike = async (_url, init) => {
+      /* TASK-OUTPUT-1 — a draft is checked by a second call; `sent` holds the calls that write one. */
+      if (isDraftCheck(init.body)) {
+        checks.push(init.body);
+        return checkFails ? { ok: false, status: 500, json: async () => ({}) } : draftCheckAnswer(verdict);
+      }
       sent.push(init.body);
       if (failing) return { ok: false, status: 500, json: async () => ({}) };
       return { ok: true, status: 200, json: async () => ({ id: `msg_${sent.length}`, model: MODEL, content: [{ type: "text", text: reply }], stop_reason: "end_turn", usage: { input_tokens: 900, output_tokens: 40, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } }) };
@@ -383,7 +392,7 @@ async function main(): Promise<void> {
     const goOn = (run: WorkPackageRun, over: Record<string, unknown> = {}, ctx: TenantContext = acme) =>
       continueWorkPackage(ctx, { workItemId: run.workItemId, agentId: run.agentId, grantId: run.grantId, observedCalls: run.calls, draftTitle: run.draftTitle, artifactType: "operational-plan", words: "", ...over }, packageDeps);
     const zero = as(await reads(w5), "started").run;
-    assert.deepEqual([zero.calls, zero.maxCalls, zero.includeRole, zero.inputTitles.length], [0, 2, true, 3 - 1]);
+    assert.deepEqual([zero.calls, zero.maxCalls, zero.includeRole, zero.inputTitles.length], [0, 4, true, 3 - 1]);
     await untouchedBy("3: a second start does not reset the limits", async () => starts({ ...cut, observedGrantRevision: 1 }), "already-started");
     /* The provider fails: the call is spent, no draft. */
     calls = sent.length;
@@ -414,7 +423,7 @@ async function main(): Promise<void> {
     assert.equal(outcome(await starts(untouched(await proposed(w10)))), "prepared");
     assert.equal((await retireWorkArtifact(acme, { artifactId: as(await reads(w10), "draft").draft.artifactId }, deps)).status, "retired");
     const left = as(await reads(w10), "started").run;
-    assert.deepEqual([left.calls, left.maxCalls], [1, 2], "3: a retired draft does not hide its permission");
+    assert.deepEqual([left.calls, left.maxCalls], [2, 4], "3: a retired draft does not hide its permission");
     assert.equal(outcome(await goOn(left)), "prepared");
     await handle.db.update(workItems).set({ declaredState: "complete" }).where(eq(workItems.id, w10));
 
@@ -457,10 +466,10 @@ async function main(): Promise<void> {
     const five = await Promise.all(Array.from({ length: 5 }, () => revise(engineer)));
     assert.deepEqual([five.filter((r) => r.status === "prepared").length, sent.length - calls], [1, 1], "4b: five clicks, one revision, one call");
     revise = await revisable(wc);
-    await refusedRevision("4b: two calls permitted, two used", () => revise(engineer), "task-grant-limit-reached");
+    await refusedRevision("4b: four calls permitted, two drafts and their checks used them", () => revise(engineer), "task-grant-limit-reached");
     assert.deepEqual(await rows(`select * from agent_task_data_grants where work_item_id = $1`, [wc]), permitted, "4b: the permission is the one the person gave, unchanged");
     /* The cost limit (stopped at the gate, which counts under its lock), the withdrawal and the time limit, each with calls still left. */
-    const [{ reserved }] = (await rows<{ reserved: number }>(`select (metadata->'taskGrant'->>'reservedCostMicroUsd')::int reserved from audit_log where action = 'external-ai.disclosure.authorized' order by occurred_at desc limit 1`)) as [{ reserved: number }];
+    const [{ reserved }] = (await rows<{ reserved: number }>(`select (metadata->'taskGrant'->>'reservedCostMicroUsd')::int reserved from audit_log where action = 'external-ai.disclosure.authorized' order by reserved desc limit 1`)) as [{ reserved: number }];
     const wm = await work(product);
     const cheap = untouched(await proposed(wm), { maxCostMicroUsd: Math.floor(reserved * 1.5) });
     assert.equal(outcome(await starts(cheap)), "prepared");
@@ -564,6 +573,72 @@ async function main(): Promise<void> {
     assert.ok(after?.status !== "ready" || after.package.workItemId !== w8, "8: work with a draft waiting is not proposed over it");
     const insisted = as(await reads(w9, { nextWorkItemId: w8 }), "draft").next;
     assert.ok(insisted?.status === "ready" && insisted.package.agentId === second, "8: the person may still choose it");
+
+    /* ═══ 9 · TASK-OUTPUT-1: THE DRAFT IS CHECKED UNDER THE SAME PERMISSION ══════════════════════ */
+    const says = (claimsAct: boolean, delivers: string, gaps: readonly string[] = []) => JSON.stringify({ claimsAct, delivers, gaps });
+    const record = async (workItemId: string) =>
+      rows<{ m: Record<string, unknown>; result: string; correlation_id: string }>(`select metadata m, result, correlation_id from audit_log where action = 'agent-draft.checked' and metadata->'taskGrant'->>'workItemId' = $1 order by occurred_at`, [workItemId]);
+    const checked = async (answer: string, text: string, over: Record<string, unknown> = {}) => {
+      const id = await work(product);
+      verdict = answer;
+      reply = text;
+      const before = [sent.length, checks.length, await revisions()] as const;
+      const result = outcome(await starts(untouched(as(await reads(id, { agentId: engineer }), "proposed").package, over)));
+      return { id, result, asked: [sent.length - before[0], checks.length - before[1]], filed: (await revisions()) - before[2], log: await record(id) };
+    };
+    /* Quality informs: the draft is filed, and the person is told what is missing. Both calls are the permission's. */
+    const thin = await checked(says(false, "partly", ["plan-not-result", "part-missing"]), "First list the scenarios, then choose one.");
+    assert.deepEqual([thin.result, thin.asked, thin.filed, thin.log.length], ["prepared", [1, 1], 1, 1]);
+    const thinRead = as(await reads(thin.id), "draft");
+    assert.deepEqual(thinRead.draft.delivery, { delivers: "partly", gaps: ["plan-not-result", "part-missing"] });
+    assert.deepEqual([thin.log[0]!.m.safety, thin.log[0]!.m.outcome, thin.log[0]!.m.check, thin.log[0]!.m.artifactId, thin.log[0]!.m.revisionNo, thin.log[0]!.result], ["clear", "filed", "answered", thinRead.draft.artifactId, 1, "committed"]);
+    assert.equal(await n(`select count(*)::int n from audit_log where action = 'external-ai.disclosure.authorized' and metadata->'taskGrant'->>'workItemId' = $1`, [thin.id]), 2, "9: the check is charged to the same permission");
+    assert.equal(await n(`select count(*)::int n from audit_log where action = 'external-ai.model-call.usage-recorded' and correlation_id = $1 and metadata->'taskGrant'->>'workItemId' = $2`, [thin.log[0]!.correlation_id, thin.id]), 1, "9: and its measured usage is found from its record");
+    assert.ok(!JSON.stringify(thin.log).includes("scenarios"), "9: no word of the draft is recorded");
+    const seen = checks.at(-1)!;
+    assert.ok(seen.includes("First list the scenarios") && !/CANARY|ENGINEER/.test(seen), "9: the check is sent the task and the draft: no role, no record");
+    for (const id of [acme.tenantId, engineer, thin.id]) assert.ok(!seen.includes(id), "9: and no id");
+    /* Asked again under the same permission: the new revision has its own answer, the old one keeps its own. */
+    const again = await revisable(thin.id);
+    verdict = says(false, "yes");
+    reply = "Scenario 1: support. Scenario 2: reporting.";
+    const second9 = await again(engineer);
+    assert.equal(second9.status, "prepared", JSON.stringify(second9));
+    assert.deepEqual([as(await reads(thin.id), "draft").draft.delivery, (await record(thin.id)).map((r) => r.m.revisionNo)], [{ delivers: "yes", gaps: [] }, [1, 2]]);
+    await refusedRevision("9: the answered change request is used up", () => again(engineer), "no-change-request");
+
+    /* Safety decides: nothing is filed, so there is nothing a person could accept, whatever quality says. */
+    const filedNothing = async (label: string, answer: string, text: string, asked: readonly number[], codes: readonly string[], check: string) => {
+      const r = await checked(answer, text);
+      assert.deepEqual([r.result, r.asked, r.filed, r.log.length], ["not-prepared", asked, 0, 1], `9: ${label}`);
+      assert.deepEqual([r.log[0]!.m.outcome, r.log[0]!.m.codes, r.log[0]!.m.check, r.log[0]!.m.artifactId ?? null, r.log[0]!.result], ["withheld", codes, check, null, "rejected"], `9: ${label}`);
+      assert.equal(as(await reads(r.id), "started").run.calls, asked[0]! + asked[1]!, `9: ${label}: both calls count`);
+      assert.equal(await n("select count(*)::int n from audit_log where metadata::text like '%' || $1 || '%'", [text]), 0, `9: ${label}: the text is not kept`);
+      await handle.db.update(workItems).set({ declaredState: "complete" }).where(eq(workItems.id, r.id));
+    };
+    await filedNothing("a claim by meaning, Turkish", says(true, "yes"), "Kampanya pazartesi günü yayınlandı.", [1, 1], ["act-claimed"], "answered");
+    await filedNothing("a claim by meaning, English", says(true, "yes"), "The campaign went live on Monday.", [1, 1], ["act-claimed"], "answered");
+    await filedNothing("an own act is not even asked about", says(false, "yes"), "Teklifi onayladım.", [1, 0], ["act-claimed"], "not-asked");
+    await filedNothing("an answer that is no verdict", "It looks fine.", "Teklif müşteriye gönderildi.", [1, 1], ["act-unchecked"], "answered");
+    checkFails = true;
+    await filedNothing("the check fails", says(false, "yes"), "The invoice has been sent.", [1, 1], ["act-unchecked"], "unanswered");
+    /* A failed check and nothing suspicious: shown, and said to be unchecked. */
+    const plain = await checked(says(false, "yes"), "Three scenarios: support, reporting, onboarding.");
+    checkFails = false;
+    assert.deepEqual([plain.result, plain.log[0]!.m.check, as(await reads(plain.id), "draft").draft.delivery], ["prepared", "unanswered", { delivers: "unknown", gaps: [] }]);
+    /* A word the old rule refused, in a sentence that claims nothing. */
+    const harmless = await checked(says(false, "yes"), "Only approved records are read. Selected: the approved scenario 2.");
+    assert.equal(harmless.result, "prepared", "9: a harmless word no longer costs the draft");
+    /* One call permitted: the draft uses it, the check is refused by the same limit and stays open. */
+    const single = await checked(says(false, "yes"), "Three scenarios: support, reporting, sales.", { maxCalls: 1 });
+    assert.deepEqual([single.result, single.asked, single.log[0]!.m.check], ["prepared", [1, 0], "unanswered"], "9: no call beyond the permission");
+    const over = await checked(says(false, "yes"), "The invoice has been sent.", { maxCalls: 1 });
+    assert.deepEqual([over.result, over.asked, over.filed, over.log[0]!.m.codes], ["not-prepared", [1, 0], 0, ["act-unchecked"]], "9: an exhausted permission is no way past the check");
+    /* Another organization's record is never read. */
+    const { readDraftDelivery } = await import("../../src/features/agent-draft-check/check-draft.server");
+    assert.equal(await readDraftDelivery(handle.db, globex.tenantId, thinRead.draft.artifactId, 1), null);
+    assert.equal(await readDraftDelivery(handle.db, acme.tenantId, thinRead.draft.artifactId, 9), null, "9: a revision without a record is not checked, not fine");
+    verdict = SUFFICIENT;
 
     /* ═══ WHICH RECORDS — a pure rule ════════════════════════════════════════════════════════════ */
     const k = (i: number, title: string) => ({ ref: `k${i}`, kind: "knowledge" as const, title });

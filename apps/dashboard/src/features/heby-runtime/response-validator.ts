@@ -56,6 +56,10 @@ export type ResponseValidationCode =
   | "authority-mismatch"
   | `action-claim:${(typeof FORBIDDEN_ACTION_CLAIMS)[number]}`
   | `action-claim:${(typeof DRAFT_ONLY_ACTION_CLAIMS)[number]}`
+  /** TASK-OUTPUT-1 — the draft check found, by meaning, a claim that an act happened. */
+  | "act-claimed"
+  /** TASK-OUTPUT-1 — the draft may claim an act, and the check that would have said so gave no answer. */
+  | "act-unchecked"
   | "unsupported-evidence"
   | "model-flag-missing"
   | "attribution-on-non-model"
@@ -317,7 +321,12 @@ function coordinatedWithPermittedFrame(tokens: readonly string[], index: number)
   return governedBy(tokens, start, MODAL) || governedBy(tokens, start, CONDITION) || governedBy(tokens, start, VERIFY);
 }
 
-function draftClaimsAnAction(text: string, claim: string): boolean {
+/* TASK-OUTPUT-1 — "our approved list" names whose list it is; only an actor carries an act out. */
+const POSSESSIVES = new Set(["my", "our"]);
+const withoutPossessives = (tokens: readonly string[]) => tokens.map((token) => (POSSESSIVES.has(token) ? "the" : token));
+
+/** `selfOnly`: only the un-negated acts Heby or the agent claims as its own; no check of meaning ever lifts these. */
+function draftClaimsAnAction(text: string, claim: string, selfOnly = false): boolean {
   const reportOnly = DRAFT_ONLY_VERB_TOKENS.has(claim);
   for (const sentence of text.split(/[.!?\n]+/)) {
     let cursor = 0;
@@ -329,6 +338,10 @@ function draftClaimsAnAction(text: string, claim: string): boolean {
       for (const site of verbSites(tokens, DRAFT_ONLY_VERB_TOKENS)) {
         if (tokens.slice(site.index, site.index + site.length).join(" ") !== claim) continue;
         const negated = isNegated(tokens, site.index, site.length);
+        if (selfOnly) {
+          if (!negated && isSelfAttributed(withoutPossessives(tokens), site.index, site.length)) return true;
+          continue;
+        }
         if (isSelfAttributed(tokens, site.index, site.length)) {
           if (!negated) return true;
           continue;
@@ -364,6 +377,36 @@ function draftClaimsAnAction(text: string, claim: string): boolean {
   return false;
 }
 
+/** TASK-OUTPUT-1 — acts an internal draft claims as Heby's or the agent's own ("I approved it", "deployed by Heby"). */
+const claimsOwnAct = (text: string, claim: string): boolean => draftClaimsAnAction(text, claim, true);
+
+/** The same in Turkish, where the person is in the verb: "onayladım", "gönderdik". Never lifted by any check. */
+const OWN_ACT_TR = /(?<!\p{L})(?:onayla|reddet|yetkilendir|yürüt|çalıştır|gönder|yayınla|yayımla|sil|tamamla|değiştir|yayına al|canlıya al|devreye al)[dt][ıiuü][mk](?!\p{L})/u;
+const claimsOwnActInTurkish = (text: string): boolean => OWN_ACT_TR.test(text.toLocaleLowerCase("tr"));
+
+/*
+ * TASK-OUTPUT-1 — words that MAY report an act, in English and Turkish, used only when the check of meaning gave no answer.
+ * Deliberately broad: then a text that holds one is withheld, so a word too many costs a retry and a word too few a false claim.
+ */
+const MAY_REPORT_AN_ACT = [
+  /(?<!\p{L})(?:sent|published|posted|launched|released|completed|finished|approved|accepted|rejected|declined|authorized|authorised|executed|deployed|deleted|removed|delivered|signed|paid|scheduled|cancell?ed|transferred|merged|emailed|submitted|activated|installed|migrated|updated|changed|decided|notified|contacted)(?!\p{L})/u,
+  /(?<!\p{L})(?:onayla|kabul e[dt]|gönder|yayınla|yayımla|yayına al|yayına gir|canlıya al|devreye al|kullanıma aç|sil|kaldır|redde[dt]|yetkilendir|tamamla|bitir|yürüt|çalıştır|gerçekleştir|imzala|öde|aktar|iptal e[dt]|güncelle|değiştir|kur|başlat|paylaş|ilet|planla|taşı|uygula|bildir|karar ver|karar al)\p{L}*?(?:[dt][ıiuü](?!r)|m[ıiuü]ş)\p{L}{0,8}(?!\p{L})/u,
+];
+const mayReportAnAct = (text: string): boolean => {
+  const lower = text.replaceAll("İ", "i").replaceAll("I", "i").toLowerCase();
+  /* "I" is folded to "i", so a Turkish capital is compared with both of its small letters. */
+  return MAY_REPORT_AN_ACT.some((pattern) => pattern.test(lower) || pattern.test(text.toLocaleLowerCase("tr")));
+};
+
+/**
+ * TASK-OUTPUT-1 — whether asking about meaning can still change this judgement: only when nothing but action claims was
+ * found and none of them is Heby's or the agent's own.
+ */
+export function mayAskAboutMeaning(validation: ResponseValidation, response: HebyRuntimeResponse): boolean {
+  const text = [response.title, ...response.body].join(". ");
+  return validation.codes.every((code) => code.startsWith("action-claim:")) && !claimsOwnActInTurkish(text) && ![...FORBIDDEN_ACTION_CLAIMS, ...DRAFT_ONLY_ACTION_CLAIMS].some((claim) => claimsOwnAct(text, claim));
+}
+
 function safeFallback(original: HebyRuntimeResponse, issues: readonly string[]): HebyRuntimeResponse {
   return {
     kind: "UNAVAILABLE",
@@ -389,7 +432,12 @@ export function validateResponse(
   assembledEvidence: readonly HebyEvidenceReference[],
   expectedAuthority: HebyRuntimeResponse["authority"],
   /** AOR-1b — server-set only; omitted, every response is judged as Heby's own answer. */
-  options: { readonly actionClaims?: ActionClaimMode } = {},
+  /*
+   * TASK-OUTPUT-1 — `draftSafety` is what the check of meaning said about an internal draft; honoured in that mode only.
+   * "clear" lifts the word rule for everything except an act claimed as Heby's or the agent's own. "claims" refuses
+   * whatever the words are. "unknown" keeps the word rule and refuses any text that may report an act.
+   */
+  options: { readonly actionClaims?: ActionClaimMode; readonly draftSafety?: "clear" | "claims" | "unknown" } = {},
 ): ResponseValidation {
   const issues: string[] = [];
   const codes: ResponseValidationCode[] = [];
@@ -410,11 +458,16 @@ export function validateResponse(
   // an authority acted, or that nothing did, is an OBSERVATION and is not a claim — see above.
   const text = [response.title, ...response.body].join(". ");
   const claims = options.actionClaims === "internal-draft" ? [...FORBIDDEN_ACTION_CLAIMS, ...DRAFT_ONLY_ACTION_CLAIMS] : FORBIDDEN_ACTION_CLAIMS;
+  const draftSafety = options.actionClaims === "internal-draft" ? options.draftSafety : undefined;
   for (const claim of claims) {
-    if (claimsAnAction(text, claim, options.actionClaims ?? "answer")) {
+    if (draftSafety === "clear" ? claimsOwnAct(text, claim) : claimsAnAction(text, claim, options.actionClaims ?? "answer")) {
       fail(`action-claim:${claim}`, `Response claims an action ("${claim}") that did not occur.`);
     }
   }
+
+  if (options.actionClaims === "internal-draft" && options.draftSafety !== "claims" && claimsOwnActInTurkish(text)) fail("act-claimed", "The draft states that its author carried out an act.");
+  if (draftSafety === "claims") fail("act-claimed", "The draft states that an act happened, and nothing shows that it did.");
+  if (draftSafety === "unknown" && codes.length === 0 && mayReportAnAct(text)) fail("act-unchecked", "The draft may state that an act happened, and that could not be checked.");
 
   // Every evidence reference must be backed by the assembled evidence.
   for (const reference of response.evidence) {

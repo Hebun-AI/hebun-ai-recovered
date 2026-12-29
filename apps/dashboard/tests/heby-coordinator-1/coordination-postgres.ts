@@ -16,6 +16,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { Client } from "pg";
+import { draftCheckAnswer, isDraftCheck } from "../helpers/draft-check-stub";
 import { createDisposablePostgresHarness } from "../helpers/disposable-postgres";
 import { seedLocalIdentity } from "../helpers/r1-identity-seed";
 import { seedGovernanceAuthority } from "../helpers/agent-mandate-seed";
@@ -28,7 +29,7 @@ import type { ModelGenerationRequest } from "../../src/features/heby-runtime/con
 import { createDurableConversationRepository } from "../../src/features/heby-conversation/durable-conversation-repository.server";
 import { resolveWorkArtifactSource } from "../../src/features/work-artifacts/work-artifact-evidence.server";
 import { reviseWorkArtifact } from "../../src/features/work-artifacts/write-work-artifacts.server";
-import { acceptArtifactRevision } from "../../src/features/work-artifact-review/review-revision.server";
+import { acceptArtifactRevision, requestArtifactRevisionChanges } from "../../src/features/work-artifact-review/review-revision.server";
 import { createDurableAgentIdentity } from "../../src/features/agent-identity/create-durable-agent-identity.server";
 import { establishAgentMandateWithResponsibility } from "../../src/features/agent-mandate/establish-agent-mandate.server";
 import { recordWorkDomain } from "../../src/features/work-domain/write-work-domain.server";
@@ -36,7 +37,7 @@ import { proposeRecordWorkAction } from "../../src/features/heby-action-inlet/re
 import { approveActionRequest } from "../../src/features/action-authorization/decide-action-request.server";
 import { executeRecordWork } from "../../src/features/governed-internal-action/execute-record-work.server";
 import { declareWorkEvidenceReference } from "../../src/features/organizational-work/write-work.server";
-import { type AssignWorkDraftDeps } from "../../src/features/agent-work/assign-work-draft.server";
+import { reviseWorkDraft, type AssignWorkDraftDeps } from "../../src/features/agent-work/assign-work-draft.server";
 import { admitAiDispatch } from "../../src/features/ai-dispatch-cap/ai-dispatch-safety-cap.server";
 import { checkTenantIdentityAddresses } from "../../src/features/auth-runtime/identity-address-guard.server";
 import { recordExternalAiDisclosureDecision } from "../../src/features/governance-audit/external-ai-disclosure-audit.server";
@@ -52,7 +53,7 @@ import { eq } from "drizzle-orm";
 import { withdrawTaskData } from "../../src/features/agent-task-grant/agent-task-grant.server";
 import { workItems } from "../../src/db/schema/work-item";
 import { continueWorkPackage, readWorkPackage, startWorkPackage, type ReadWorkPackageInput, type StartWorkPackageInput, type WorkPackageDeps } from "../../src/features/agent-work-package/work-package.server";
-import { PACKAGE_DEFAULTS, PACKAGE_INSTRUCTION, PACKAGE_REASONS, type StartWorkPackageResult, type WorkPackage, type WorkPackageRead } from "../../src/features/agent-work-package/contracts";
+import { PACKAGE_DEFAULTS, PLANNED_PACKAGE_INSTRUCTION, PACKAGE_REASONS, type StartWorkPackageResult, type WorkPackage, type WorkPackageRead } from "../../src/features/agent-work-package/contracts";
 import { approveCoordinationPlan, listCoordinationPlans, proposeCoordinationPlan, readCoordinationPlan, reviewCoordinationPlan, type ApprovePlanInput, type CoordinationDeps } from "../../src/features/heby-coordination/coordination-plan.server";
 import type { ApprovePlanResult, PlanReview, PlanReviewResult } from "../../src/features/heby-coordination/contracts";
 import { appendProcessorAttestation, parseAttestationRecord } from "../../scripts/lib/processor-attestation";
@@ -237,6 +238,8 @@ async function main(): Promise<void> {
     let reply = "Feature list: audit trail; human review.";
     let failing = false;
     const fetchImpl: FetchLike = async (_url, init) => {
+      /* TASK-OUTPUT-1 — a draft is checked by a second call; `sent` holds the calls that write one. */
+      if (isDraftCheck(init.body)) return draftCheckAnswer();
       sent.push(init.body);
       if (failing) return { ok: false, status: 500, json: async () => ({}) };
       return { ok: true, status: 200, json: async () => ({ id: `msg_${sent.length}`, model: MODEL, content: [{ type: "text", text: reply }], stop_reason: "end_turn", usage: { input_tokens: 900, output_tokens: 40, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } }) };
@@ -401,7 +404,7 @@ async function main(): Promise<void> {
     const says = (index: number, order: string, name: string) => {
       const body = sent.at(-1)!;
       assert.ok(body.includes(THREE[index]!.title) && body.includes(order), `3: ${name} is told its task`);
-      assert.ok(body.includes(`CANARY-ROLE-${name}`) && body.includes(PACKAGE_INSTRUCTION.slice(0, 60)));
+      assert.ok(body.includes(`CANARY-ROLE-${name}`) && body.includes(PLANNED_PACKAGE_INSTRUCTION.slice(0, 60)) && (index === 1) !== body.includes("FINISHED RESULT of one task"));
       assert.ok(!body.includes("GOAL-WORDS"), "3: the goal itself does not go to an agent");
     };
     says(0, "PLAN-ORDER-ONE", "ENGINEER");
@@ -494,6 +497,14 @@ async function main(): Promise<void> {
     const own = as(await reads(resumed.steps[0]!.workItemId), "draft");
     assert.ok(own.next?.status === "ready" && own.next.package.workItemId === resumed.steps[1]!.workItemId, "5: the next task is this plan's");
     assert.deepEqual(own.next.works.map((w) => w.workItemId), resumed.steps.slice(1).map((s) => s.workItemId), "5: and no other work is offered in it");
+    /* TASK-OUTPUT-1 — a revision is still measured by its task: the plan's words go with the person's, and it is asked for the finished result. */
+    assert.equal((await declareWorkEvidenceReference(acme, { workItemId: own.workItemId, referent: { kind: "work-artifact", referentId: own.draft.artifactId } }, deps)).status, "recorded");
+    const changes = await requestArtifactRevisionChanges(acme, { artifactId: own.draft.artifactId, revisionId: own.draft.revisionId, justification: "GOVERNANCE-REASON name each feature on its own line." }, deps);
+    assert.ok(changes.status === "reviewed", JSON.stringify(changes));
+    const revised = await reviseWorkDraft({ workItemId: own.workItemId, artifactId: own.draft.artifactId, agentId: engineer, prompt: "OWN-WORDS shorter.", expectedRevisionNo: own.draft.revisionNo, reviewBasisDecisionId: changes.decisionId }, depsFor(acme));
+    assert.equal(revised.status, "prepared", JSON.stringify(revised));
+    const revisedFrom = sent.at(-1)!;
+    assert.ok(["PLAN-ORDER-ONE", "OWN-WORDS", "FINISHED RESULT of one task"].every((words) => revisedFrom.includes(words)) && !revisedFrom.includes("GOVERNANCE-REASON"), "5: the task, the person's words, and never the recorded reason");
     /* A later task was started out of order: it is shown as started, not offered a second time. */
     const jump = as(await reads(resumed.steps[2]!.workItemId), "proposed").package;
     assert.deepEqual(jump.task?.missing, [THREE[1]!.title], "5: a draft it should read is not there, and that is said");

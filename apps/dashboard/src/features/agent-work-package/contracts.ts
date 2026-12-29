@@ -7,11 +7,13 @@
  * same writer and the same assignment a person reaches by hand, which check everything again.
  */
 import type { TaskGrantCandidate, TaskGrantRunRefusal, TaskGrantWriteRefusal } from "@/features/agent-task-grant/contracts";
+import type { DraftDeliveryView } from "@/features/agent-draft-check/contracts";
 import type { AssignWorkDraftRefusal, AssignWorkDraftResult, WorkDraftView } from "@/features/agent-work/assign-work-draft.server";
 import type { AgentWorkRole } from "@/features/agent-work/capabilities";
 import type { ContentDestination, WorkArtifactType } from "@/features/work-artifacts/contracts";
 
-export const PACKAGE_DEFAULTS = Object.freeze({ hours: 8, maxCalls: 2, maxCostMicroUsd: 250_000, artifactType: "operational-plan" as WorkArtifactType });
+/** TASK-OUTPUT-1 — four calls: each draft is written with one and checked with one, so a draft and one more try fit. */
+export const PACKAGE_DEFAULTS = Object.freeze({ hours: 8, maxCalls: 4, maxCostMicroUsd: 250_000, artifactType: "operational-plan" as WorkArtifactType });
 
 /**
  * What the agent is asked, in Hebun's own fixed words. It takes no argument ON PURPOSE: an instruction leaves for the
@@ -24,6 +26,15 @@ export const PACKAGE_INSTRUCTION =
   "Where they do not cover something, say what is missing instead of guessing. Keep the whole draft under 350 words, so " +
   "it is complete and can be reviewed in one sitting, and end with the questions the next step needs answered.";
 
+/**
+ * TASK-OUTPUT-1. The same for a task of an approved plan. The task names its result, so the agent is told to deliver that,
+ * and not to end with questions for a next step: in TEST-2 an agent told so described the work instead of doing it.
+ */
+export const PLANNED_PACKAGE_INSTRUCTION =
+  "Do the task below and write its finished result, not a plan for making it. Use the records you were given. Where they " +
+  "do not cover something, name that in one line instead of guessing, and still deliver the rest. Keep the whole draft " +
+  "under 350 words, so it is complete and can be reviewed in one sitting.";
+
 export const MAX_PACKAGE_WORDS = 1_500;
 
 /**
@@ -33,7 +44,7 @@ export const MAX_PACKAGE_WORDS = 1_500;
 export const plannedTaskText = (step: { readonly title: string; readonly instruction: string }): string => `Your task: ${step.title}\n${step.instruction}`;
 
 /** The whole instruction: Hebun's fixed words, then the approved plan's for this task, then the person's own. */
-export const packageInstruction = (words: string, task: string | null): string => [PACKAGE_INSTRUCTION, task ?? "", words.trim()].filter((part) => part !== "").join("\n\n");
+export const packageInstruction = (words: string, task: string | null): string => [task === null ? PACKAGE_INSTRUCTION : PLANNED_PACKAGE_INSTRUCTION, task ?? "", words.trim()].filter((part) => part !== "").join("\n\n");
 
 /** Where one work item stands, read from its drafts and permissions. */
 export type WorkStanding = "not-started" | "started" | "draft" | "done" | "closed";
@@ -56,6 +67,8 @@ export const PACKAGE_REASONS = Object.freeze({
   start: "Reason prepared by Hebun, confirmed by the person who approved: this agent needs only these records for this one task.",
   accept: "Reason prepared by Hebun, confirmed by the person who approved: this exact revision was read and is accepted for the next step.",
   stop: "Reason prepared by Hebun, confirmed by the person who clicked: this permission was stopped by that person.",
+  acceptAnyway: "Reason prepared by Hebun, confirmed by the person who approved: Hebun's check found this draft does not fully deliver its task; the person read it and accepts it anyway.",
+  askAgain: "Reason prepared by Hebun, confirmed by the person who clicked: this draft does not fully deliver its task",
   end: "Reason prepared by Hebun, confirmed by the person who approved: this agent's draft was accepted, so its permission is no longer needed.",
 });
 
@@ -104,6 +117,8 @@ export interface WorkPackageRun {
 export interface WorkPackageDraft extends WorkDraftView {
   readonly revisionId: string;
   readonly content: string;
+  /** TASK-OUTPUT-1. Whether it delivers its task, as Hebun's check read it; null when no check is on record. Advice only. */
+  readonly delivery: DraftDeliveryView | null;
 }
 
 /** What would come after this draft. The draft itself is among its records only when it may travel. */

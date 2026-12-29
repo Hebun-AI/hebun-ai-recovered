@@ -23,6 +23,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { Client } from "pg";
+import { draftCheckAnswer, isDraftCheck } from "../helpers/draft-check-stub";
 import { createDisposablePostgresHarness } from "../helpers/disposable-postgres";
 import { seedLocalIdentity } from "../helpers/r1-identity-seed";
 import { seedGovernanceAuthority } from "../helpers/agent-mandate-seed";
@@ -263,6 +264,8 @@ async function main(): Promise<void> {
     /* A provider that has the request and has not answered yet. */
     let provider: Promise<void> = Promise.resolve();
     const fetchImpl: FetchLike = async (_url, init) => {
+      /* TASK-OUTPUT-1 — a draft is checked by a second call; `sent` holds the calls that write one. */
+      if (isDraftCheck(init.body)) return draftCheckAnswer();
       sent.push(init.body);
       await provider;
       return { ok: true, status: 200, json: async () => ({ id: `msg_${sent.length}`, model: MODEL, content: [{ type: "text", text: reply }], stop_reason: "end_turn", usage: { input_tokens: 900, output_tokens: 40, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } }) };
@@ -447,14 +450,16 @@ async function main(): Promise<void> {
 
     /* ═══ 5 · WHAT IS RECORDED ═══════════════════════════════════════════════════════════════════ */
     const audited = await rows<{ action: string; metadata: { taskGrant: Record<string, unknown> } }>(`select action, metadata from audit_log where metadata->'taskGrant'->>'grantId' = $1 order by occurred_at`, [g1.grantId]);
-    assert.equal(audited.length, 2, "5: the charge and the measured usage");
+    /* TASK-OUTPUT-1 — the draft and its check are two calls of the same permission, each charged and measured; then what the check said. */
+    assert.deepEqual(audited.map((r) => r.action).sort(), ["agent-draft.checked", ...Array(2).fill("external-ai.disclosure.authorized"), ...Array(2).fill("external-ai.model-call.usage-recorded")], "5: two charges, two measured usages, one check record");
+    for (const { metadata } of audited.filter((r) => r.metadata.taskGrant.reservedCostMicroUsd !== undefined)) assert.deepEqual([metadata.taskGrant.agentId, metadata.taskGrant.workItemId], [engineer, w1]);
     const charge = audited.find((r) => r.metadata.taskGrant.reservedCostMicroUsd !== undefined)!.metadata.taskGrant;
     assert.deepEqual(Object.keys(charge).sort(), ["agentId", "grantId", "reservedCostMicroUsd", "workItemId"]);
     assert.deepEqual([charge.agentId, charge.workItemId], [engineer, w1]);
     assert.equal(await n(`select count(*)::int n from audit_log where metadata::text like '%CANARY%'`), 0, "5: no audit row holds content");
     assert.equal(await n(`select count(*)::int n from decision_records where evidence::text like '%CANARY%' and subject_id = $1`, [g1.grantId]), 0, "5: nor the decision");
     const used = await readTaskGrantPanel(acme, { workItemId: w1, agentId: engineer }, grantDeps);
-    assert.ok(used.status === "read" && used.usage?.calls === 1 && used.lastCall?.inputTokens === 900 && used.lastCall.outputTokens === 40, JSON.stringify(used));
+    assert.ok(used.status === "read" && used.usage?.calls === 2 && used.lastCall?.inputTokens === 700 && used.lastCall.outputTokens === 20, JSON.stringify(used));
     assert.ok(used.usage!.reservedMicroUsd > (used.lastCall!.estimatedCostUsd ?? Infinity) * 1_000_000, "5: the reserve is above what the call cost");
 
     /* ═══ 6 · ONE AGENT, ONE WORK ITEM, ONE ORGANIZATION ═════════════════════════════════════════ */

@@ -30,6 +30,8 @@ import {
   type HebyProvenanceFacet,
   type HebySourceClass,
 } from "@/features/heby-integration";
+import type { AskUnderSameGrant } from "@/features/agent-draft-check/check-draft.server";
+import type { DraftSafety } from "@/features/agent-draft-check/contracts";
 import type { TaskGrantRef } from "@/features/agent-task-grant/contracts";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import {
@@ -50,6 +52,7 @@ import {
   assembleEvidence,
   assembleProvenance,
   buildResponse,
+  mayAskAboutMeaning,
   validateResponse,
   validateHebyPrompt,
   classifyProviderStopReason,
@@ -382,6 +385,13 @@ export interface HebyModelAnswerOptions {
    * brief is, so every other answer is judged as Heby's own words.
    */
   readonly actionClaimMode?: ActionClaimMode;
+  /*
+   * TASK-OUTPUT-1 — asks what an internal draft MEANS, once, before it is served or stored. Set by the work-artifact
+   * preparation seam alone, for a draft written under a task permission; honoured only together with `actionClaimMode`.
+   * `ask` sends one request, chosen and gated exactly as this turn's own, under this turn's own permission. The seam returns what the
+   * check said about acts; the response validator decides what follows from it.
+   */
+  readonly reviewDraft?: (draft: string, ask: AskUnderSameGrant) => Promise<DraftSafety>;
   /*
    * RA-PREP-1 — THE DATA-USE PURPOSE, when it is not assistance. Set by a server seam from its
    * capability's declaration (`AGENT_WORK_CAPABILITIES[...].dataUse.purpose`), never by a client: no
@@ -1528,9 +1538,9 @@ export async function answerHebyModelRequest(
     //    Bounded recent history (tenant-scoped, fail-closed to empty) gives the model conversational
     //    continuity — as DATA only. Evidence is re-resolved FRESH for this turn and never carried
     //    from a prior turn, and a prior assistant turn never enters the evidence set.
-    const selection: TenantModelTransportSelection = deps.selectTransport
-      ? deps.selectTransport(env)
-      : await (deps.selectTenantTransport ?? selectTenantModelTransport)(tenant, env);
+    const select = async (): Promise<TenantModelTransportSelection> =>
+      deps.selectTransport ? deps.selectTransport(env) : (deps.selectTenantTransport ?? selectTenantModelTransport)(tenant, env);
+    const selection = await select();
     const correlationId = (deps.newCorrelationId ?? defaultCorrelationId)();
     const preparedWork = report
       ? report.view.ref
@@ -1601,12 +1611,17 @@ export async function answerHebyModelRequest(
           ? (authorized) => groundingLines(resolutions, new Set(optionalClasses.filter((c) => !authorized.includes(c))))
           : undefined,
       selection,
+      selectAgain: select,
       context,
       authority,
       resolutions,
       assembled,
       deterministic,
       actionClaims: HEBY_INTENT_DESCRIPTORS[intent].prepares ? options.actionClaimMode : undefined,
+      reviewDraft: options.granted ? options.reviewDraft : undefined,
+      reviewDisclosure: options.granted
+        ? { tenantId: tenant.tenantId, actorUserId: tenant.userId, purpose: options.dataUsePurpose ?? "assistance", dataClasses: ["conversation", "work-artifact"], taskGrant: options.granted.ref }
+        : undefined,
     });
   }
 
@@ -1703,14 +1718,18 @@ async function produceAnswer(args: {
   readonly disclosure: ExternalAiDisclosureDeclaration | undefined;
   readonly projectAuthorizedEvidence: ((authorized: readonly DataClass[]) => readonly string[]) | undefined;
   readonly selection: TenantModelTransportSelection;
+  /** A live transport makes ONE call. A second request of the same turn is sent on its own, chosen by the same rule. */
+  readonly selectAgain: () => Promise<TenantModelTransportSelection>;
   readonly context: HebyRuntimeContext;
   readonly authority: HebyAuthorityMode;
   readonly resolutions: readonly SourceResolution[];
   readonly assembled: ReturnType<typeof assembleEvidence>;
   readonly deterministic: HebyRuntimeResponse;
   readonly actionClaims: ActionClaimMode | undefined;
+  readonly reviewDraft: HebyModelAnswerOptions["reviewDraft"];
+  readonly reviewDisclosure: ExternalAiDisclosureDeclaration | undefined;
 }): Promise<ProducedAnswer> {
-  const { generate, env, modelRequest, disclosure, projectAuthorizedEvidence, selection, context, authority, resolutions, assembled, deterministic, actionClaims } = args;
+  const { generate, env, modelRequest, disclosure, projectAuthorizedEvidence, selection, selectAgain, context, authority, resolutions, assembled, deterministic, actionClaims, reviewDraft, reviewDisclosure } = args;
 
   /* P5 BYOK B4 — no transport exists for this turn: nothing is generated, nothing is sent, no fallback. */
   if (selection.byokRefusal) {
@@ -1757,7 +1776,19 @@ async function produceAnswer(args: {
     resolutions,
     transportProvenance: selection.transportProvenance ?? "fake",
   });
-  const validation = validateResponse(candidate, assembled, authority, { actionClaims });
+  let validation = validateResponse(candidate, assembled, authority, { actionClaims });
+  /* A cut or declined reply is never filed, so nothing is paid to check it; the word rule stands for it. */
+  const whole = outcome.result.stopReason !== "max_tokens" && outcome.result.stopReason !== "refusal";
+  if (reviewDraft && actionClaims && whole && mayAskAboutMeaning(validation, candidate)) {
+    const ask: AskUnderSameGrant = async (request) => {
+      const { transport, byokRefusal } = await selectAgain();
+      if (byokRefusal) return null;
+      const reviewed = await generate(request, { env, transport, disclosure: reviewDisclosure });
+      return reviewed.status === "generated" && reviewed.result.stopReason !== "max_tokens" ? reviewed.result.text : null;
+    };
+    const draftSafety = await reviewDraft(candidate.body.join("\n"), ask).catch(() => "unknown" as const);
+    validation = validateResponse(candidate, assembled, authority, { actionClaims, draftSafety });
+  }
   if (!validation.valid) {
     const withheldStop = classifyProviderStopReason(outcome.result.stopReason);
     /*

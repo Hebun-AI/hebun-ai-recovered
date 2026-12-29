@@ -198,7 +198,9 @@ assert.ok(PREPARE.includes('...(publicContent ? {} : { actionClaimMode: "interna
 const ANSWER_FLOW = code("src/features/heby-answer/model-answer.server.ts");
 assert.ok(ANSWER_FLOW.includes("actionClaims: HEBY_INTENT_DESCRIPTORS[intent].prepares ? options.actionClaimMode : undefined,"), "D6 honoured only for an intent that prepares");
 assert.ok(ANSWER_FLOW.includes("validateResponse(candidate, assembled, authority, { actionClaims })"), "D6 the model answer is validated in that mode");
-assert.equal((ANSWER_FLOW.match(/validateResponse\(/g) ?? []).length, 2, "D6 the deterministic answer keeps the default");
+/* TASK-OUTPUT-1 — a checked draft is validated a second time, in the same mode, with what the check said. */
+assert.ok(ANSWER_FLOW.includes("validateResponse(candidate, assembled, authority, { actionClaims, draftSafety })"), "D6 the verdict goes back to the validator, which decides");
+assert.equal((ANSWER_FLOW.match(/validateResponse\(/g) ?? []).length, 3, "D6 the deterministic answer keeps the default");
 const inputShape = ANSWER_FLOW.slice(ANSWER_FLOW.indexOf("export interface HebyModelAnswerInput"), ANSWER_FLOW.indexOf("}", ANSWER_FLOW.indexOf("export interface HebyModelAnswerInput")));
 assert.doesNotMatch(inputShape, /actionClaim/, "D6 the client-suppliable input carries no mode");
 const setters = execSync(`grep -rlE '"internal-draft"|actionClaimMode: ' src`, { cwd: ROOT, encoding: "utf8" }).trim().split("\n").sort();

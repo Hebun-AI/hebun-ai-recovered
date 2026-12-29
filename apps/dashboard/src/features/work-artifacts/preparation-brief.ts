@@ -89,6 +89,22 @@ const INTERNAL_DRAFT_KIND_SENTENCE: Readonly<Record<"operational-plan" | "messag
   "message-draft": "You are now preparing an INTERNAL DRAFT, a message for a person in this organization to review, not answering a question.",
 };
 
+/*
+ * TASK-OUTPUT-1 — a task of an approved plan names its result. The sentences above told the agent it was writing a plan and
+ * to describe what to do, and in TEST-2 it did exactly that instead of the work. For such a task these take their place;
+ * what may be said about the organization, and that no act may be claimed, is unchanged.
+ */
+export const FINISHED_RESULT_KIND_SENTENCE =
+  "You are now writing the FINISHED RESULT of one task, as an internal draft for a person in this organization to review. The user message names the task. Deliver the thing it asks for, complete and ready to use: the list, the comparison, the choice with its reasons, the text itself. Do not write a plan, an outline or a description of how it could be made, unless the task asks for a plan.";
+
+const finishedResultBrief = (): readonly string[] =>
+  INTERNAL_DRAFT_PREPARATION_BRIEF.map((sentence) =>
+    sentence
+      .replace("Write it as guidance for the reader to apply, never as a description", "Never present it as a description")
+      .replace(", and never present it as a record", " or as a record")
+      .replace("describe what to do, not what was done. This draft", "this draft"),
+  );
+
 export const INTERNAL_DRAFT_PREPARATION_BRIEF: readonly string[] = [
   "Your entire reply becomes the draft that a person in this organization will review, byte for byte. Return only the draft: no preamble, no explanation of the task and no commentary on the draft.",
   "For this draft, the rule to use only the GROUNDING CONTEXT applies to statements about this organization: its operations, people, customers, systems, records, decisions, history and current state. Make such a statement only when the GROUNDING CONTEXT supports it.",
@@ -153,6 +169,8 @@ export function preparationBriefFor(input: {
    * points at it joins the instruction channel, so a purpose that says "ignore the rules" changes none.
    */
   readonly agentRole?: string;
+  /** TASK-OUTPUT-1 — set by the server when an approved plan opened this work: the draft is the task's result. */
+  readonly finishedResult?: boolean;
 }): PreparationBrief | undefined {
   const brief = preparationBriefWithoutRole(input);
   if (!brief || !input.agentRole) return brief;
@@ -183,7 +201,9 @@ function preparationBriefWithoutRole(input: Parameters<typeof preparationBriefFo
      * AGENT-EXECUTION-2 — an internal draft. Instruction only: no material, so the classes the seam declares
      * (work-artifact) are unchanged, and nothing about the requester, the agent or its domain is added.
      */
-    const lines = [INTERNAL_DRAFT_KIND_SENTENCE[input.artifactType as "operational-plan" | "message-draft"], ...INTERNAL_DRAFT_PREPARATION_BRIEF];
+    const lines = input.finishedResult
+      ? [FINISHED_RESULT_KIND_SENTENCE, ...finishedResultBrief()]
+      : [INTERNAL_DRAFT_KIND_SENTENCE[input.artifactType as "operational-plan" | "message-draft"], ...INTERNAL_DRAFT_PREPARATION_BRIEF];
     const brief = hebunInstruction(lines.join(" "));
     if (!input.currentRevision) return { instruction: brief, material: [] };
     /*
