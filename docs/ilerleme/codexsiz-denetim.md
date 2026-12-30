@@ -5,7 +5,7 @@ Bridge, PR 38'in branch'i üzerinde). Eski `docs/codexsiz-denetim` ilgisiz tasar
 yayımlanmaz
 
 ## Durum
-Yerelde uygulandı. Push, PR, merge ve ASUS kurulumu yok; her biri ayrı Director onayıdır. Kural `main`'e girene **ve** açılan
+Director 2026-12-31'de bu branch'in push edilmesini ve PR açılmasını onayladı. Merge, deploy ve ASUS kurulumu yok; her biri ayrı onaydır. Kural `main`'e girene **ve** açılan
 klasör güncellenene kadar oturum eski `CLAUDE.md`'yi yükler. 2026-12-31'de denendi: `hebun-codexsiz`'den, kökten ve
 `apps/dashboard`'dan açılan yeni oturum kuralı ve üç denetçiyi yükledi; ana klasörden (`Hebun AI`) açılan yüklemedi.
 
@@ -14,6 +14,10 @@ klasör güncellenene kadar oturum eski `CLAUDE.md`'yi yükler. 2026-12-31'de de
 - Denetimi ayrı bağlamlı Claude denetçileri ve deterministik testler yapar. Geliştiren ile denetleyen ayrıdır.
 - Güvenlik ve kalite ölçütleri düşmez. Eski Codex raporları silinmez.
 - Söz tasarımı Codex beklenmeden sürer.
+- Agent otonomisi: ilk çalıştırmada onay, yetki ve başlatma ayrı olabilir; sonra agent, zamanlanmış görev ve otomasyon geçerli yetki
+  içinde kendiliğinden ilerler, dışına çıkınca durup sorar. Bilgi erişimi varsayılan olarak kısıtlıdır. Denetim ölçütleri ürün
+  vizyonunu değiştirmez. Kural: `CLAUDE.md` "Agent Otonomisi ve Bilgi Erişimi"; güvenlik ve tasarım denetçisinin ölçütü buna göre düzeltildi.
+- Bridge için ASUS doğrulama şartı korunur: PR 38, ASUS kabulünden önce birleştirilmez.
 
 ## Yapılanlar
 - Kural: `CLAUDE.md` "Bağımsız Denetim" ve "İş durumu dosyada durur"; `hebun-loop.md` adım 1, 4, 5; roadmap §20.6.
@@ -47,6 +51,8 @@ klasör güncellenene kadar oturum eski `CLAUDE.md`'yi yükler. 2026-12-31'de de
 - Denetçi `.env` dosyalarını adıyla okuyamaz (hook), ama `Read` ile bu Mac'teki başka dosyaları okuyabilir. Salt okuma, gizli
   dosyayı okuyamaz demek değildir.
 - `denetci-` adını taşımayan ajan bu kapıya girmez; denetimi o adla başlatmak kuraldır.
+- `/usr/bin/env codex`, `if codex`, `while codex`, `find -exec codex` ve takma ad; ilk dördünü `PATH`'teki ret betiği yakalar. Paketi
+  kuran `npm i -g` komutunu hiçbir katman engellemez.
 - Tırnakla bölünmüş ad (`co''dex`) veya tırnaklı yol (`"$HOME"/bin/codex`); denetçinin `[.]env` gibi bir desenle araması.
 
 **Gereksiz ret.** Süzgeç tırnak içini ve heredoc'u ayırmaz: satır başında, `;`, `|`, `(` veya ters tırnaktan sonra "codex" geçen commit
@@ -85,7 +91,7 @@ Raporların tamamı ve test çıktıları: `~/Developer/.hebun-backups/codex-kal
 İlk üç turdaki denetçilerin `Bash` aracı da vardı; salt okuma talimatla sağlandı. Tablodaki commit'ler eski branch'tedir.
 
 ## Kalan işler
-- Director: push, PR ve birleştirme. Sıra: (1) `chore/codexsiz-denetim`; (2) PR 38, yereldeki yayımlanmamış commit'leriyle
+- Director: birleştirme. Sıra: (1) `chore/codexsiz-denetim`; (2) PR 38, yereldeki yayımlanmamış commit'leriyle
   ve üstündeki `feat/bridge-codexsiz` ile; (3) Experience 2.0 tasarım belgeleri. İlk ikisi ayrı dosyalara dokunur.
 - V3 closure ve EB-ASUS-REVIEWER-ROLE-1 kapanışı PR 38'in teslimatıyla yazılır: ASUS aracı 2026-12-23'te kuruldu, EB-005'i
   `mac/claude-reviewer` inceledi. Yeni `bridge.py`'nin ASUS'a kurulması gerekmez; ret Mac'te, imzadan önce olur.

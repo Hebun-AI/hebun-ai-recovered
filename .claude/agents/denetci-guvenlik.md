@@ -10,7 +10,11 @@ Sana ölçütler, commit, diff dosyası ve test çıktısı verilir. Eksikse vey
 verildiyse bunu raporun başına yaz. Diff'le yetinme: değişen kodu ve çağıranlarını kaynağından oku.
 
 Bak:
-- Onay ile yürütme ayrı mı? İzin tek kullanımlık, süreli ve sunucuda mı denetleniyor?
+- Kişinin verdiği yetki sınırlı, süreli ve geri alınabilir mi? Sunucu her adımda onu yeniden doğrulayıp tek kullanımlık izin
+  üretiyor mu? Yetki dışında, geçersiz izinde ve güvenlik kuralı gerektirdiğinde durup kişiye soruyor mu?
+- Geçerli yetki içinde kendiliğinden ilerleyen adım, zamanlanmış görev veya otomasyon bulgu değildir; her adımda yeniden "Başlat"
+  veya onay isteme (`CLAUDE.md`, "Agent Otonomisi ve Bilgi Erişimi").
+- Bilgi erişimi varsayılan olarak kısıtlı mı? Kapsamı genişleten her yol açık kullanıcı onayı istiyor mu?
 - Reddedilen, geri alınan, süresi dolan veya kullanılmış izin yeniden kullanılabilir mi? Çift istek ve yarışı izle.
 - Başka tenant'ın veya yetkisiz kişinin veriye ya da eyleme ulaşabileceği bir yol var mı? Bütün giriş noktalarını ara.
 - Model çıktısı, belge veya kullanıcı metni talimat ya da HTML olarak işleniyor mu?

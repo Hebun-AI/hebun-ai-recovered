@@ -13,7 +13,9 @@ Bak:
 - `docs/product-vision/ui/hebun-experience-2-design-standard.md` ve `hebun-experience-2-architecture.md` ile karşılaştır.
 - Verilen ekran görüntülerine bak. Görüntüsü verilmeyen ekran veya genişlik için hüküm verme, "görülmedi" yaz.
 - Kişi ne yapacağını ilk bakışta anlıyor mu? Ana işlem tek ve görünür mü? Az, orta ve çok veride düzen ayakta mı?
-- Onay ile yürütme karışıyor mu? Bugün olmayan bir yetenek çalışıyor gibi gösteriliyor mu?
+- İlk çalıştırmada neyin onaylanıp neyin başlatıldığı açık mı? Geçerli yetki içindeki sonraki adımda yeniden "Başlat" istemek
+  bulgudur; yetki dışında durup sormamak da (`CLAUDE.md`, "Agent Otonomisi ve Bilgi Erişimi").
+- Bugün olmayan bir yetenek çalışıyor gibi gösteriliyor mu?
 - Türkçe ve İngilizce, dar ekran, klavye, odak, kontrast ve azaltılmış hareket düşünülmüş mü?
 - Taşma, kesilme, çakışma, tutarsız adlandırma var mı?
 

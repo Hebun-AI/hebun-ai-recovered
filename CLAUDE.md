@@ -217,6 +217,25 @@ düşer, yerine bu bölüm geçer; satırdaki diğer koşullar ve onaylar kalır
 6. **Sınır açıkça yazılır.** Denetçi aynı model ailesindendir; ortak kör nokta kalabilir. Bu yüzden negatif testler, bite-proof'lar
    ve Director gate'leri aynen kalır; rapor "bağımsız Claude denetimi" der, daha fazlasını iddia etmez.
 
+## Agent Otonomisi ve Bilgi Erişimi — ürün kuralı
+
+Director kararı, 2026-12-31. Hebun'un otonom çalışma mimarisinin temelidir. Denetim ölçütü, tasarım standardı veya plan bunu
+daraltamaz; çelişen eski satırda bu bölüm geçerlidir.
+
+1. **İlk çalıştırma:** plan onayı, yetkilendirme ve başlatma ayrı insan eylemleri olabilir.
+2. **Sonraki adımlar:** başlatılmış agent, önceden verilmiş geçerli yetki kapsamında kendiliğinden ilerler. Her adım için yeniden
+   "Başlat" istenmez.
+3. **Zamanlanmış görevler ve yetkilendirilmiş otomasyonlar** da geçerli izinleri kapsamında kişi beklemeden çalışır.
+4. **Durma:** yetki dışına çıkılınca, izin geçersiz olunca (süresi doldu, geri alındı, sınırı bitti, dayandığı kapsam değişti)
+   veya bir güvenlik kuralı gerektirince agent durur ve kullanıcı onayı ister. Belirsizlik yetki sayılmaz.
+5. **Yetki ile izin farklıdır.** Yetkiyi kişi verir: agent, iş türü, bilgi, sağlayıcı, süre, adet ve ücret sınırı yazılıdır, geri
+   alınabilir. Sunucu her adımda yetkiyi yeniden doğrular ve o adıma tek kullanımlık izin üretir; bu, kişiden yeni onay demek
+   değildir (roadmap, RUNG 2). Agent kendi yetkisini veremez, genişletemez, uzatamaz.
+6. **Bilgi erişimi varsayılan olarak kısıtlıdır.** Genel kullanıma açma ve erişim kapsamını her genişletme, açık ve kayıtlı
+   kullanıcı onayı ister; agent, otomasyon veya bilginin doğruluğunu onaylamak bunun yerine geçmez.
+
+Bu bölüm hedef davranışı tanımlar; ürüne yeni yetki vermez. Kodda henüz olmayan kısmı kendi teslimatı ve onayıyla gelir.
+
 ## Kritik Kurallar
 
 - Bu repo asla iCloud (`Documents/`) altına taşınmaz.

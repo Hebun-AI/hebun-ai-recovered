@@ -50,6 +50,16 @@ for (const part of [
   "Geliştiren kendi işini hiçbir zaman kabul etmez.",
 ]) assert.ok(rule.includes(part), `CLAUDE.md lost: ${part}`);
 
+/* Director, 2026-12-31: an audit criterion must not turn valid standing authority into a click for each step. */
+const autonomy = (/^## Agent Otonomisi ve Bilgi Erişimi[\s\S]*?(?=^## )/m.exec(read("CLAUDE.md"))?.[0] ?? "").replace(/\s+/g, " ");
+for (const part of [
+  "önceden verilmiş geçerli yetki kapsamında kendiliğinden ilerler.",
+  "agent durur ve kullanıcı onayı ister.",
+  "**Bilgi erişimi varsayılan olarak kısıtlıdır.**",
+]) assert.ok(autonomy.includes(part), `CLAUDE.md lost: ${part}`);
+for (const file of ["denetci-guvenlik.md", "denetci-tasarim.md"])
+  assert.ok(read(`.claude/agents/${file}`).includes('"Agent Otonomisi ve Bilgi Erişimi"'), `${file} must audit against the autonomy rule`);
+
 /* Claude Code reads only the settings.json of the folder it starts in, so apps/dashboard needs its own (measured 2026-12-31). */
 for (const [folder, up] of [[".", ""], ["apps/dashboard", "/../.."]]) {
   const settings = JSON.parse(read(`${folder}/.claude/settings.json`));
