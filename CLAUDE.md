@@ -220,7 +220,8 @@ düşer, yerine bu bölüm geçer; satırdaki diğer koşullar ve onaylar kalır
 ## Agent Otonomisi ve Bilgi Erişimi — ürün kuralı
 
 Director kararı, 2026-12-31. Hebun'un otonom çalışma mimarisinin temelidir. Denetim ölçütü, tasarım standardı veya plan bunu
-daraltamaz; çelişen eski satırda bu bölüm geçerlidir.
+daraltamaz. Çelişen eski satırda yalnızca adım başına yeniden onay veya "Başlat" isteyen kısım düşer; güvenlik sınırları, bütçe
+sınırları ve Director gate'leri aynen kalır.
 
 1. **İlk çalıştırma:** plan onayı, yetkilendirme ve başlatma ayrı insan eylemleri olabilir.
 2. **Sonraki adımlar:** başlatılmış agent, önceden verilmiş geçerli yetki kapsamında kendiliğinden ilerler. Her adım için yeniden
@@ -228,9 +229,10 @@ daraltamaz; çelişen eski satırda bu bölüm geçerlidir.
 3. **Zamanlanmış görevler ve yetkilendirilmiş otomasyonlar** da geçerli izinleri kapsamında kişi beklemeden çalışır.
 4. **Durma:** yetki dışına çıkılınca, izin geçersiz olunca (süresi doldu, geri alındı, sınırı bitti, dayandığı kapsam değişti)
    veya bir güvenlik kuralı gerektirince agent durur ve kullanıcı onayı ister. Belirsizlik yetki sayılmaz.
-5. **Yetki ile izin farklıdır.** Yetkiyi kişi verir: agent, iş türü, bilgi, sağlayıcı, süre, adet ve ücret sınırı yazılıdır, geri
-   alınabilir. Sunucu her adımda yetkiyi yeniden doğrular ve o adıma tek kullanımlık izin üretir; bu, kişiden yeni onay demek
-   değildir (roadmap, RUNG 2). Agent kendi yetkisini veremez, genişletemez, uzatamaz.
+5. **Yetki ile izin farklıdır.** Yetkiyi kişi verir; agent, iş türü ve o yetki türünün gerektirdiği sınırlar (bilgi, sağlayıcı,
+   süre, adet, ücret) yazılıdır, geri alınabilir. Sunucu her adımda yetkiyi yeniden doğrular ve o çalışmayı bir kez sayar: tek
+   kullanımlık izinle veya zamanlanmış görevde dönem başına tek çalışma kaydıyla. Bu, kişiden yeni onay demek değildir (roadmap,
+   "RUNG 2 — standing authorization"). Agent kendi yetkisini veremez, genişletemez, uzatamaz.
 6. **Bilgi erişimi varsayılan olarak kısıtlıdır.** Genel kullanıma açma ve erişim kapsamını her genişletme, açık ve kayıtlı
    kullanıcı onayı ister; agent, otomasyon veya bilginin doğruluğunu onaylamak bunun yerine geçmez.
 

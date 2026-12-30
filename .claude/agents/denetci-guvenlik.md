@@ -10,8 +10,9 @@ Sana ölçütler, commit, diff dosyası ve test çıktısı verilir. Eksikse vey
 verildiyse bunu raporun başına yaz. Diff'le yetinme: değişen kodu ve çağıranlarını kaynağından oku.
 
 Bak:
-- Kişinin verdiği yetki sınırlı, süreli ve geri alınabilir mi? Sunucu her adımda onu yeniden doğrulayıp tek kullanımlık izin
-  üretiyor mu? Yetki dışında, geçersiz izinde ve güvenlik kuralı gerektirdiğinde durup kişiye soruyor mu?
+- Kişinin verdiği yetki, türünün gerektirdiği sınırları taşıyor ve geri alınabiliyor mu? Sunucu her adımda onu yeniden doğrulayıp
+  çalışmayı bir kez mi sayıyor (tek kullanımlık izin veya dönem başına tek çalışma kaydı)? Yetki dışında, geçersiz izinde ve güvenlik kuralı gerektirdiğinde durup kişiye soruyor mu?
+- Agent kendi yetkisini verebiliyor, genişletebiliyor veya uzatabiliyor mu? Yetkiyi veren ile yürüten ayrı mı?
 - Geçerli yetki içinde kendiliğinden ilerleyen adım, zamanlanmış görev veya otomasyon bulgu değildir; her adımda yeniden "Başlat"
   veya onay isteme (`CLAUDE.md`, "Agent Otonomisi ve Bilgi Erişimi").
 - Bilgi erişimi varsayılan olarak kısıtlı mı? Kapsamı genişleten her yol açık kullanıcı onayı istiyor mu?

@@ -54,7 +54,11 @@ for (const part of [
 const autonomy = (/^## Agent Otonomisi ve Bilgi Erişimi[\s\S]*?(?=^## )/m.exec(read("CLAUDE.md"))?.[0] ?? "").replace(/\s+/g, " ");
 for (const part of [
   "önceden verilmiş geçerli yetki kapsamında kendiliğinden ilerler.",
+  "Her adım için yeniden \"Başlat\" istenmez.",
+  "güvenlik sınırları, bütçe sınırları ve Director gate'leri aynen kalır.",
   "agent durur ve kullanıcı onayı ister.",
+  "Agent kendi yetkisini veremez, genişletemez, uzatamaz.",
+  "erişim kapsamını her genişletme, açık ve kayıtlı kullanıcı onayı ister",
   "**Bilgi erişimi varsayılan olarak kısıtlıdır.**",
 ]) assert.ok(autonomy.includes(part), `CLAUDE.md lost: ${part}`);
 for (const file of ["denetci-guvenlik.md", "denetci-tasarim.md"])

@@ -85,6 +85,7 @@ Kesin engel, Codex'i bu makineden kaldırmak veya hesabını kapatmaktır; Direc
 | Kod ve güvenlik, `Bash`'siz denetçiler | 1 · `124b6f5d` | FAIL, 1 P1: testler bu commit'te tek başına koşmamıştı. Koşuldu |
 | Kod | 2 · `1ceee935` | PASS, P0 0, P1 0; test çıktısını okuyamadı |
 | Güvenlik | 2 · `1ceee935` | PASS, P0 0, P1 0; kapının kendi oturumunda reddettiğini gördü, test çıktısını okuyamadı |
+| Güvenlik, agent otonomisi ve bilgi erişimi kuralı | 1 · `1cb4635d` | PASS, P0 0, P1 0; 5 P2 (öncelik cümlesi fazla geniş, yetki koşulları zamanlanmış göreve uymuyor, iki eksik soru, belirsiz RUNG 2 atfı). Beşi düzeltildi |
 
 Raporların tamamı ve test çıktıları: `~/Developer/.hebun-backups/codex-kaldirma-20261231/claude-denetim/`.
 
