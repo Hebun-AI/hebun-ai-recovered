@@ -86,12 +86,16 @@ Kesin engel, Codex'i bu makineden kaldırmak veya hesabını kapatmaktır; Direc
 | Kod | 2 · `1ceee935` | PASS, P0 0, P1 0; test çıktısını okuyamadı |
 | Güvenlik | 2 · `1ceee935` | PASS, P0 0, P1 0; kapının kendi oturumunda reddettiğini gördü, test çıktısını okuyamadı |
 | Güvenlik, agent otonomisi ve bilgi erişimi kuralı | 1 · `1cb4635d` | PASS, P0 0, P1 0; 5 P2 (öncelik cümlesi fazla geniş, yetki koşulları zamanlanmış göreve uymuyor, iki eksik soru, belirsiz RUNG 2 atfı). Beşi düzeltildi |
+| Güvenlik, aynı kuralın düzeltilmiş hâli | 2 · `2d370e4e` | PASS, P0 0, P1 0; 3 P2 açık, aşağıda |
 
 Raporların tamamı ve test çıktıları: `~/Developer/.hebun-backups/codex-kaldirma-20261231/claude-denetim/`.
 
 İlk üç turdaki denetçilerin `Bash` aracı da vardı; salt okuma talimatla sağlandı. Tablodaki commit'ler eski branch'tedir.
 
 ## Kalan işler
+- P2, otonomi kuralı: denetçi sorusunda tek kullanımlık iznin süreli olması açık yazılsın; araştırma otomasyonunda tekil kayıt yetki
+  revizyonunu da içeriyor, kural bunu ansın; test "Belirsizlik yetki sayılmaz" ve "Sunucu her adımda yetkiyi yeniden doğrular"
+  cümlelerini ve denetçi ölçütlerinin metnini de sabitlesin.
 - Director: birleştirme. Sıra: (1) `chore/codexsiz-denetim`; (2) PR 38, yereldeki yayımlanmamış commit'leriyle
   ve üstündeki `feat/bridge-codexsiz` ile; (3) Experience 2.0 tasarım belgeleri. İlk ikisi ayrı dosyalara dokunur.
 - V3 closure ve EB-ASUS-REVIEWER-ROLE-1 kapanışı PR 38'in teslimatıyla yazılır: ASUS aracı 2026-12-23'te kuruldu, EB-005'i
