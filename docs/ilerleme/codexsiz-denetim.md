@@ -1,11 +1,13 @@
 # Codex'siz geliştirme ve bağımsız Claude denetimi
 
-Son güncelleme: 2026-12-31 · Branch'ler: `chore/codexsiz-denetim` (kurallar, `main`'den), `feat/bridge-codexsiz` (Engineering Bridge, PR 38'in
-branch'i üzerinde). Eski `docs/codexsiz-denetim` ilgisiz tasarım commit'leri de taşıyordu; yedek olarak durur, yayımlanmaz
+Son güncelleme: 2026-12-31 · Branch'ler: `chore/codexsiz-denetim` (kurallar, `main`'den), `feat/bridge-codexsiz` (Engineering
+Bridge, PR 38'in branch'i üzerinde). Eski `docs/codexsiz-denetim` ilgisiz tasarım commit'leri de taşıyordu; yedek olarak durur,
+yayımlanmaz
 
 ## Durum
-Yerelde uygulandı. Push, PR, merge ve ASUS kurulumu yok; her biri ayrı Director onayıdır. Kural `main`'e girene kadar yeni
-worktree'ler eski `CLAUDE.md`'yi yükler.
+Yerelde uygulandı. Push, PR, merge ve ASUS kurulumu yok; her biri ayrı Director onayıdır. Kural `main`'e girene **ve** açılan
+klasör güncellenene kadar oturum eski `CLAUDE.md`'yi yükler. 2026-12-31'de denendi: `hebun-codexsiz`'den, kökten ve
+`apps/dashboard`'dan açılan yeni oturum kuralı ve üç denetçiyi yükledi; ana klasörden (`Hebun AI`) açılan yüklemedi.
 
 ## Kararlar (Director, 2026-12-31)
 - Codex geliştirme, test, doğrulama ve yayın sürecinden çıktı; planlı incelemeler iptal.
@@ -42,8 +44,15 @@ worktree'ler eski `CLAUDE.md`'yi yükler.
 - Repo kökü veya `apps/dashboard` dışındaki klasörden açılan oturum; `--bare` veya hook'ları kapatan ayarla açılan oturum;
   bu dosyaları taşımayan eski branch.
 - Süre aşımına uğrayan hook Claude Code'da engellemez (sınır 10 saniye). Hatayla biten hook engeller.
-- Denetçi `Read` ile bu Mac'te okuyabildiği her dosyayı okuyabilir; salt okuma, gizli dosyayı okuyamaz demek değildir.
+- Denetçi `.env` dosyalarını adıyla okuyamaz (hook), ama `Read` ile bu Mac'teki başka dosyaları okuyabilir. Salt okuma, gizli
+  dosyayı okuyamaz demek değildir.
 - `denetci-` adını taşımayan ajan bu kapıya girmez; denetimi o adla başlatmak kuraldır.
+- Tırnakla bölünmüş ad (`co''dex`) veya tırnaklı yol (`"$HOME"/bin/codex`); denetçinin `[.]env` gibi bir desenle araması.
+
+**Gereksiz ret.** Süzgeç tırnak içini ve heredoc'u ayırmaz: satır başında, `;`, `|`, `(` veya ters tırnaktan sonra "codex" geçen commit
+mesajı, arama deseni ya da tablo da reddedilir. Metni dosyaya yazıp `git commit -F dosya` veya `rg -f dosya` kullan; bu, engeli aşmak
+sayılmaz. `command -v codex` reddedilir, `which codex` geçer.
+
 Kesin engel, Codex'i bu makineden kaldırmak veya hesabını kapatmaktır; Director kararıdır.
 
 ## Test ve denetim sonuçları
@@ -54,7 +63,10 @@ Kesin engel, Codex'i bu makineden kaldırmak veya hesabını kapatmaktır; Direc
 | `REVIEWED.sha256` | bütün dosyalar eşleşiyor |
 | `independent-audit.ts`, `closure-contract.ts`, `workflow-firewall.ts` | geçti |
 | `tsc --noEmit`, değişen dosyalarda `eslint` | geçti (`tsc` ilk koşuda bellekten çöktü, daha yüksek sınırla geçti) |
-| Tam suite, `npm run build` | koşmadı; uygulama kodu değişmedi, PR'da Director onayıyla |
+| `1ceee935` tek başına: `tsc`, `eslint`, `next build`, closure, independent-audit, firewall, watchdog | geçti, ağaç temiz |
+| Tam suite, birleşik aday `289d2bfc` (kurallar + Bridge + tasarım) | 1212 / 1212 geçti; CI listesindeki 2 dosya hariç |
+| Sonraki değişikliklere (kapı, testi, belgeler) dokunan testler, son birleşik adayda | geçti |
+| `public-content-guard`, üç branch'in bütün commit'leri | 0 bulgu |
 
 | Denetim | Tur · commit | Sonuç |
 |---|---|---|
@@ -64,6 +76,9 @@ Kesin engel, Codex'i bu makineden kaldırmak veya hesabını kapatmaktır; Direc
 | Kod | 2 · `35a5caf0`, `ffe14e64` | PASS, P0 0, P1 0 |
 | Güvenlik | 2 · `35a5caf0`, `ffe14e64` | PASS, P0 0, P1 0 |
 | Yalnız 2. tur P2 düzeltmeleri | 3 · commit yok | PASS, P0 0, P1 0 |
+| Kod ve güvenlik, `Bash`'siz denetçiler | 1 · `124b6f5d` | FAIL, 1 P1: testler bu commit'te tek başına koşmamıştı. Koşuldu |
+| Kod | 2 · `1ceee935` | PASS, P0 0, P1 0; test çıktısını okuyamadı |
+| Güvenlik | 2 · `1ceee935` | PASS, P0 0, P1 0; kapının kendi oturumunda reddettiğini gördü, test çıktısını okuyamadı |
 
 Raporların tamamı ve test çıktıları: `~/Developer/.hebun-backups/codex-kaldirma-20261231/claude-denetim/`.
 
@@ -76,9 +91,9 @@ Raporların tamamı ve test çıktıları: `~/Developer/.hebun-backups/codex-kal
   `mac/claude-reviewer` inceledi. Yeni `bridge.py`'nin ASUS'a kurulması gerekmez; ret Mac'te, imzadan önce olur.
 - Tasarım standardının üç P1'i ve Director'ın 2026-12-31 onay kararları `docs/experience-2-onay-kararlari` branch'indedir.
 - P2, önceden var: `bridge.py` korunan yolu büyük-küçük harfe ve sondaki `/` işaretine duyarlı karşılaştırıyor; PR 38 ile düzeltilir.
-- P2: `independent-audit.ts` ad denetimi tırnaklı `"name":` anahtarını görmez ve repoda kendi negatif örneği yok (elle denendi, reddetti).
-- Push'tan önce `public-content-guard` yerelde koşar.
-- Söz prototipi kendi oturumunda sürer; kaydı `docs/ilerleme/soz-prototip.md` olur.
+- Birleştirmeden sonra ana klasör (`Hebun AI`) güncellenir; yoksa oradan açılan oturum kuralı görmez.
+- `feat/bridge-codexsiz` birleşene kadar köprü sözleşmesi `mac/codex` kimliğini anar; ASUS görevi o kimlikle tamamlanmaz.
+- Söz prototipinin kaydı `docs/ilerleme/soz-prototip.md`, tasarım branch'indedir.
 - Üründeki `/director/providers/codex` benzetim ekranı süreçle ilgili değildir. `hebun-experience-2-pages.md` onu T1'de kapatır;
   tasarım onayından önce uygulama kodu değişmez.
 
