@@ -5779,7 +5779,12 @@ is not created, no mandate is changed and no ceremony is selected
 
 ### 20.6 Review and publication rules — Director, 2026-12-22
 
-- **Codex is an optional second opinion, not an acceptance gate.** The deciding review is a separate, fresh-context,
+- **Director, 2026-12-31: Codex is no longer part of the process.** It is not called, not planned and not waited for, in
+  development, test, verification or release. This replaces every earlier line, here, in a plan or in any other
+  document of this repository, that asks for a Codex review (only that request falls; every other condition and approval in
+  the line stays), including the Experience 2.0 notes of 2026-12-30. The rule in force is `CLAUDE.md`, "Bağımsız Denetim": deterministic
+  checks first, then a separate read-only Claude auditor. Codex reports already written stay as audit history.
+- **Who accepts (2026-12-22, still in force; only its sentence that Codex is optional is replaced).** The deciding review is a separate, fresh-context,
   read-only Claude reviewer; whoever implemented a change never accepts it. Acceptance = automated checks + no open
   P0/P1 in that review + the Director. Earlier Codex P0/P1 findings stay binding.
 - **GitHub Team is not a step of any plan.** This repository stays public on the free plan; what is pushed here is
