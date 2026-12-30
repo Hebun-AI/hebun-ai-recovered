@@ -203,7 +203,9 @@ düşer, yerine bu bölüm geçer; satırdaki diğer koşullar ve onaylar kalır
    testin yerine geçmez; koşmayan veya kırmızı kontrol PASS yazılmaz.
 2. **Sonra ayrı bağlamda denetçi.** `main`'e gidecek her değişiklik ve her tasarım teslimatı denetlenir. Denetçiler `.claude/agents/` altındadır: `denetci-kod` (her zaman),
    `denetci-guvenlik` (V3 ve her yetki, onay, tenant, sır veya yürütme sınırı), `denetci-tasarim` (arayüz ve prototip).
-   Yalnızca `Read`, `Grep`, `Glob` araçları vardır; dosya değiştiremez, komut çalıştıramaz.
+   Yalnızca `Read`, `Grep`, `Glob` araçları vardır; dosya değiştiremez, komut çalıştıramaz. Bunu tanım dosyası ve ondan
+   bağımsız olarak `.claude/hooks/kapi.mjs` uygular; aynı hook Codex çağrısını da reddeder. Göremedikleri
+   `docs/ilerleme/codexsiz-denetim.md`'dedir. Oturum repo kökünden veya `apps/dashboard`'dan açılır; başka klasörde hook yüklenmez.
 3. **Bağımsızlık.** Denetçi yeni ve temiz bağlamla başlar; geliştirenin konuşmasını devralan `fork` denetçi olamaz. Ona
    ölçütler, sabit commit, diff dosyası ve test çıktısı verilir; geliştirenin sonucu, gerekçesi veya beklediği cevap
    verilmez; bu yüzden diff `docs/ilerleme/` hariç üretilir ve her test çıktısı commit SHA'sı ile `git status`'u taşır.

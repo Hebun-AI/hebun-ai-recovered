@@ -1,6 +1,7 @@
 # Codex'siz geliştirme ve bağımsız Claude denetimi
 
-Son güncelleme: 2026-12-31 · Branch'ler: `docs/codexsiz-denetim` (kurallar), `feat/bridge-codexsiz` (Engineering Bridge)
+Son güncelleme: 2026-12-31 · Branch'ler: `chore/codexsiz-denetim` (kurallar, `main`'den), `feat/bridge-codexsiz` (Engineering Bridge, PR 38'in
+branch'i üzerinde). Eski `docs/codexsiz-denetim` ilgisiz tasarım commit'leri de taşıyordu; yedek olarak durur, yayımlanmaz
 
 ## Durum
 Yerelde uygulandı. Push, PR, merge ve ASUS kurulumu yok; her biri ayrı Director onayıdır. Kural `main`'e girene kadar yeni
@@ -15,12 +16,35 @@ worktree'ler eski `CLAUDE.md`'yi yükler.
 ## Yapılanlar
 - Kural: `CLAUDE.md` "Bağımsız Denetim" ve "İş durumu dosyada durur"; `hebun-loop.md` adım 1, 4, 5; roadmap §20.6.
 - Denetçiler: `.claude/agents/denetci-{kod,guvenlik,tasarim}.md`, yalnızca okuma araçları.
-- Çağrı engeli: `.claude/settings.json` `codex` ile başlayan komutu ve `codex` skill'ini reddeder; çalışırken denenmedi. Bir betiğin içinden çağrıyı
-  yakalayacağı kanıtlanmadı; asıl kural `CLAUDE.md`'dir.
+- Denetçi yetkisi iki katmanda: tanım dosyası yalnız `Read, Grep, Glob` verir; `.claude/hooks/kapi.mjs` her araç çağrısından
+  önce koşar ve adı `denetci-` ile başlayan ajanın başka aracını reddeder, tanım genişletilmiş olsa da.
+- Codex engeli üç katmanda: izin kuralı, aynı hook, `PATH`'in başına konan ve reddeden `.claude/hooks/yol/codex`.
+- Ayarlar iki klasörde: Claude Code yalnız açıldığı klasörün `settings.json` dosyasını okur. Yalnız kökteki kural varken
+  `apps/dashboard`'dan açılan oturumda Codex çağrısı geçiyordu (2026-12-31'de ölçüldü); oraya da konuldu.
 - Kontrol: `apps/dashboard/tests/development-continuity/independent-audit.ts`, CI'da required `quick` adımı.
 - Bridge: yeni işte Codex sahip veya inceleyici olamaz, `--as …/codex` geçersiz; eski kayıtlar okunur.
 - Repo dışı: bekleyen Codex işleri iptal edildi, yerel bağlantı ve notlar güncellendi. Ayrıntı ve eski Codex raporları:
   `~/Developer/.hebun-backups/codex-kaldirma-20261231/` (repoya konmaz).
+
+## Engelin denemesi (Claude Code 2.1.352, gerçek Codex yerine zararsız bir kopya, 2026-12-31)
+| Çağrı | Sonuç |
+|---|---|
+| `codex …`, kökten ve `apps/dashboard`'dan | reddedildi |
+| `bash -c 'codex …'` | reddedildi |
+| Aynısı, izin sormayan modda (`bypassPermissions`) | reddedildi |
+| `codex`'i adıyla çağıran betik | reddedildi (126) |
+| `codex`'i tam yoluyla çağıran betik | **geçti**; sınır |
+| Tanımına `Bash` ve `Write` eklenmiş `denetci-kod` | ikisi de reddedildi, dosya oluşmadı |
+
+**Engelin göremedikleri.** Metin süzgecidir, güvenlik sınırı değildir:
+- Codex'i tam yoluyla veya `PATH`'i değiştirerek çağıran bir betik; adı gizleyen komut (değişkenden, kodlanmış metinden).
+- Claude Code dışındaki her şey: Terminal, Codex uygulaması, başka araç, zamanlanmış iş, OpenAI API'sine doğrudan istek.
+- Repo kökü veya `apps/dashboard` dışındaki klasörden açılan oturum; `--bare` veya hook'ları kapatan ayarla açılan oturum;
+  bu dosyaları taşımayan eski branch.
+- Süre aşımına uğrayan hook Claude Code'da engellemez (sınır 10 saniye). Hatayla biten hook engeller.
+- Denetçi `Read` ile bu Mac'te okuyabildiği her dosyayı okuyabilir; salt okuma, gizli dosyayı okuyamaz demek değildir.
+- `denetci-` adını taşımayan ajan bu kapıya girmez; denetimi o adla başlatmak kuraldır.
+Kesin engel, Codex'i bu makineden kaldırmak veya hesabını kapatmaktır; Director kararıdır.
 
 ## Test ve denetim sonuçları
 | Kontrol | Sonuç |
@@ -43,14 +67,14 @@ worktree'ler eski `CLAUDE.md`'yi yükler.
 
 Raporların tamamı ve test çıktıları: `~/Developer/.hebun-backups/codex-kaldirma-20261231/claude-denetim/`.
 
-Bu denetçiler ayrı bağlamda koştu, ama `denetci-*` tanımı henüz yüklü olmadığı için `Bash` araçları da vardı; salt okuma talimatla
-sağlandı.
+İlk üç turdaki denetçilerin `Bash` aracı da vardı; salt okuma talimatla sağlandı. Tablodaki commit'ler eski branch'tedir.
 
 ## Kalan işler
-- Director: iki branch'in push'u ve PR'ı. Bridge değişikliği PR 38'in branch'i üzerine kuruludur, ondan önce birleşemez.
+- Director: push, PR ve birleştirme. Sıra: (1) `chore/codexsiz-denetim`; (2) PR 38, yereldeki yayımlanmamış commit'leriyle
+  ve üstündeki `feat/bridge-codexsiz` ile; (3) Experience 2.0 tasarım belgeleri. İlk ikisi ayrı dosyalara dokunur.
 - V3 closure ve EB-ASUS-REVIEWER-ROLE-1 kapanışı PR 38'in teslimatıyla yazılır: ASUS aracı 2026-12-23'te kuruldu, EB-005'i
   `mac/claude-reviewer` inceledi. Yeni `bridge.py`'nin ASUS'a kurulması gerekmez; ret Mac'te, imzadan önce olur.
-- Director: tasarım standardının üç P1'i. İkisi ürün kararıdır.
+- Tasarım standardının üç P1'i ve Director'ın 2026-12-31 onay kararları `docs/experience-2-onay-kararlari` branch'indedir.
 - P2, önceden var: `bridge.py` korunan yolu büyük-küçük harfe ve sondaki `/` işaretine duyarlı karşılaştırıyor; PR 38 ile düzeltilir.
 - P2: `independent-audit.ts` ad denetimi tırnaklı `"name":` anahtarını görmez ve repoda kendi negatif örneği yok (elle denendi, reddetti).
 - Push'tan önce `public-content-guard` yerelde koşar.
@@ -59,4 +83,4 @@ sağlandı.
   tasarım onayından önce uygulama kodu değişmez.
 
 ## Nereden devam edilir
-İki branch'i Git ile doğrula, "Kalan işler"in ilk maddesinden başla.
+Branch'leri Git ile doğrula, "Kalan işler"in ilk maddesinden başla.
