@@ -24,6 +24,7 @@ const code = (p: string): string =>
 const MIGRATION = "src/db/migrations/20261008143657_l1b_agent_lifecycle_domain.sql";
 const ENUMS = "src/db/schema/_enums.ts";
 const RETIRE = "src/features/agent-identity/retire-durable-agent-identity.server.ts";
+const PRIOR = "src/features/agent-identity/agent-prior-authority.server.ts";
 const CONTRACTS = "src/features/agent-identity/contracts.ts";
 const DECISION = "src/features/governance-decision/decision-authority.server.ts";
 
@@ -86,11 +87,13 @@ assert.match(code(ENUMS), /"external-ai-data-use",\s*"agent-lifecycle",\s*"stand
 
 /* ── F4 ── */
 {
-  /* L-2b — the suspension writer is the fourth owner. */
-  const allowed = new Set([CONTRACTS, DECISION, RETIRE, "src/features/agent-identity/suspend-durable-agent-identity.server.ts"]);
+  /* L-2b — the suspension writer is the fourth owner. AGENT-REVOCATION-1 — the prior-authority reader finds the
+     suspension decision by its own subject type, to ask whether an agent was stopped since. It writes none. */
+  const allowed = new Set([CONTRACTS, DECISION, RETIRE, "src/features/agent-identity/suspend-durable-agent-identity.server.ts", PRIOR]);
+  assert.ok(!/\b(insert|update|delete)\s*\(|writeGovernanceDecisionWithin/.test(code(PRIOR)), "the prior-authority reader writes nothing");
   for (const file of walk("src")) {
     if (/AGENT_LIFECYCLE_SUBJECT_TYPE|AGENT_RETIREMENT_DECISION_TYPE|AGENT_RETIRED_OUTCOME/.test(code(file))) {
-      assert.ok(allowed.has(file), `${file} names the agent-lifecycle decision outside its three owners`);
+      assert.ok(allowed.has(file), `${file} names the agent-lifecycle decision outside its named owners and one reader`);
     }
   }
 }

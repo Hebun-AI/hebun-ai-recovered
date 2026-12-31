@@ -12,7 +12,7 @@
  *   L5 the scope is digest-bound: two scopes are two payloads; approval cannot change the scope and
  *      the permit binds the same scoped digest.
  *   L6 a responsibility withdrawn after approval stops the spend (fail closed, permit stays active);
- *      re-granted, the same permit spends and the work carries the approved scope.
+ *      re-granted, the older permit is not revived; a newly approved one spends with the approved scope.
  *   L7 a domain retired after approval stops the spend — the agent's grant no longer admits, and for
  *      a human proposal the Work Authority refuses — the permit stays active.
  *   L8 listEligibleAgents is a read-only projection: right agents per scope, writes nothing.
@@ -211,7 +211,7 @@ async function main(): Promise<void> {
     assert.equal(bound, frozen.digest, "L5: the permit binds the approved scoped digest");
     assert.equal(after.payload["workScope"], "domain");
 
-    /* L6 — responsibility withdrawn after approval: the spend fails closed; re-granted, it spends. */
+    /* L6 — responsibility withdrawn after approval: the spend fails closed. AGENT-REVOCATION-1: re-granted, the older permit stays refused and a new decision spends. */
     const hebyPermit = await approve(hebyEngReq);
     await grant(heby, 1, [{ kind: "organization" }]);
     const stopped = await executeRecordWork(acme, { permitId: hebyPermit }, deps);
@@ -219,7 +219,9 @@ async function main(): Promise<void> {
     assert.equal(await permitStatus(hebyPermit), "active", "L6: the permit stays active");
     assert.deepEqual(await workScopeOf("Heby engineering work"), [], "L6: no work row");
     await grant(heby, 2, [{ kind: "organization" }, { kind: "domain", workDomainId: eng }]);
-    assert.equal((await executeRecordWork(acme, { permitId: hebyPermit }, deps)).status, "executed", "L6: re-granted, the same permit spends");
+    assert.notEqual((await executeRecordWork(acme, { permitId: hebyPermit }, deps)).status, "executed", "L6: re-granted, the older permit is not revived");
+    const askedAgain = requestIdOf(await byAgent(await proposerOf(heby), "Heby engineering work", D(eng)));
+    assert.equal((await executeRecordWork(acme, { permitId: await approve(askedAgain) }, deps)).status, "executed", "L6: re-granted and approved again, it spends");
     assert.deepEqual(await workScopeOf("Heby engineering work"), [{ k: "domain", d: eng }]);
 
     /* L8 (part) — the projection before finance retires. */
@@ -240,7 +242,8 @@ async function main(): Promise<void> {
     const humanFinTitle = "Finance close checklist";
     const humanFinPermit = await approve(requestIdOf(await human(humanFinTitle, D(fin))));
     assert.equal((await retireWorkDomain(acme, { workDomainId: fin }, deps)).status, "recorded");
-    assert.notEqual((await executeRecordWork(acme, { permitId: ledgerPermit }, deps)).status, "executed", "L7: agent grant no longer admits");
+    const agentStopped = await executeRecordWork(acme, { permitId: ledgerPermit }, deps);
+    assert.equal(agentStopped.status === "refused" ? agentStopped.reason : agentStopped.status, "agent-mandate-refused", "L7: agent grant no longer admits");
     const humanStopped = await executeRecordWork(acme, { permitId: humanFinPermit }, deps);
     assert.ok(humanStopped.status === "refused" && humanStopped.reason === "work-authority-refused", `L7: ${JSON.stringify(humanStopped)}`);
     assert.equal(await permitStatus(ledgerPermit), "active");

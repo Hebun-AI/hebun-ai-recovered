@@ -56,6 +56,9 @@ import {
   type CheckIdentityAddresses,
 } from "@/features/auth-runtime/identity-address-guard.server";
 import { textOf } from "@/features/auth-runtime/identity-address-match";
+import { readDurableAgentLivenessForShareWithin } from "@/features/agent-identity/read-durable-agent-identity.server";
+import { readEffectiveAgentMandateForRuntime } from "@/features/agent-mandate/read-agent-mandate.server";
+import type { ControlPlaneDatabase } from "@/db/client.server";
 import { taskGrantAdmits, worstCaseCostMicroUsd } from "@/features/agent-task-grant/task-grant-gate.server";
 
 export interface HebyModelGenerationDeps {
@@ -125,6 +128,11 @@ function unavailable(
   }
   return { status: "unavailable", state, modelStatus };
 }
+
+const mandateStillInForce = async (db: ControlPlaneDatabase, tenantId: string, agentId: string, mandateId: string): Promise<boolean> => {
+  const now = await readEffectiveAgentMandateForRuntime(tenantId, agentId, { getDb: () => db });
+  return now.status === "known" && now.mandate?.mandateId === mandateId;
+};
 
 /** A stalled database must not hold back a paid answer. */
 const USAGE_RECORD_TIMEOUT_MS = 3_000;
@@ -307,6 +315,14 @@ export async function generateHebyModelAnswer(
     const charged: ExternalAiDisclosureEvidence = evidence.taskGrant
       ? { ...evidence, taskGrant: { ...evidence.taskGrant, reservedCostMicroUsd: reservedCostMicroUsd! } }
       : evidence;
+    /* AGENT-REVOCATION-1 — a granted task acts for the grant's agent even where the caller named none. */
+    const actingAgent = declaration!.actingAgent;
+    const actingAgentId = actingAgent?.agentId ?? taskGrant?.agentId;
+    if (actingAgent && taskGrant && actingAgent.agentId !== taskGrant.agentId) return unavailable("AGENT_NOT_IN_SERVICE");
+    /* Work only an agent does is refused when nobody says which agent: there is no service to ask about. */
+    const agentsWork = declaration!.purpose === "agent-origination" || declaration!.purpose === "research" || declaration!.dataClasses.includes("agent-mandate");
+    if (agentsWork && !actingAgentId) return unavailable("AGENT_NOT_IN_SERVICE");
+    let agentRefused = false;
     let grantRefused = false;
     let budgetRefused = false;
     /*
@@ -326,14 +342,24 @@ export async function generateHebyModelAnswer(
       actorUserId: evidence.actorUserId,
       correlationId: evidence.correlationId,
       /* The process budget is shared by every tenant, so a call its grant refuses must not take a unit: a
-         granted call asks its grant first and pays inside the commit, under the same lock. */
-      prepay: taskGrant ? undefined : () => prepayLiveDispatch(deps.transport),
+         granted call asks its grant first and pays inside the commit, under the same lock. An agent's call
+         likewise asks first whether the agent is in service. */
+      prepay: actingAgentId ? undefined : () => prepayLiveDispatch(deps.transport),
       commit: async (db) => {
+        if (
+          actingAgentId &&
+          ((await readDurableAgentLivenessForShareWithin(db, evidence.tenantId, actingAgentId, actingAgent?.serviceVersion)) !== "in-service" ||
+            /* The lock above also holds a mandate change until this commits. */
+            (actingAgent?.mandateId !== undefined && !(await mandateStillInForce(db, evidence.tenantId, actingAgentId, actingAgent.mandateId))))
+        ) {
+          agentRefused = true;
+          throw new Error("The agent this call works for is not in service.");
+        }
         if (taskGrant && !(await taskGrantAdmits(db, evidence.tenantId, taskGrant, reservedCostMicroUsd!))) {
           grantRefused = true;
           throw new Error("The task data grant does not admit this call.");
         }
-        if (taskGrant && !prepayLiveDispatch(deps.transport)) {
+        if (actingAgentId && !prepayLiveDispatch(deps.transport)) {
           budgetRefused = true;
           throw new Error("The process budget does not admit this call.");
         }
@@ -344,6 +370,7 @@ export async function generateHebyModelAnswer(
     }, { env: deps.env });
     if (admission.status === "refused") {
       if (admission.reason === "dispatch-safety-cap-reached") return unavailable("DISPATCH_SAFETY_CAP_REACHED");
+      if (agentRefused) return unavailable("AGENT_NOT_IN_SERVICE");
       if (admission.reason === "process-budget-exhausted" || budgetRefused) throw liveBudgetExhaustedError();
       if (grantRefused) return unavailable("TASK_GRANT_EXHAUSTED");
       /* The authorized decision could not be recorded: not sent, exactly as APF-5 released. */

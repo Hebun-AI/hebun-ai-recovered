@@ -114,6 +114,8 @@ export type TaskGrantWriteRefusal =
   | "stale-grant-revision"
   | "concurrent-grant-change"
   | "no-active-grant"
+  /** AGENT-REVOCATION-1 — a suspended or retired agent is given nothing; withdrawing from one always works. */
+  | "agent-not-in-service"
   | "persistence-unavailable";
 
 export type TaskGrantWriteResult =

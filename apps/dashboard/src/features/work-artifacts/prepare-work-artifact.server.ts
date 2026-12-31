@@ -88,6 +88,7 @@ import {
 } from "@/features/agent-work/capabilities";
 import { getControlPlaneDb } from "@/db/client.server";
 import type { GrantedTask } from "@/features/agent-task-grant/agent-task-grant.server";
+import { grantStillStandsWithin } from "@/features/agent-task-grant/read-task-grant.server";
 import { originWithinGrant, readDraftOrigin } from "@/features/agent-task-grant/draft-origin.server";
 import type { WorkScope } from "@/features/work-domain/work-scope";
 import { resolveClaudeDirectorEnabled } from "@/features/heby-provider-ops/provider-connectivity-control.server";
@@ -117,6 +118,7 @@ import { validateWorkArtifactInput } from "./validation";
 import {
   createWorkArtifactFromHebyPreparation,
   reviseWorkArtifactFromHebyPreparation,
+  type FilingCondition,
   type WorkArtifactWriteDeps,
 } from "./write-work-artifacts.server";
 
@@ -272,6 +274,10 @@ export type PreparationRefusal =
    * responsibility was withdrawn; the message record stays, no revision was filed.
    */
   | "agent-mandate-changed-while-preparing"
+  /** AGENT-REVOCATION-1 post-invocation. The author was suspended or retired while the model was writing. */
+  | "agent-not-in-service"
+  /** AGENT-REVOCATION-1 post-invocation. The data permission was withdrawn or replaced while the model was writing. */
+  | "task-grant-changed-while-preparing"
   /**
    * OUTPUT-INTEGRITY-1 post-invocation. The provider stopped at the output limit (`max_tokens`), so the
    * text is incomplete. A cut reply is never filed as a review-ready draft; the message record stays.
@@ -411,12 +417,6 @@ export async function prepareWorkArtifact(
    */
   const workScope = deps.workScope ?? ORGANIZATION_WORK;
   const mandateDeps: AgentMandateReadDeps = deps.mandate ?? { getDb: deps.agentIdentity?.getDb ?? deps.write?.getDb };
-  const askCeiling = async () =>
-    refuseOutsideAgentWorkCapability(
-      PREPARATION_CAPABILITY,
-      await readEffectiveAgentMandate(tenant, authorship.authorship.agentId, mandateDeps),
-      workScope,
-    );
   const authorMandate = await readEffectiveAgentMandate(tenant, authorship.authorship.agentId, mandateDeps);
   const ceilingRefusal = refuseOutsideAgentWorkCapability(PREPARATION_CAPABILITY, authorMandate, workScope);
   if (ceilingRefusal) return { status: "refused", reason: ceilingRefusal };
@@ -605,6 +605,7 @@ export async function prepareWorkArtifact(
       /* P5-2 — plus the author's mandate purpose, carried as the agent's role. */
       preparationBriefDataClasses: agentRole ? [...briefClasses, "agent-mandate"] : briefClasses,
       ...(grantedTask ? { granted: grantedTask } : {}),
+      actingAgent: { ...authorship.authorship, mandateId: mandate?.mandateId },
       /*
        * AOR-1b — an internal plan or message is judged as a draft a person will act on: planning and
        * checklist language passes, and a completed act is a claim even when attributed to someone else.
@@ -665,8 +666,19 @@ export async function prepareWorkArtifact(
     return { status: "refused", reason: "model-refused", answer };
   }
 
-  /* A mandate withdrawn while the model was writing stops the filing, exactly as a stale revision does. */
-  if (await askCeiling()) return recordCheck("refused", ["agent-mandate-changed-while-preparing"], null).then(() => ({ status: "refused", reason: "agent-mandate-changed-while-preparing", answer }) as const);
+  /*
+   * AGENT-REVOCATION-1 — WHAT THIS DRAFT WAS WRITTEN UNDER, asked again inside the filing transaction: the
+   * author's mandate is still the same one and admits the work, and the task's data permission is still the one that let the call
+   * out. The writer itself asks whether the author is still in service. Anything withdrawn while the model was
+   * writing files nothing; the message record of the call stays.
+   */
+  let withdrawn: "agent-mandate-changed-while-preparing" | "task-grant-changed-while-preparing" | null = null;
+  const stillPermitted: FilingCondition = async (tx) => {
+    const now = await readEffectiveAgentMandate(tenant, authorship.authorship.agentId, { ...mandateDeps, getDb: () => tx });
+    if (now.status !== "known" || now.mandate?.mandateId !== mandate?.mandateId || refuseOutsideAgentWorkCapability(PREPARATION_CAPABILITY, now, workScope)) withdrawn = "agent-mandate-changed-while-preparing";
+    else if (grantedTask && !(await grantStillStandsWithin(tx, tenant.tenantId, grantedTask.ref))) withdrawn = "task-grant-changed-while-preparing";
+    return withdrawn === null;
+  };
 
   const content = answer.outcome.response.body.join("\n");
   const sourceMessageId = answer.persistence.assistantMessageId;
@@ -692,6 +704,7 @@ export async function prepareWorkArtifact(
                 revisionNo: artifact.currentRevision,
                 decisionId: basisDecisionId,
               })),
+        stillPermitted,
       )
     : await createWorkArtifactFromHebyPreparation(
         tenant,
@@ -710,9 +723,14 @@ export async function prepareWorkArtifact(
         WORK_ARTIFACT_OWNER_WORKSPACE,
         authorship.authorship,
         deps.write,
+        stillPermitted,
       );
 
-  if (written.status !== "created" && written.status !== "revised") await recordCheck("refused", ["not-filed"], null);
+  if (written.status !== "created" && written.status !== "revised") await recordCheck("refused", [withdrawn ?? "not-filed"], null);
+  if (written.status === "refused" && written.reason === "agent-not-in-service") {
+    return { status: "refused", reason: "agent-not-in-service", answer };
+  }
+  if (withdrawn) return { status: "refused", reason: withdrawn, answer };
   if (written.status === "refused" && (written.reason === "revision-stale" || written.reason === "review-basis-stale")) {
     return { status: "refused", reason: "changed-while-preparing", answer };
   }

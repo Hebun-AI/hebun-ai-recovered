@@ -30,6 +30,8 @@ import { type ControlPlaneDatabase } from "@/db/client.server";
 import { hebyActionRequests } from "@/db/schema/action-authorization";
 import { hebyActionRequestSourceWorkItems } from "@/db/schema/follow-up-source-work";
 import { allFollowUpSourcesInService } from "@/features/organizational-work/follow-up-source-work.server";
+import { AGENT_ORIGINABLE_REGISTRY_KIND } from "@/features/agent-origination/contracts";
+import { readDurableAgentLivenessForShareWithin } from "@/features/agent-identity/read-durable-agent-identity.server";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import { resolveGovernanceDbOrNull } from "@/features/governance-decision/persistence.server";
 import type { HebyActionKind, HebyPreparedAction } from "@/features/heby-actions/contracts";
@@ -81,7 +83,7 @@ function refused(reason: ActionRequestRefusal): ActionRequestResult {
  */
 type ActionProposerPair =
   | { readonly actorType: "human"; readonly actorId: string }
-  | { readonly actorType: "agent"; readonly actorId: string };
+  | { readonly actorType: "agent"; readonly actorId: string; readonly serviceVersion: number; readonly mandateId?: string };
 
 /**
  * Turn a verified proposer into the actor pair, or refuse.
@@ -93,7 +95,7 @@ type ActionProposerPair =
  */
 function agentPairOrNull(proposer: AgentProposer): ActionProposerPair | null {
   if (!isAgentProposer(proposer)) return null;
-  return { actorType: "agent", actorId: proposer.agentId };
+  return { actorType: "agent", actorId: proposer.agentId, serviceVersion: proposer.serviceVersion, mandateId: proposer.mandateId };
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -153,14 +155,35 @@ async function mandateCeilingRefusal(
   deps: ActionRequestDeps,
   /** AP-4B. The prepared arguments — the payload about to be frozen — read for its work scope only. */
   proposedArguments: Readonly<Record<string, unknown>>,
+  /** AGENT-REVOCATION-1 — the mandate the proposal was worked out under. A later one, whatever it says, is not it. */
+  underMandateId?: string,
 ): Promise<MandateCeilingRefusal | null> {
   const read = await readEffectiveAgentMandate(tenant, agentId, { getDb: deps.getDb });
+  if (underMandateId !== undefined && read.status === "known" && read.mandate && read.mandate.mandateId !== underMandateId) {
+    return "action-outside-agent-mandate";
+  }
   /* The decision itself is shared with the machine path (APF-1) — one answer, never three. */
   return (
     refuseOutsideAgentMandate(read, actionKind) ??
     /* AP-4B. The same read, the second dimension: is THIS kind of work the agent's responsibility? */
     refuseOutsideAgentResponsibility(read, actionKind, workScopeFromPayload(proposedArguments))
   );
+}
+
+/**
+ * AGENT-REVOCATION-1 — the proposer, bound to the mandate it is about to work under, or the reason it may
+ * propose nothing. Asked by an origination BEFORE its model is, so an agent whose mandate ended sends nothing;
+ * the call and the writer below then refuse once that mandate is no longer the one in force.
+ */
+export async function bindProposerToMandate(
+  tenant: TenantContext,
+  proposer: AgentProposer,
+  deps: Pick<ActionRequestDeps, "getDb"> = {},
+): Promise<{ readonly status: "bound"; readonly proposer: AgentProposer } | { readonly status: "refused"; readonly reason: MandateCeilingRefusal }> {
+  const read = await readEffectiveAgentMandate(tenant, proposer.agentId, { getDb: deps.getDb });
+  const answers = Object.values(AGENT_ORIGINABLE_REGISTRY_KIND).map((kind) => refuseOutsideAgentMandate(read, kind));
+  if (!answers.includes(null)) return { status: "refused", reason: answers[0]! };
+  return { status: "bound", proposer: { ...proposer, mandateId: read.status === "known" ? read.mandate!.mandateId : undefined } };
 }
 
 /**
@@ -283,8 +306,23 @@ async function insertActionRequest(
     return refused("arguments-invalid");
   }
 
-  /* One write, run on the database directly or — for a linked follow-up — inside one transaction. */
+  /* One write: a person's on the database directly, an agent's or a linked follow-up inside one transaction. */
   const write = async (handle: Pick<ControlPlaneDatabase, "select" | "insert">): Promise<ActionRequestResult> => {
+    /*
+     * AGENT-REVOCATION-1 — an agent proposes only in the service it began this proposal under. Its row stays
+     * share-locked until the request commits, so a suspension is seen here or waits for this request.
+     */
+    if (
+      proposer.actorType === "agent" &&
+      (await readDurableAgentLivenessForShareWithin(handle as ControlPlaneDatabase, tenantId, proposer.actorId, proposer.serviceVersion)) !== "in-service"
+    ) {
+      return refused("agent-not-in-service");
+    }
+    /* And within the mandate as it stands NOW: the row lock above holds a mandate change until this commits. */
+    if (proposer.actorType === "agent") {
+      const ceiling = await mandateCeilingRefusal(tenant, proposer.actorId, prepared.actionKind, { getDb: () => handle as ControlPlaneDatabase }, payload, proposer.mandateId);
+      if (ceiling) return refused(ceiling);
+    }
     if (sources !== undefined && !(await allFollowUpSourcesInService(handle, tenantId, sources))) {
       return refused("follow-up-source-ineligible");
     }
@@ -416,7 +454,7 @@ async function insertActionRequest(
   };
 
   try {
-    if (sources === undefined) return await write(db);
+    if (sources === undefined && proposer.actorType === "human") return await write(db);
     /* A refusal inside the transaction must roll the request row back too: abort, then report it. */
     let refusal: ActionRequestResult | null = null;
     try {
@@ -424,7 +462,7 @@ async function insertActionRequest(
         const result = await write(tx);
         if (result.status !== "recorded") {
           refusal = result;
-          throw new Error("linked follow-up request refused");
+          throw new Error("action request refused");
         }
         return result;
       });

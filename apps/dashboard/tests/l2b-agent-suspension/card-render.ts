@@ -24,7 +24,7 @@ function identity(status: DurableAgentIdentityRecord["serviceStatus"], owner = O
     createdAt: "2026-10-01T00:00:00.000Z",
     retiredAt: status === "retired" ? "2026-10-05T00:00:00.000Z" : null,
     suspendedAt: status === "suspended" || status === "retired" ? "2026-10-04T00:00:00.000Z" : null,
-    inService: status === "in-service",
+    serviceVersion: 1, inService: status === "in-service",
     serviceStatus: status,
   };
 }

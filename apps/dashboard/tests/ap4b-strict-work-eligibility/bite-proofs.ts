@@ -43,7 +43,9 @@ const MUTATIONS: Mutation[] = [
     find: "refuseOutsideAgentResponsibility(mandate, request.actionKind, workScopeFromPayload(payload))",
     replace: "false",
     suite: PG,
-    because: "L6: withdrawn responsibility stops the spend",
+    /* AGENT-REVOCATION-1: a withdrawn grant (L6) is now also stopped as an older permit. A retired domain changes no
+     * mandate, so there this guard stands alone. */
+    because: "L7: agent grant no longer admits",
   },
   {
     label: "B4 the standing issuer skips responsibility",

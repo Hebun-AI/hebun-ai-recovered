@@ -160,6 +160,8 @@ export type ScheduledResearchFailure =
   | "sourced-no-sources"
   | "authorization-changed-while-preparing"
   | "agent-mandate-changed-while-preparing"
+  /** AGENT-REVOCATION-1 — the agent was suspended or retired while the model was writing. */
+  | "agent-not-in-service"
   | "write-refused"
   | "unexpected-error";
 
@@ -376,6 +378,7 @@ async function runAsPrincipal(
           tenantId,
           actorUserId: principal.grantedByUserId,
           purpose: DATA_USE.purpose,
+          actingAgent: { ...authorship.authorship, mandateId: mandateRevision.mandateId },
           dataClasses: sourced ? [...DATA_USE.dataClasses, DATA_USE.webSearchDataClass] : [...DATA_USE.dataClasses],
         },
       },
@@ -458,6 +461,7 @@ async function runAsPrincipal(
   if (written.status === "refused" && written.reason === "filing-condition-failed") {
     return fail(changed === "mandate" ? "agent-mandate-changed-while-preparing" : "authorization-changed-while-preparing");
   }
+  if (written.status === "refused" && written.reason === "agent-not-in-service") return fail("agent-not-in-service");
   if (written.status !== "created") return fail("write-refused", written.status === "refused" ? written.reason : written.status);
   return { status: "filed", tenantId, runId, artifactId: written.artifactId, sourcing: webResearch ? "web-search" : "unsourced" };
 }

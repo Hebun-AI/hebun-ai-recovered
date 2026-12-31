@@ -66,7 +66,9 @@ proof(
   ISSUER,
   `if (ceiling) throw new IssuanceAbort(ceiling);`,
   ``,
-  "a withdrawn mandate refuses issuance",
+  /* AGENT-REVOCATION-1: a withdrawn mandate is now refused twice (the ceiling, and a proposal that outlived its
+   * mandate), so with the ceiling removed the first assertion to notice is the unreadable mandate. */
+  "expected: 'agent-mandate-authority-unavailable'",
 );
 proof(
   "delivery mandate ceiling",

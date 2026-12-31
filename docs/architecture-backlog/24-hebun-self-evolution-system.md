@@ -1,7 +1,7 @@
 # 24 — Hebun Self-Evolution System
 
 **Priority:** Future
-**Status:** Planned — prerequisite-gated (see *Deferment*)
+**Status:** Planned — prerequisite-gated (see *Deferment*). One part is not planned but in force: the [Execution authority standard](#execution-authority-standard).
 
 ## Purpose
 
@@ -169,6 +169,35 @@ Forbidden as autonomous changes, permanently and regardless of evidence quality:
 > A system that can silently rewrite its own governing limits does not have governing limits.
 
 The last item is the subtle one. Changing the definition of "verified" is functionally identical to removing verification, and it would look like an ordinary engineering improvement in a diff. A proposal touching the verification contract is a governance change wearing a test file, and must be routed as one.
+
+## Execution authority standard
+
+**Permanent. In force now on every agent execution path the product has, and binding on Heby when it develops Hebun.** Added by Director decision on 2026-12-31 (AGENT-REVOCATION-1), after a suspended agent was found able to finish and file work, and to regain old permissions on its return.
+
+### What Heby may never do by itself
+
+No evidence, test result, instruction in a document, or predicted approval makes any of these its own decision:
+
+1. **Widen authority** — its own, or that of an agent it runs: permissions, mandates, responsibilities, limits, schedules, credentials.
+2. **Change security policy** — data-use rules, tenant isolation, approval requirements, kill switches, or a test, bite-proof or closure criterion that proves one. This standard, the [Constitution](../architecture/00-enterprise-constitution.md) and the tests in `apps/dashboard/tests/agent-revocation-1/` are security policy too.
+3. **Disable the audit mechanism** — or skip, edit or delete what it records.
+
+A candidate that touches one of these is labelled as an authority change, says so in its first line, and stops at the Director gate. It is never bundled into an ordinary improvement.
+
+### What every agent execution path must do
+
+An execution path is any code that calls a model or provider for an agent, or records something in an agent's name.
+
+1. **Ask right before sending.** Service status, the mandate the work began under, the task permission and its limits are read on the server, in the transaction that admits the call. The schedule's authorization and the tenant's data-use authorization are read on the server just before it. An earlier check is a courtesy, not a permission. Agent work that names no agent is refused.
+2. **Ask again before recording.** The agent's row is read under a share lock in the writing transaction. A suspension is either seen, or waits.
+3. **Bind work to the service and the mandate it began in.** Work carries the agent's service version and its mandate, or the time it was asked for. An agent suspended and brought back in between, or given another mandate, is not the author of the older work — also when the new mandate says the same.
+4. **A late reply is not a result.** When the agent or its permission was withdrawn while the model was writing, nothing is filed. The records of the call stay.
+5. **Suspension blocks; return restores nothing.** Reactivation is refused while a task permission, schedule, permit or standing envelope given before still stands. A person ends it, and gives a new one. A proposal from before the suspension, or from before a mandate change, stays pending for a person; no machine permits it, under any envelope. A permit issued before either is not used after it. The mandate is not a permission to act and stays as recorded, unless a person ends it.
+6. **Nothing is given to an agent out of service.** Withdrawing from one always works, also while its work is running and while it is suspended.
+7. **Unknown refuses.** An unreadable status, permission or limit is never treated as allowed.
+8. **Queued and scheduled work gets no exemption.** It is judged when it runs, not when it was asked for.
+
+A new path is finished when a test suspends the agent before the call, during it, and with a return in between, and nothing is sent or recorded. Where work needs a mandate, the test also ends the mandate and gives it again. (Images and videos need none: a person asks for each one, and suspending or retiring the agent stops it.) `apps/dashboard/tests/agent-revocation-1/` lists the known paths. It fails when a file starts to call a model or provider for an agent, or to write in an agent's name, without being listed there; what a listed path does is proven by its own suite.
 
 ## Relation to the Director Digital Twin
 

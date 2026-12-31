@@ -5,7 +5,8 @@
  * APF-1 prechecks and arming are bypassed — the shared spend must refuse on its own).
  *
  * ISSUED != SPENDABLE NOW. A refusal leaves the permit `active` (not revoked), writes no work item and
- * no consumption audit, and is reversible: restoring the mandate makes the same permit spendable.
+ * no consumption audit. AGENT-REVOCATION-1: it is not reversible by restoring the mandate; a permit belongs to the
+ * mandate it was issued under, so the act needs a new decision.
  */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -25,6 +26,7 @@ import {
   proposeRecordWorkAction,
 } from "../../src/features/heby-action-inlet/record-work-proposal.server";
 import { approveActionRequest } from "../../src/features/action-authorization/decide-action-request.server";
+import { listMachineDeliverablePermitsForRuntime } from "../../src/features/action-authorization/read-machine-deliverable-permits.server";
 import { revokeActionPermit } from "../../src/features/action-authorization/revoke-action-permit.server";
 import { executeRecordWork } from "../../src/features/governed-internal-action/execute-record-work.server";
 import { mintMachineExecutionPrincipal } from "../../src/features/action-authorization/machine-execution-principal.server";
@@ -140,9 +142,14 @@ async function main(): Promise<void> {
     await acme.revise(["send"], "wf4m2");
     await refusedCleanly(p3, "agent-mandate-refused", "mandate narrowed");
 
-    /* 4 · a later revision restoring record-work → the SAME permit is spendable again. */
+    /* 4 · a later revision restoring record-work → the old permit stays unspendable, a new one works. */
     await acme.revise(["send", "record-work"], "wf4m3");
-    assert.equal(reasonOf(await execute(p3)), "executed", "current mandate admits it again — reversible, nothing was revoked");
+    await refusedCleanly(p3, "agent-mandate-refused", "a mandate given again does not revive an older permit");
+    const p4 = await agentPermit();
+    const offered = await listMachineDeliverablePermitsForRuntime(deps);
+    const offeredIds = offered.status === "read" ? offered.permits.map((p) => p.permitId) : [];
+    assert.deepEqual([offeredIds.includes(p3), offeredIds.includes(p4)], [false, true], "the delivery scan does not offer a permit that outlived its mandate");
+    assert.equal(reasonOf(await execute(p4)), "executed", "a permit issued under the present mandate is spendable");
 
     /* 5 · manual Governance revocation is unchanged. */
     const p5 = await agentPermit();

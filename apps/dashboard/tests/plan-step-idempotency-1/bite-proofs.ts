@@ -35,7 +35,7 @@ function runSuite(): { ok: boolean; output: string; detail: string } {
   return { ok: r.status === 0, output: `${r.stdout ?? ""}\n${r.stderr ?? ""}`, detail };
 }
 
-function proof(label: string, file: string, from: string, to: string, expected: string): void {
+function proof(label: string, file: string, from: string, to: string, expected: string | RegExp): void {
   const original = read(file);
   const mutated = original.replace(from, to);
   assert.notEqual(mutated, original, `${label}: the mutation did not APPLY to ${file}`);
@@ -43,7 +43,7 @@ function proof(label: string, file: string, from: string, to: string, expected: 
     writeFileSync(abs(file), mutated, "utf8");
     const { ok, output, detail } = runSuite();
     assert.ok(!ok, `${label}: the suite PASSED with the defect present (${detail})`);
-    assert.ok(output.includes(expected), `${label}: failed, but not for "${expected}" (${detail}). Output:\n${output}`);
+    assert.ok(typeof expected === "string" ? output.includes(expected) : expected.test(output), `${label}: failed, but not for "${expected}" (${detail}). Output:\n${output}`);
   } finally {
     writeFileSync(abs(file), original, "utf8");
   }
@@ -60,7 +60,9 @@ function main(): void {
     MIGRATION,
     /CREATE UNIQUE INDEX "heby_action_requests_open_plan_step_uq"[^\n]*\n/.exec(read(MIGRATION))![0],
     "",
-    "I3 origination race: one proposal",
+    /* AGENT-REVOCATION-1: an agent's proposal now does more inside its transaction, so the readable pre-check may
+     * win the I3 race by luck. Then I11, which asks the index itself and has no race, is the assertion that notices. */
+    /I3 origination race: one proposal|I11 the index itself refuses/,
   );
   proof(
     "B2 no pre-model read",
@@ -75,7 +77,8 @@ function main(): void {
     WRITER,
     "for (const e of [error, (error as { cause?: unknown } | null)?.cause]) {\n    const code",
     "for (const e of [error]) {\n    const code",
-    "persistence-unavailable",
+    /* AGENT-REVOCATION-1: the same defect may show first as a race loser that cannot say why it lost. */
+    /persistence-unavailable|I3 the loser names the step/,
   );
   proof(
     "B5 an unreadable step is treated as free",

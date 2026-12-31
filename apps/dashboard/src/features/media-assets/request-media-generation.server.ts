@@ -76,6 +76,7 @@ import type { ControlPlaneDatabase } from "@/db/client.server";
 import { resolveMediaDbOrNull } from "./media-db.server";
 import { mediaAssets, mediaGenerationInvocations } from "@/db/schema/media-asset";
 import { workArtifactRevisions, workArtifacts } from "@/db/schema/work-artifact";
+import { readDurableAgentLivenessForShareWithin } from "@/features/agent-identity/read-durable-agent-identity.server";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import { resolveAgentAuthorship } from "@/features/work-artifacts/agent-authorship.server";
 import { verifyAdmissibleImage } from "./admission-verification";
@@ -356,8 +357,13 @@ export async function requestMediaGeneration(
    * last unit. The process budget is still consumed by the transport after registration, exactly as
    * released; rows it refuses (`budget-exhausted`) are not counted. A fake transport sends nothing.
    */
-  const register = async (handle: typeof db): Promise<string | undefined> =>
-    (
+  let agentLeft = false;
+  const register = async (handle: typeof db): Promise<string | undefined> => {
+    /* AGENT-REVOCATION-1 — recording the attempt is what lets it out: the named agent is held in service here. */
+    agentLeft =
+      (await readDurableAgentLivenessForShareWithin(handle, tenant.tenantId, authorship.authorship.agentId, authorship.authorship.serviceVersion)) !== "in-service";
+    if (agentLeft) throw new Error("The agent this request names is not in service.");
+    return (
       await handle
         .insert(mediaGenerationInvocations)
         .values({
@@ -383,6 +389,7 @@ export async function requestMediaGeneration(
       })
         .returning({ id: mediaGenerationInvocations.id })
     )[0]?.id;
+  };
   let invocationId: string | undefined;
   if (transport.transport === "live") {
     const admission = await admitAiDispatch(
@@ -390,14 +397,15 @@ export async function requestMediaGeneration(
       { getDb: () => db, now },
     );
     if (admission.status === "refused") {
+      if (agentLeft) return refused("agent-not-in-service");
       return refused(admission.reason === "dispatch-safety-cap-reached" ? "dispatch-safety-cap-reached" : "persistence-unavailable");
     }
     invocationId = admission.value;
   } else {
     try {
-      invocationId = await register(db);
+      invocationId = await db.transaction((tx) => register(tx as unknown as ControlPlaneDatabase));
     } catch {
-      return refused("persistence-unavailable");
+      return refused(agentLeft ? "agent-not-in-service" : "persistence-unavailable");
     }
   }
   if (!invocationId) return refused("duplicate-request");
@@ -507,6 +515,15 @@ export async function requestMediaGeneration(
   const admittedAt = now();
   try {
     await db.transaction(async (tx) => {
+      /* AGENT-REVOCATION-1 — an agent suspended while the provider was generating files no asset. */
+      agentLeft =
+        (await readDurableAgentLivenessForShareWithin(
+          tx as unknown as ControlPlaneDatabase,
+          tenant.tenantId,
+          authorship.authorship.agentId,
+          authorship.authorship.serviceVersion,
+        )) !== "in-service";
+      if (agentLeft) throw new Error("The agent this request names is not in service.");
       await tx.insert(mediaAssets).values({
         id: assetId,
         tenantId: tenant.tenantId,
@@ -537,6 +554,7 @@ export async function requestMediaGeneration(
       if (marked.length !== 1) throw new Error("invocation no longer registered");
     });
   } catch {
+    if (agentLeft) return finalize("provider-succeeded", "refused", "agent-not-in-service", providerJobId);
     return finalize("provider-succeeded", "failed", "persistence-failed", providerJobId);
   }
 

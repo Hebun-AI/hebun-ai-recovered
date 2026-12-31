@@ -92,9 +92,10 @@ const MUTATIONS: readonly Mutation[] = [
     expect: "M2: a cap refusal writes no authorized evidence",
   },
   {
+    /* AGENT-REVOCATION-1: re-anchored, an agent's call now also asks first and pays inside the commit; the mutation is unchanged. */
     label: "B7 the generator marks a send paid without paying",
     file: GENERATOR,
-    edits: [{ find: "      prepay: taskGrant ? undefined : () => prepayLiveDispatch(deps.transport),", replace: "      prepay: () => true," }],
+    edits: [{ find: "      prepay: actingAgentId ? undefined : () => prepayLiveDispatch(deps.transport),", replace: "      prepay: () => true," }],
     suite: POSTGRES,
     expect: "M4: no authorized evidence",
   },

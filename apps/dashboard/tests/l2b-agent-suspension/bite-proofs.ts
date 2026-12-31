@@ -167,7 +167,7 @@ proof(
   "S15 email dispatch stops re-asking after the proposing agent",
   EXECUTOR,
   [[
-    `  if (!(await proposingAgentStillInService(db, tenant.tenantId, permitRow.actionRequestId, deps))) {`,
+    `  if (!(await proposingAgentMark(db, tenant.tenantId, permitRow.actionRequestId, deps))) {`,
     `  if (false) {`,
   ]],
   "a suspended agent's act is not dispatched",

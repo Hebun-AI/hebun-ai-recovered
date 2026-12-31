@@ -72,7 +72,8 @@ const MUTATIONS: readonly Mutation[] = [
     label: "B2 the mandate is not asked again before filing",
     file: PREPARE,
     suite: PG_SUITE,
-    edits: [{ find: "  if (await askCeiling()) return", replace: "  if (false as boolean) return" }],
+    /* AGENT-REVOCATION-1 moved this question into the transaction that files the draft, bound to the same mandate. */
+    edits: [{ find: 'if (now.status !== "known" || now.mandate?.mandateId !== mandate?.mandateId || refuseOutsideAgentWorkCapability(PREPARATION_CAPABILITY, now, workScope)) withdrawn', replace: "if (now === null) withdrawn" }],
     because: "E14: a mandate withdrawn mid-call files nothing",
   },
   {

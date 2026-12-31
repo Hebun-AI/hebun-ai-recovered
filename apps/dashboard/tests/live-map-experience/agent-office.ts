@@ -67,7 +67,7 @@ const identity = (
   createdAt: "2026-05-01T00:00:00.000Z",
   retiredAt: serviceStatus === "retired" ? "2026-08-01T00:00:00.000Z" : null,
   suspendedAt: serviceStatus === "suspended" ? "2026-09-01T00:00:00.000Z" : null,
-  inService: serviceStatus === "in-service",
+  serviceVersion: 1, inService: serviceStatus === "in-service",
   serviceStatus,
 });
 

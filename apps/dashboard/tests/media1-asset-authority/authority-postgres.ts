@@ -23,6 +23,7 @@ import { createControlPlaneDb } from "../../src/db/client.server";
 import { seedLocalIdentity } from "../helpers/r1-identity-seed";
 import { establishGovernanceAuthority } from "../../src/features/governance-decision/bootstrap-authority.server";
 import { recordGovernanceDecision } from "../../src/features/governance-decision/decision-authority.server";
+import { reactivateDurableAgentIdentity, suspendDurableAgentIdentity } from "../../src/features/agent-identity/suspend-durable-agent-identity.server";
 import { createDurableAgentIdentity } from "../../src/features/agent-identity/create-durable-agent-identity.server";
 import { retireDurableAgentIdentity } from "../../src/features/agent-identity/retire-durable-agent-identity.server";
 import { requestMediaGeneration } from "../../src/features/media-assets/request-media-generation.server";
@@ -826,6 +827,37 @@ async function main(): Promise<void> {
       await refusesUpdate("half usage", "provider_output_tokens = null");
       await refusesUpdate("negative usage", "provider_input_tokens = -1");
       await setup.query("rollback");
+    }
+
+    /* ── 13b. SUSPENDED BEFORE THE CALL: NOTHING IS SENT. DURING IT: THE IMAGE IS NOT ADMITTED ── */
+    {
+      const agentDeps = { getDb } as never;
+      const suspend = async () => assert.equal((await suspendDurableAgentIdentity(aliceCtx, { agentId, justification: "Stopping this agent for the image proof." }, agentDeps)).status, "suspended");
+      const reactivate = async () => assert.equal((await reactivateDurableAgentIdentity(aliceCtx, { agentId, justification: "Bringing this agent back for the image proof." }, agentDeps)).status, "reactivated");
+      transport.behaviour = { kind: "bytes", bytes: pngBytes(12, 12) };
+      for (const back of [false, true]) {
+        const slow = { ...transport, generate: async (r: Parameters<typeof transport.generate>[0]) => { await suspend(); if (back) await reactivate(); return transport.generate(r); } };
+        const before = await assets();
+        const r = await requestMediaGeneration(aliceCtx, ask(), deps({ resolveTransport: () => ({ status: "available" as const, transport: slow }) }));
+        assert.deepEqual([r.status, r.status === "not-admitted" ? [r.state, r.admissionOutcome, r.failure] : r], ["not-admitted", ["provider-succeeded", "refused", "agent-not-in-service"]], "a late image is not admitted");
+        assert.equal(await assets(), before, "and no asset is written");
+        if (!back) await reactivate();
+      }
+      /* Suspended after the agent was read and before the attempt is registered: no row, no call. */
+      let armed = true;
+      const racing = new Proxy(handle.db, {
+        get(target, key) {
+          const value = Reflect.get(target, key) as unknown;
+          if (key !== "transaction" && key !== "insert") return typeof value === "function" ? value.bind(target) : value;
+          if (key === "insert") return (value as (...a: unknown[]) => unknown).bind(target);
+          return async (...args: unknown[]) => {
+            if (armed) { armed = false; await suspend(); }
+            return (value as (...a: unknown[]) => unknown).apply(target, args);
+          };
+        },
+      });
+      await refusedInPreflight("suspended before registration", () => requestMediaGeneration(aliceCtx, ask(), deps({ getDb: () => racing })), "agent-not-in-service");
+      await reactivate();
     }
 
     /* ── 14. A RETIRED DURABLE AGENT STOPS GENERATION BEFORE ANYTHING IS WRITTEN ─ */

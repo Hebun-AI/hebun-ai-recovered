@@ -69,6 +69,7 @@ interface Mutation {
   readonly because: string;
 }
 
+/* AGENT-REVOCATION-1: P1 and P1b re-anchored after the model answer, where the filing condition now begins; the mutations are unchanged. */
 const MUTATIONS: readonly Mutation[] = [
   {
     label: "P1 the model is invoked BEFORE the durable-agent refusal (the pre-CGO-9 order)",
@@ -86,8 +87,8 @@ const MUTATIONS: readonly Mutation[] = [
         replace: "  const authorMandate = authorship.status === \"resolved\" ? await readEffectiveAgentMandate(tenant, authorship.authorship.agentId, mandateDeps) : ({ status: \"known\", mandate: null } as const);\n  const ceilingRefusal = authorship.status === \"resolved\" ? refuseOutsideAgentWorkCapability(PREPARATION_CAPABILITY, authorMandate, workScope) : null;",
       },
       {
-        find: "  /* A mandate withdrawn while the model was writing stops the filing, exactly as a stale revision does. */",
-        replace: "  if (authorship.status === \"refused\") {\n    return { status: \"refused\", reason: authorship.reason, answer };\n  }\n  /* A mandate withdrawn while the model was writing stops the filing, exactly as a stale revision does. */",
+        find: "  let withdrawn: \"agent-mandate-changed-while-preparing\" | \"task-grant-changed-while-preparing\" | null = null;",
+        replace: "  if (authorship.status === \"refused\") {\n    return { status: \"refused\", reason: authorship.reason, answer };\n  }\n  let withdrawn: \"agent-mandate-changed-while-preparing\" | \"task-grant-changed-while-preparing\" | null = null;",
       },
     ],
     because: "PREFLIGHT REFUSAL CARRIES NO ANSWER \u2014 no durable agent",
@@ -108,8 +109,8 @@ const MUTATIONS: readonly Mutation[] = [
         replace: "  const authorMandate = authorship.status === \"resolved\" ? await readEffectiveAgentMandate(tenant, authorship.authorship.agentId, mandateDeps) : ({ status: \"known\", mandate: null } as const);\n  const ceilingRefusal = authorship.status === \"resolved\" ? refuseOutsideAgentWorkCapability(PREPARATION_CAPABILITY, authorMandate, workScope) : null;",
       },
       {
-        find: "  /* A mandate withdrawn while the model was writing stops the filing, exactly as a stale revision does. */",
-        replace: "  if (authorship.status === \"refused\") {\n    return { status: \"refused\", reason: authorship.reason, answer };\n  }\n  /* A mandate withdrawn while the model was writing stops the filing, exactly as a stale revision does. */",
+        find: "  let withdrawn: \"agent-mandate-changed-while-preparing\" | \"task-grant-changed-while-preparing\" | null = null;",
+        replace: "  if (authorship.status === \"refused\") {\n    return { status: \"refused\", reason: authorship.reason, answer };\n  }\n  let withdrawn: \"agent-mandate-changed-while-preparing\" | \"task-grant-changed-while-preparing\" | null = null;",
       },
     ],
     because: "NO DURABLE AGENT, NO MODEL INVOCATION",

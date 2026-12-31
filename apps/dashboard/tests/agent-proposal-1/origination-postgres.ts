@@ -28,6 +28,7 @@ import {
   isAgentProposer,
   type AgentProposer,
 } from "../../src/features/action-authorization/agent-proposer.server";
+import { reactivateDurableAgentIdentity, suspendDurableAgentIdentity } from "../../src/features/agent-identity/suspend-durable-agent-identity.server";
 import { createDurableAgentIdentity } from "../../src/features/agent-identity/create-durable-agent-identity.server";
 import { seedAgentMandate, seedGovernanceAuthority } from "../helpers/agent-mandate-seed";
 import { retireDurableAgentIdentity } from "../../src/features/agent-identity/retire-durable-agent-identity.server";
@@ -381,6 +382,62 @@ async function main(): Promise<void> {
     }
 
     /* ═══════════════════════════════════════════════════════════════════════
+     * 4b. AN AGENT SUSPENDED WHILE THE MODEL ANSWERS PROPOSES NOTHING (AGENT-REVOCATION-1).
+     * ═════════════════════════════════════════════════════════════════════ */
+    {
+      const third = await createWorkArtifact(acmeCtx, { artifactType: "message-draft", title: "Third", content: "Another follow-up." }, OWNER_WORKSPACE, writeDeps);
+      const envelope = JSON.stringify({ kind: "send", args: { recipientRef, draftRef: third.status === "created" ? third.ref : "" }, reason: "The third summary answers the goal." });
+      const requests = async () => (await setup.query<{ n: number }>(`select count(*)::int as n from heby_action_requests`)).rows[0]!.n;
+      const suspend = async () => assert.equal((await suspendDurableAgentIdentity(acmeCtx, { agentId, justification: "Stopping this agent for the proposal proof." }, dbDeps)).status, "suspended");
+      const reactivate = async () => assert.equal((await reactivateDurableAgentIdentity(acmeCtx, { agentId, justification: "Bringing this agent back for the proposal proof." }, dbDeps)).status, "reactivated");
+      const before = await requests();
+      for (const back of [false, true]) {
+        const slow: ClaudeTransport = {
+          async send(request) {
+            await suspend();
+            if (back) await reactivate();
+            return transportReturning(envelope).send(request);
+          },
+        };
+        const r = await originateAgentAction(
+          { workScope: { kind: "organization" as const }, goal: GOAL },
+          { ...(originationDeps(envelope) as object), selectTransport: () => ({ transport: slow, transportProvenance: "fake" }) } as never,
+        );
+        assert.deepEqual([r.status, r.status === "refused" ? r.detail : ""], ["refused", "agent-not-in-service"], JSON.stringify(r));
+        assert.equal(await requests(), before, "A LATE ANSWER BECOMES NO PROPOSAL");
+        if (!back) await reactivate();
+      }
+      /* Its mandate ended: the model is not asked at all. Given again while the model answers: the answer is late. */
+      let step = 0;
+      const seed = () => ({ tag: `ab${(step += 1)}`, now: NOW });
+      await seedAgentMandate(setup, acme, agentId, dbDeps, { ...seed(), proposalScope: [], observedMandateRevision: 1 });
+      let asked = 0;
+      const counting: ClaudeTransport = { async send(request) { asked += 1; return transportReturning(envelope).send(request); } };
+      const none = await originateAgentAction(
+        { workScope: { kind: "organization" as const }, goal: GOAL },
+        { ...(originationDeps(envelope) as object), selectTransport: () => ({ transport: counting, transportProvenance: "fake" }) } as never,
+      );
+      assert.deepEqual([none.status, none.status === "refused" ? none.detail : "", asked], ["refused", "action-outside-agent-mandate", 0], "an ended mandate asks the model nothing");
+      await seedAgentMandate(setup, acme, agentId, dbDeps, { ...seed(), observedMandateRevision: 2 });
+      const regiven: ClaudeTransport = {
+        async send(request) {
+          await seedAgentMandate(setup, acme, agentId, dbDeps, { ...seed(), proposalScope: [], observedMandateRevision: 3 });
+          await seedAgentMandate(setup, acme, agentId, dbDeps, { ...seed(), observedMandateRevision: 4 });
+          return transportReturning(envelope).send(request);
+        },
+      };
+      const late = await originateAgentAction(
+        { workScope: { kind: "organization" as const }, goal: GOAL },
+        { ...(originationDeps(envelope) as object), selectTransport: () => ({ transport: regiven, transportProvenance: "fake" }) } as never,
+      );
+      assert.deepEqual([late.status, late.status === "refused" ? late.detail : ""], ["refused", "action-outside-agent-mandate"], "an answer written under an ended mandate becomes no proposal");
+      assert.equal(await requests(), before);
+
+      const now4 = await originateAgentAction({ workScope: { kind: "organization" as const }, goal: GOAL }, originationDeps(envelope));
+      assert.equal(now4.status, "proposed", "asked again in service, the same act is proposed");
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
      * 5. THE MODEL CANNOT WIDEN ANYTHING IT SAYS.
      * ═════════════════════════════════════════════════════════════════════ */
     {
@@ -559,12 +616,14 @@ async function main(): Promise<void> {
      * that a mandate can no longer be recorded against.
      * ═════════════════════════════════════════════════════════════════════ */
     {
-      await seedAgentMandate(setup, acme, agentId, dbDeps, {
-        tag: "ap1-withdrawn",
-        now: NOW,
-        proposalScope: [],
-        observedMandateRevision: 1,
-      });
+      /* AGENT-REVOCATION-1: with the ceiling already withdrawn the model is not asked and no row exists, so it is
+         withdrawn while the model answers. That is the refusal the durable record has to name. */
+      const withdrawing: ClaudeTransport = {
+        async send(request) {
+          await seedAgentMandate(setup, acme, agentId, dbDeps, { tag: "ap1-withdrawn", now: NOW, proposalScope: [], observedMandateRevision: 5 });
+          return transportReturning(sendEnvelope).send(request);
+        },
+      };
 
       const requestsBefore = (
         await setup.query<{ n: number }>(`select count(*)::int as n from heby_action_requests`)
@@ -572,7 +631,7 @@ async function main(): Promise<void> {
 
       const refusedByCeiling = await originateAgentAction(
         { workScope: { kind: "organization" as const }, goal: GOAL },
-        originationDeps(sendEnvelope),
+        { ...(originationDeps(sendEnvelope) as object), selectTransport: () => ({ transport: withdrawing, transportProvenance: "fake" }) } as never,
       );
       assert.equal(
         refusedByCeiling.status,
@@ -655,7 +714,8 @@ async function main(): Promise<void> {
         `select count(*)::int as n from heby_action_requests where proposed_by_actor_id = $1`,
         [agentId],
       );
-      assert.equal(kept.rows[0]!.n, 1, "the proposal it originated while in service survives");
+      /* Two: section 4, and 4b once the agent was back in service. */
+      assert.equal(kept.rows[0]!.n, 2, "the proposals it originated while in service survive");
     }
 
     /* ═══════════════════════════════════════════════════════════════════════

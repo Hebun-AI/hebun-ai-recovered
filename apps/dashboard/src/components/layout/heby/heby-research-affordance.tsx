@@ -62,6 +62,7 @@ const NOT_PREPARED_WORDING: Partial<Record<NotPrepared, string>> = {
   "research-incomplete": "The web search did not finish in one request. It was not continued, and nothing was filed.",
   "output-truncated": "The agent's reply was cut off, so nothing was filed.",
   "model-refused": "The model declined to write this report. Nothing was filed.",
+  "agent-not-in-service": "The agent was suspended or retired while it wrote. Nothing was filed.",
   "standing-authorization-changed-while-preparing": "The research authorization was withdrawn or replaced while the agent wrote. Nothing was filed.",
 };
 

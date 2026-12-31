@@ -37,7 +37,7 @@ const identity = (agentId: string, name: string, serviceStatus: "in-service" | "
   createdAt: "2026-10-17T00:00:00.000Z",
   retiredAt: serviceStatus === "retired" ? "2026-10-17T00:00:00.000Z" : null,
   suspendedAt: serviceStatus === "suspended" ? "2026-10-17T00:00:00.000Z" : null,
-  inService: serviceStatus === "in-service",
+  serviceVersion: 1, inService: serviceStatus === "in-service",
   serviceStatus,
 });
 const known = (...ids: ReturnType<typeof identity>[]) => ({ status: "known" as const, genesisSpent: true, identities: ids });

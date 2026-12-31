@@ -95,6 +95,14 @@ async function main() {
     assert.equal(f.calls.some((c) => c.url.includes("media_publish")), false, `${code} → never published`);
   }
 
+  /* ── AGENT-REVOCATION-1: stopped while Meta prepares the image, or unreadable: no post. ── */
+  for (const stillPermitted of [async () => false, async () => { throw new Error("unreadable"); }]) {
+    const f = fakeFetch([{ status: 200, body: { id: "900" } }, { status: 200, body: { status_code: "FINISHED" } }]);
+    const out = await publishInstagramImage(input, TOKEN, { ...noSleep, fetchImpl: f.impl, stillPermitted });
+    assert.deepEqual(out, { class: "rejected", reason: "agent-not-in-service", containerId: "900" }, "a stopped agent's image is not published");
+    assert.equal(f.calls.some((c) => c.url.includes("media_publish")), false);
+  }
+
   /* ── Publish failures are never recorded as success. ── */
   const publishCase = async (last: { status: number; body: unknown } | "throw-lost" | "throw-dns") => {
     const f = fakeFetch([

@@ -29,6 +29,7 @@
  *      now-suspended agent
  */
 import assert from "node:assert/strict";
+import { listStandingIssuableRequestsForRuntime } from "../../src/features/action-authorization/read-standing-issuable-requests.server";
 import { Client } from "pg";
 import { createDisposablePostgresHarness } from "../helpers/disposable-postgres";
 import { createControlPlaneDb } from "../../src/db/client.server";
@@ -632,6 +633,7 @@ async function main(): Promise<void> {
     assert.equal(raceIssued.status, "issued", JSON.stringify(raceIssued));
     const racePermit = raceIssued.status === "issued" ? raceIssued.permitId : "";
     const workBeforeRace = await countOf("work_items");
+    const leftPending = await propose("Left pending before the suspension", racerBy);
     let spend: ReturnType<typeof deliver> | null = null;
     const suspendedDuringSpend = await suspendDurableAgentIdentity(ctx, { agentId: racer, justification: SUSPEND }, {
       ...(deps as object),
@@ -663,7 +665,27 @@ async function main(): Promise<void> {
       "written",
       "a fresh envelope, a new Governance decision after reactivation",
     );
-    const issuanceRequest = await propose("Issued while a suspension is in flight", racerBy);
+    /* AGENT-REVOCATION-1: a proposal from before the suspension waits for a person; no envelope permits it by itself. */
+    assert.deepEqual(await issue(leftPending), { status: "refused", reason: "agent-not-in-service" }, "an envelope given after the return does not reach back");
+    const offered = await listStandingIssuableRequestsForRuntime({ getDb });
+    assert.ok(offered.status === "read" && !offered.requests.some((r) => r.requestId === leftPending), "and it does not take a place in the scan");
+    /* Nor one worked out under an earlier mandate, though the present one says the same words. */
+    const back = await resolveAgentProposer(ctx, deps, { agentId: racer });
+    const underOldMandate = await propose("Proposed under the earlier mandate", back.status === "resolved" ? back.proposer : null);
+    await seedAgentMandate(setup, acme, racer, deps, { tag: "ab5", proposalScope: ["record-work"], observedMandateRevision: 1 });
+    assert.deepEqual(await issue(underOldMandate), { status: "refused", reason: "action-outside-agent-mandate" }, "a new mandate does not reach back either");
+    const offeredNow = await listStandingIssuableRequestsForRuntime({ getDb });
+    assert.ok(offeredNow.status === "read" && !offeredNow.requests.some((r) => r.requestId === underOldMandate), "nor does it take a place in the scan");
+    /* AGENT-REVOCATION-1: a proposer read before the suspension proposes nothing after the return; it is read again. */
+    const stale = await proposeAgentOriginatedRecordWorkAction(
+      ctx,
+      { workScope: { kind: "organization" as const }, title: "Proposed by an earlier service", department: { kind: "department", departmentRef } },
+      racerBy!,
+      deps,
+    );
+    assert.equal(stale.status === "refused" ? stale.authorityRefusal : stale.status, "agent-not-in-service", "a proposer from before the suspension files nothing");
+    const returned = await resolveAgentProposer(ctx, deps, { agentId: racer });
+    const issuanceRequest = await propose("Issued while a suspension is in flight", returned.status === "resolved" ? returned.proposer : null);
     let suspensionSettled = false;
     let suspensionSettledDuringHold: boolean | null = null;
     let racingSuspension: Promise<unknown> | null = null;

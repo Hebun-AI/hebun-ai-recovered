@@ -127,6 +127,8 @@ export type ScheduledAgentTaskFailure =
   | "action-claim-in-output"
   | "authorization-changed-while-preparing"
   | "agent-mandate-changed-while-preparing"
+  /** AGENT-REVOCATION-1 — the agent was suspended or retired while the model was writing. */
+  | "agent-not-in-service"
   | "write-refused"
   | "unexpected-error";
 
@@ -334,7 +336,7 @@ async function runAsPrincipal(
         modelId: "",
         maxOutputTokens: 0,
       },
-      { ...(deps.generationDeps ?? {}), env, transport: selection.transport, disclosure },
+      { ...(deps.generationDeps ?? {}), env, transport: selection.transport, disclosure: { ...disclosure, actingAgent: { ...authorship.authorship, mandateId: mandateRevision.mandateId } } },
     );
   } catch (error) {
     return fail("provider-failed", error instanceof ModelConnectivityError ? error.code : "unknown-provider-error");
@@ -378,6 +380,7 @@ async function runAsPrincipal(
   if (written.status === "refused" && written.reason === "filing-condition-failed") {
     return fail(changed === "mandate" ? "agent-mandate-changed-while-preparing" : "authorization-changed-while-preparing");
   }
+  if (written.status === "refused" && written.reason === "agent-not-in-service") return fail("agent-not-in-service");
   if (written.status !== "created") return fail("write-refused", written.status === "refused" ? written.reason : written.status);
   return { status: "filed", tenantId, template, runId, artifactId: written.artifactId };
 }

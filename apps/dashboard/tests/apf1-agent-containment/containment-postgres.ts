@@ -318,6 +318,8 @@ async function main(): Promise<void> {
     /* ── (2) / (3) THE MANDATE ──────────────────────────────────────────────── */
 
     const mandatePermit = await issued(await propose("Mandate withdrawn after issuance"));
+    /* This suite's issuing clock runs ahead of the real one that stamps mandates: put this permit in real time. */
+    await setup.query("update action_permits set issued_at = now() - interval '1 second' where id = $1", [mandatePermit]);
     const mandateRequest = await propose("Issued after the mandate is withdrawn");
     mandate = await seedAgentMandate(setup, acme, agentId, deps, {
       tag: "apf1m2",
@@ -350,11 +352,9 @@ async function main(): Promise<void> {
       proposalScope: ["record-work"],
       observedMandateRevision: mandate.mandateRevision,
     });
-    assert.equal(
-      (await deliver(mandatePermit)).status,
-      "executed",
-      "the gate reads the EFFECTIVE mandate: restored, the same still-active permit is deliverable",
-    );
+    /* AGENT-REVOCATION-1: this pinned the opposite. A mandate given again is a new one; it does not revive a permit. */
+    await deliveryRefused(mandatePermit, "agent-mandate-refused", "a mandate given again does not revive a permit issued before it changed");
+    assert.equal((await deliver(await issued(await propose("Asked for under the present mandate")))).status, "executed", "a permit issued under the present mandate is deliverable");
 
     /* ── (14) NOTHING CROSSES A TENANT ──────────────────────────────────────── */
 

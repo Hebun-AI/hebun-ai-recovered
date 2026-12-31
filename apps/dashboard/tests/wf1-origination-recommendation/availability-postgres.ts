@@ -226,13 +226,13 @@ async function main(): Promise<void> {
     const requests = async () => Number((await setup.query(`select count(*)::int n from heby_action_requests`)).rows[0]!.n);
     const permits = async () => Number((await setup.query(`select count(*)::int n from action_permits`)).rows[0]!.n);
 
-    /* 4a · Mandate scope withdrawn after the read. The model may answer; filing is refused. */
+    /* 4a · Mandate scope withdrawn after the read. The model is not asked (AGENT-REVOCATION-1) and nothing is filed. */
     const rev3 = await seedAgentMandate(setup, org, agentId, deps, { tag: "wf1c", proposalScope: [], observedMandateRevision: rev2.mandateRevision });
     const r0 = await requests();
     const afterMandate = await originateAgentAction({ workScope: { kind: "organization" as const }, goal: GOAL }, originationDeps());
     assert.equal(afterMandate.status, "refused", `withdrawn mandate refuses: ${JSON.stringify(afterMandate)}`);
     assert.equal(await requests(), r0, "nothing filed after the mandate was withdrawn");
-    assert.deepEqual(captured.at(-1)?.dataClasses, [...ORIGINATION_DECLARED_DATA_CLASSES], "the projection's declaration is origination's own");
+    assert.equal(captured.length, 0, "and no model was asked");
     assert.equal(await reasonOf(), "proposal-scope-unavailable", "and the projection now says so");
 
     /* 4b · Mandate restored, then the tenant's EAI authorization withdrawn. Refused before the network. */
@@ -245,6 +245,7 @@ async function main(): Promise<void> {
     const fetchesBefore = fetches;
     const afterEai = await originateAgentAction({ workScope: { kind: "organization" as const }, goal: GOAL }, originationDeps());
     assert.deepEqual(afterEai, { status: "refused", reason: "model-unavailable" }, "withdrawn EAI refuses");
+    assert.deepEqual(captured.at(-1)?.dataClasses, [...ORIGINATION_DECLARED_DATA_CLASSES], "the projection's declaration is origination's own");
     assert.equal(fetches, fetchesBefore, "refused before the network");
     assert.equal(await requests(), r0, "nothing filed after EAI was withdrawn");
     assert.equal(await reasonOf(), "external-ai-not-authorized");

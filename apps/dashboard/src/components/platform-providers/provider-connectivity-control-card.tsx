@@ -96,6 +96,7 @@ export function ProviderConnectivityControlCard({ view }: { view: ProviderOpsVie
     DATA_USE_NOT_AUTHORIZED: "Blocked — external AI data use not authorized",
     INSTRUCTION_CHANNEL_REFUSED: "Blocked — instruction channel carried non-Hebun content",
     DISPATCH_SAFETY_CAP_REACHED: "Blocked — tenant daily AI dispatch safety cap reached",
+    AGENT_NOT_IN_SERVICE: "Blocked — the agent this call works for is not in service, or its mandate changed",
     TASK_GRANT_EXHAUSTED: "Blocked — task data permission ended or used up",
   };
   const dispatchTone: Tone = view.dispatch === "permitted" ? "good" : "warn";

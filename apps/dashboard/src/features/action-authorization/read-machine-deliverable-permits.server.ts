@@ -49,9 +49,10 @@
  *
  * Server-only.
  */
-import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, not, sql } from "drizzle-orm";
 import { type ControlPlaneDatabase } from "@/db/client.server";
 import { actionPermits, hebyActionRequests } from "@/db/schema/action-authorization";
+import { agentMandateChangedSince, agentStoppedSince } from "@/features/agent-identity/agent-prior-authority.server";
 import { classifyPersistenceFailure, type PersistenceFailureCause } from "@/features/cron-scan-warning/classify-persistence-failure";
 import { resolveGovernanceDbOrNull } from "@/features/governance-decision/persistence.server";
 import { MACHINE_EXECUTABLE_ACTION_KINDS } from "@/features/governed-machine-execution/contracts";
@@ -152,6 +153,10 @@ export async function listMachineDeliverablePermitsForRuntime(
            * would only manufacture a refusal per tick.
            */
           eq(hebyActionRequests.proposedByActorType, "agent"),
+          /* AGENT-REVOCATION-1: the spend refuses a permit older than its agent's last suspension or mandate change
+             for good, so offering it would let a backlog of them fill every scan. */
+          not(agentStoppedSince(actionPermits.tenantId, hebyActionRequests.proposedByActorId, actionPermits.issuedAt)),
+          not(agentMandateChangedSince(actionPermits.tenantId, hebyActionRequests.proposedByActorId, actionPermits.issuedAt)),
         ),
       )
       /* OLDEST FIRST, so a backlog drains in the order it was authorized and nothing starves. */

@@ -147,7 +147,9 @@ export type MediaAdmissionRefusal =
   | "download-redirect-refused"
   | "download-status-refused"
   | "download-timeout"
-  | "download-failed";
+  | "download-failed"
+  /** AGENT-REVOCATION-1 — the agent was suspended or retired while the provider was generating. No asset was filed. */
+  | "agent-not-in-service";
 
 /** Why admission could not complete even though the bytes were acceptable. */
 export type MediaAdmissionFailure = "storage-write-failed" | "persistence-failed";
@@ -199,7 +201,9 @@ export type MediaGenerationRefusal =
    */
   | "source-data-use-not-cleared"
   /** AP-3 — the tenant's persistent daily AI dispatch safety cap for media is reached. Nothing written or sent. */
-  | "dispatch-safety-cap-reached";
+  | "dispatch-safety-cap-reached"
+  /** AGENT-REVOCATION-1 — the named agent left service before this request was recorded. Nothing was sent. */
+  | "agent-not-in-service";
 
 export type RequestMediaGenerationResult =
   | { readonly status: "refused"; readonly reason: MediaGenerationRefusal }

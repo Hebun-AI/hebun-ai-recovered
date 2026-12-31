@@ -154,10 +154,11 @@ const MUTATIONS: readonly Mutation[] = [
     because: "governance-authority-changed-while-preparing",
   },
   {
+    /* AGENT-REVOCATION-1: the revising writer asks a condition too, so the anchor names the creating one. */
     label: "B11 the writer ignores the filing condition",
     file: WRITER,
     suite: PG_SUITE,
-    edits: [{ find: "      if (filingCondition && !(await filingCondition(", replace: "      if (filingCondition && false && !(await filingCondition(" }],
+    edits: [{ find: "      if (filingCondition && !(await filingCondition(tx as unknown as ControlPlaneDatabase, {", replace: "      if (filingCondition && false && !(await filingCondition(tx as unknown as ControlPlaneDatabase, {" }],
     because: "R1: exactly one filing row",
   },
   {

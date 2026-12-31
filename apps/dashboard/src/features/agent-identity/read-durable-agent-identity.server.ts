@@ -48,6 +48,11 @@ export interface DurableAgentIdentityRecord {
   readonly suspendedAt: string | null;
   readonly inService: boolean;
   /**
+   * AGENT-REVOCATION-1 — the row version this read saw. Every service transition raises it, so work begun
+   * under this read can later prove the agent has not left service and come back in between.
+   */
+  readonly serviceVersion: number;
+  /**
    * L-2a — WHICH state, for surfaces: in-service | suspended | retired | indeterminate
    * (`service-status.ts`). `inService` stays the permission answer and is unchanged. A surface must
    * never render "retired" from `inService === false` alone.
@@ -103,6 +108,7 @@ export async function readDurableAgentIdentityState(
         retiredAt: agents.retiredAt,
         suspendedAt: agents.suspendedAt,
         lifecycle: agents.agentLifecycleStatus,
+        version: agents.version,
       })
       .from(agents)
       .where(eq(agents.tenantId, tenant.tenantId))
@@ -121,6 +127,7 @@ export async function readDurableAgentIdentityState(
         retiredAt: row.retiredAt ? row.retiredAt.toISOString() : null,
         suspendedAt: row.suspendedAt ? row.suspendedAt.toISOString() : null,
         inService: isAgentInService(row),
+        serviceVersion: row.version,
         serviceStatus: agentServiceStatus(row),
       })),
     };
@@ -213,16 +220,21 @@ export async function readDurableAgentRuntimeLiveness(
  * arrives second waits until the caller has committed. The caller's transaction is the caller's;
  * this function opens none and writes nothing. Errors propagate so the caller's transaction aborts —
  * an outage is never reported as an answer.
+ *
+ * AGENT-REVOCATION-1 — `sinceVersion` is the `serviceVersion` the work began under. An agent suspended and
+ * brought back in between is in service again, but not for work that began before: a different version is
+ * `not-in-service`. A placement raises the version too, so work that straddles one is refused and asked again.
  */
 export async function readDurableAgentLivenessForShareWithin(
   tx: ControlPlaneDatabase,
   tenantId: string,
   agentId: string | null,
+  sinceVersion?: number,
 ): Promise<Exclude<DurableAgentRuntimeLiveness, "unavailable">> {
   if (!UUID_RE.test(tenantId ?? "") || !UUID_RE.test(agentId ?? "")) return "unknown-agent";
 
   const rows = await tx
-    .select({ retiredAt: agents.retiredAt, suspendedAt: agents.suspendedAt, lifecycle: agents.agentLifecycleStatus })
+    .select({ retiredAt: agents.retiredAt, suspendedAt: agents.suspendedAt, lifecycle: agents.agentLifecycleStatus, version: agents.version })
     .from(agents)
     .where(and(eq(agents.tenantId, tenantId), eq(agents.id, agentId as string)))
     .for("share")
@@ -230,5 +242,6 @@ export async function readDurableAgentLivenessForShareWithin(
 
   const row = rows[0];
   if (!row) return "unknown-agent";
+  if (sinceVersion !== undefined && row.version !== sinceVersion) return "not-in-service";
   return isAgentInService(row) ? "in-service" : "not-in-service";
 }

@@ -139,10 +139,13 @@ async function main(): Promise<void> {
     const created = await createDurableAgentIdentity(ctx, { name: "Heby", justification: "Register this agent for the L-2b dispatch proof." }, baseDeps);
     assert.equal(created.status, "established");
     const agentId = created.status === "established" ? created.identity.agentId : "";
-    const proposerResult = await resolveAgentProposer(ctx, baseDeps);
-    assert.equal(proposerResult.status, "resolved");
-    const proposer = proposerResult.status === "resolved" ? proposerResult.proposer : null;
-    await seedAgentMandate(setup, acme, agentId, baseDeps, { tag: "l2bd" });
+    /* AGENT-REVOCATION-1: read for every proposal. One read before a suspension proposes nothing after the return. */
+    const currentProposer = async () => {
+      const resolved = await resolveAgentProposer(ctx, baseDeps);
+      if (resolved.status !== "resolved") throw new Error(`fixture: ${JSON.stringify(resolved)}`);
+      return resolved.proposer;
+    };
+    const mandate = await seedAgentMandate(setup, acme, agentId, baseDeps, { tag: "l2bd" });
 
     let seq = 0;
     const refs = async () => {
@@ -157,7 +160,7 @@ async function main(): Promise<void> {
       return { recipientRef: recipient.recipient.recordRef, draftRef: artifact.ref };
     };
     const agentPermit = async (): Promise<string> => {
-      const filed = await proposeAgentOriginatedSendAction(ctx, await refs(), proposer!, baseDeps);
+      const filed = await proposeAgentOriginatedSendAction(ctx, await refs(), await currentProposer(), baseDeps);
       assert.equal(filed.status, "proposed");
       const requestId = filed.status === "proposed" ? filed.receipt.requestId : "";
       const approved = await approveActionRequest(ctx, { requestId, justification: JUSTIFICATION }, baseDeps);
@@ -228,6 +231,23 @@ async function main(): Promise<void> {
     const r4 = await executeAuthorizedAction(ctx, { permitId: p4 }, { ...execDeps, adapter: a4 });
     assert.equal(r4.status, "attempted", "an in-service agent's act is dispatched");
     assert.equal(a4.calls.length, 1);
+
+    /* ── (6) AGENT-REVOCATION-1: STOPPED AND BACK, OR GIVEN ANOTHER MANDATE, BETWEEN THE SPEND AND THE CALL ── */
+    let revision = mandate.mandateRevision;
+    for (const [label, meanwhile] of [
+      ["given its mandate again", async () => {
+        revision = (await seedAgentMandate(setup, acme, agentId, baseDeps, { tag: "l2bd2", observedMandateRevision: revision })).mandateRevision;
+      }],
+      ["stopped and back", async () => {
+        assert.equal((await suspendDurableAgentIdentity(ctx, { agentId, justification: SUSPEND }, baseDeps)).status, "suspended");
+        assert.equal((await reactivateDurableAgentIdentity(ctx, { agentId, justification: REACTIVATE }, baseDeps)).status, "reactivated");
+      }],
+    ] as const) {
+      const p = await agentPermit();
+      const a = fakeAdapter({ class: "accepted", providerMessageId: "never" });
+      const r = await executeAuthorizedAction(ctx, { permitId: p }, { ...execDeps, adapter: a, beforeDispatchLivenessCheck: meanwhile });
+      assert.deepEqual([r.status, a.calls.length], ["refused-after-spend", 0], `an agent ${label} after the spend sends nothing`);
+    }
 
     console.log("l2b dispatch liveness postgres: ok");
   } finally {

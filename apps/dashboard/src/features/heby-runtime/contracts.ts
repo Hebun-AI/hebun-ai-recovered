@@ -435,6 +435,8 @@ export type ModelAvailabilityState =
   | "DISPATCH_SAFETY_CAP_REACHED"
   /* AGENT-TASK-GRANT-1 — the task's data permission ended, or has no call or cost left. Nothing was sent. */
   | "TASK_GRANT_EXHAUSTED"
+  /** AGENT-REVOCATION-1 — the agent this call works for was suspended or retired. Nothing was sent. */
+  | "AGENT_NOT_IN_SERVICE"
   | "AVAILABLE";
 
 /** A provider-neutral, read-only text-generation request. */

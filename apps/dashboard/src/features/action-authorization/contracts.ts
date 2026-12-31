@@ -178,6 +178,11 @@ export type ActionRequestRefusal =
    * a caller gets an answer in the same vocabulary as every other failure here.
    */
   | "unverified-agent-proposer"
+  /**
+   * AGENT-REVOCATION-1. The proposing agent is suspended, retired, or was so since it began this proposal. Read
+   * in the writing transaction, under a lock its suspension must wait for. Nothing was filed.
+   */
+  | "agent-not-in-service"
   /*
    * ── AMA-2. THE THREE MANDATE STATES, AND WHY THEY MAY NEVER COLLAPSE ───────
    *

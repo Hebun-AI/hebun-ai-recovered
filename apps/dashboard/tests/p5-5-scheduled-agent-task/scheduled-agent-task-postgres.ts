@@ -13,6 +13,8 @@
  *   W6  a Free plan cannot be granted a weekly task; nothing is written
  *   W7  the two templates are independent lineages and independent weeks
  *   W8  the ISO week in Istanbul
+ *   W9  the agent is suspended: before the call nothing is sent, after it nothing is filed, and it does not come
+ *       back to a weekly task a person authorized before
  */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -31,6 +33,7 @@ import { authorizeExternalAiDisclosure } from "../../src/features/external-ai-da
 import { authorizeTenantExternalAiDataUse } from "../../src/features/external-ai-data-use/authorize-tenant-external-ai-data-use.server";
 import { appendProcessorAttestation, parseAttestationRecord } from "../../scripts/lib/processor-attestation";
 import { createDurableAgentIdentity } from "../../src/features/agent-identity/create-durable-agent-identity.server";
+import { reactivateDurableAgentIdentity, suspendDurableAgentIdentity } from "../../src/features/agent-identity/suspend-durable-agent-identity.server";
 import { establishAgentMandateWithResponsibility } from "../../src/features/agent-mandate/establish-agent-mandate.server";
 import { proposeRecordWorkAction } from "../../src/features/heby-action-inlet/record-work-proposal.server";
 import { approveActionRequest } from "../../src/features/action-authorization/decide-action-request.server";
@@ -158,11 +161,15 @@ async function main(): Promise<void> {
     assert.equal(granted.status, "authorized", JSON.stringify(granted));
 
     /* ── the model: the REAL live transport over a counting, simulated fetch ── */
+    let duringSend: (() => Promise<void>) | null = null;
     let fetches = 0;
     const wire: string[] = [];
     const fetchImpl: FetchLike = async (_url, init) => {
       fetches++;
       wire.push(String(init.body));
+      const run = duringSend;
+      duringSend = null;
+      await run?.();
       return new Response(
         JSON.stringify({ id: `msg_p55_${fetches}`, type: "message", role: "assistant", model: ENV.HEBUN_MODEL_ID, content: [{ type: "text", text: DRAFT }], stop_reason: "end_turn", usage: { input_tokens: 40, output_tokens: 30 } }),
         { status: 200, headers: { "content-type": "application/json" } },
@@ -306,9 +313,81 @@ async function main(): Promise<void> {
       assert.match(sent.messages.at(-1)!.content, /operations summary and plan for the week/, "W7: the operations lead");
     }
 
+    /* ── W9 · an agent out of service (AGENT-REVOCATION-1) ── */
+    {
+      const suspend = async () => {
+        const s = await suspendDurableAgentIdentity(acme, { agentId, justification: "Stopping this agent for the weekly task proof." }, dbDeps);
+        assert.equal(s.status, "suspended", JSON.stringify(s));
+      };
+      const reactivate = async () => {
+        const s = await reactivateDurableAgentIdentity(acme, { agentId, justification: "Bringing this agent back for the weekly task proof." }, dbDeps);
+        return s.status === "refused" ? s.reason : s.status;
+      };
+      const template = "weekly-operations-summary";
+      const withdraw = async (observed: number) => {
+        const w = await withdrawStandingAgentTask(acme, { template, justification: "Withdrawing the weekly task for the W9 proof.", observedAuthorizationRevision: observed }, { getDb: () => handle.db });
+        assert.equal(w.status, "authorized", JSON.stringify(w));
+      };
+      const authorizeOps = (observed: number) =>
+        authorizeStandingAgentTask(acme, { template, workItemId, agentId, title: "Weekly operations", brief: "List what to check this week.", justification: REASON, observedAuthorizationRevision: observed }, { getDb: () => handle.db });
+      const outcome = async (over: Partial<ScheduledAgentTaskDeps> = {}) => {
+        const before = await world();
+        const r = await scanScheduledAgentTasks(deps(over));
+        const mine = r.status === "scanned" ? r.outcomes.find((o) => o.template === template) : undefined;
+        const after = await world();
+        week();
+        return { result: mine?.status === "failed" ? `${mine.reason}${mine.detail ? `:${mine.detail}` : ""}` : mine?.status, fetches: after.fetches - before.fetches, drafts: after.drafts - before.drafts };
+      };
+      week();
+      duringSend = suspend;
+      assert.deepEqual(await outcome(), { result: "agent-not-in-service", fetches: 1, drafts: 0 }, "W9: suspended while the model wrote, nothing is filed");
+      assert.equal((await lastRun()).failure_reason, "agent-not-in-service", "W9: the ledger says why");
+      assert.deepEqual(await outcome(), { result: "agent-not-eligible", fetches: 0, drafts: 0 }, "W9: the next week asks nothing");
+      assert.equal(await reactivate(), "agent-has-standing-work", "W9: the agent does not come back to its weekly task");
+      assert.deepEqual(await authorizeOps(1), { status: "refused", reason: "agent-not-eligible" }, "W9: nor is it given one while suspended");
+      await withdraw(1);
+      assert.equal(await reactivate(), "reactivated");
+      assert.equal((await outcome()).result, undefined, "W9: back in service, the withdrawn task stays withdrawn");
+
+      assert.equal((await authorizeOps(2)).status, "authorized");
+      /* Suspended after the run was checked and before the request leaves. */
+      const late = await outcome({
+        selectTransport: async (...args) => {
+          await suspend();
+          return deps().selectTransport!(...args);
+        },
+      });
+      assert.deepEqual(late, { result: "model-unavailable:AGENT_NOT_IN_SERVICE", fetches: 0, drafts: 0 }, "W9: suspended just before the call, nothing is sent");
+      await withdraw(3);
+      assert.equal(await reactivate(), "reactivated");
+
+      /* Suspended and brought back while the model writes. */
+      assert.equal((await authorizeOps(4)).status, "authorized");
+      duringSend = async () => {
+        await suspend();
+        await setup.query(`update agents set agent_lifecycle_status = 'active', suspended_at = null, version = version + 1 where id = $1`, [agentId]);
+      };
+      assert.deepEqual(await outcome(), { result: "agent-not-in-service", fetches: 1, drafts: 0 }, "W9: a reply asked for before the suspension is not filed after it");
+
+      /* Authorizing and suspending at the same moment: whichever is first, the agent never comes back to the task. */
+      let revision = 5;
+      await withdraw(revision);
+      revision += 1;
+      for (let i = 0; i < 4; i += 1) {
+        const [given] = await Promise.all([authorizeOps(revision), suspend()]);
+        if (given.status === "authorized") {
+          revision += 1;
+          assert.equal(await reactivate(), "agent-has-standing-work");
+          await withdraw(revision);
+          revision += 1;
+        } else assert.equal(given.reason, "agent-not-eligible");
+        assert.equal(await reactivate(), "reactivated");
+      }
+    }
+
     assert.equal(networkCalls, 0, "no real network");
     finished = true;
-    console.log("p5-5-scheduled-agent-task/scheduled-agent-task-postgres: W1–W8 PASS");
+    console.log("p5-5-scheduled-agent-task/scheduled-agent-task-postgres: W1–W9 PASS");
   } finally {
     await setup.end().catch(() => {});
     await (handle as { dispose?: () => Promise<void> }).dispose?.().catch?.(() => {});

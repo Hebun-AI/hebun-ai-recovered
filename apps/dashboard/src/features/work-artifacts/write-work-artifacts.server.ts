@@ -39,6 +39,7 @@ import { messages } from "@/db/schema/conversation";
 import { workArtifactRevisions, workArtifacts } from "@/db/schema/work-artifact";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import { resolveGovernanceDbOrNull } from "@/features/governance-decision/persistence.server";
+import { readDurableAgentLivenessForShareWithin } from "@/features/agent-identity/read-durable-agent-identity.server";
 import { isAgentAuthorship, type AgentAuthorship } from "./agent-authorship.server";
 import { formatWorkArtifactRef } from "./artifact-ref";
 import { digestArtifactContent } from "./content-digest";
@@ -78,7 +79,7 @@ export interface WorkArtifactWriteDeps {
  */
 type ArtifactAuthor =
   | { readonly actorType: "human"; readonly actorId: string }
-  | { readonly actorType: "agent"; readonly actorId: string };
+  | { readonly actorType: "agent"; readonly actorId: string; readonly serviceVersion: number };
 
 /**
  * Turn a verified authorship into the author pair, or refuse.
@@ -90,7 +91,19 @@ type ArtifactAuthor =
  */
 function agentAuthorOrNull(authorship: AgentAuthorship): ArtifactAuthor | null {
   if (!isAgentAuthorship(authorship)) return null;
-  return { actorType: "agent", actorId: authorship.agentId };
+  return { actorType: "agent", actorId: authorship.agentId, serviceVersion: authorship.serviceVersion };
+}
+
+/**
+ * AGENT-REVOCATION-1 — the first question of every write: is the author still in the service this work began
+ * under? The agent row stays share-locked until the write commits, so a suspension is either seen here or
+ * waits for this write. A person's own write is not an agent's.
+ */
+async function authorStillServes(tx: ControlPlaneDatabase, tenantId: string, author: ArtifactAuthor): Promise<boolean> {
+  return (
+    author.actorType === "human" ||
+    (await readDurableAgentLivenessForShareWithin(tx, tenantId, author.actorId, author.serviceVersion)) === "in-service"
+  );
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -202,6 +215,7 @@ async function insertArtifactWithFirstRevision(
 
   try {
     const created = await db.transaction(async (tx) => {
+      if (!(await authorStillServes(tx as unknown as ControlPlaneDatabase, tenant.tenantId, author))) throw new AuthorNotInService();
       const artifactRows = await tx
         .insert(workArtifacts)
         .values({
@@ -261,12 +275,17 @@ async function insertArtifactWithFirstRevision(
       ref: formatWorkArtifactRef(created.artifactId, 1),
     };
   } catch (error) {
+    if (error instanceof AuthorNotInService) return refused("agent-not-in-service");
     if (error instanceof FilingConditionFailed) return refused("filing-condition-failed");
     return refused("persistence-unavailable");
   }
 }
 
 class FilingConditionFailed extends Error {}
+class AuthorNotInService extends Error {}
+
+/** Whether what the draft was prepared under still holds, read on the writing transaction. */
+export type FilingCondition = (tx: ControlPlaneDatabase) => Promise<boolean>;
 
 /**
  * RA-PREP-1 — asked with the creating transaction after the artifact and revision rows are inserted and
@@ -311,10 +330,12 @@ export function createWorkArtifactFromHebyPreparation(
   ownerWorkspace: string,
   authorship: AgentAuthorship,
   deps: WorkArtifactWriteDeps = {},
+  /** AGENT-REVOCATION-1 — asked inside the writing transaction; `false` files nothing. */
+  filingCondition?: FilingCondition,
 ): Promise<CreateWorkArtifactResult> {
   const author = agentAuthorOrNull(authorship);
   if (!author) return Promise.resolve(refused("unverified-agent-authorship"));
-  return insertArtifactWithFirstRevision(tenant, input, ownerWorkspace, author, deps);
+  return insertArtifactWithFirstRevision(tenant, input, ownerWorkspace, author, deps, validateWorkArtifactInput, filingCondition && ((tx) => filingCondition(tx)));
 }
 
 /**
@@ -409,6 +430,7 @@ async function appendRevision(
   author: ArtifactAuthor,
   deps: WorkArtifactWriteDeps,
   basisIsStale?: RevisionBasisCheck,
+  filingCondition?: FilingCondition,
 ): Promise<ReviseWorkArtifactResult> {
   assertServerOnly();
   if (!tenant?.tenantId || !tenant.userId) return refused("unauthenticated");
@@ -430,6 +452,7 @@ async function appendRevision(
 
   try {
     return await db.transaction(async (tx): Promise<ReviseWorkArtifactResult> => {
+      if (!(await authorStillServes(tx as unknown as ControlPlaneDatabase, tenant.tenantId, author))) return refused("agent-not-in-service");
       const locked = await tx
         .select({
           id: workArtifacts.id,
@@ -464,6 +487,7 @@ async function appendRevision(
       if (basisIsStale && (await basisIsStale(tx as unknown as ControlPlaneDatabase, { id: artifact.id, currentRevision: artifact.currentRevision }))) {
         return refused("review-basis-stale");
       }
+      if (filingCondition && !(await filingCondition(tx as unknown as ControlPlaneDatabase))) return refused("filing-condition-failed");
 
       const revisionNo = artifact.currentRevision + 1;
 
@@ -527,10 +551,12 @@ export function reviseWorkArtifactFromHebyPreparation(
   deps: WorkArtifactWriteDeps = {},
   /** CONTENT-AGENT-2 — asked under the artifact lock; see `RevisionBasisCheck`. */
   basisIsStale?: RevisionBasisCheck,
+  /** AGENT-REVOCATION-1 — asked inside the writing transaction; `false` files nothing. */
+  filingCondition?: FilingCondition,
 ): Promise<ReviseWorkArtifactResult> {
   const author = agentAuthorOrNull(authorship);
   if (!author) return Promise.resolve(refused("unverified-agent-authorship"));
-  return appendRevision(tenant, input, author, deps, basisIsStale);
+  return appendRevision(tenant, input, author, deps, basisIsStale, filingCondition);
 }
 
 /**

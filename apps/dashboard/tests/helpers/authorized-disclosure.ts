@@ -21,6 +21,15 @@ export const authorizedDisclosure: AuthorizeExternalAiDisclosure = async () => (
 export const recordedDisclosure: RecordExternalAiDisclosureDecision = async () => true;
 
 /*
+ * AGENT-REVOCATION-1 — agent work names its agent, and the gate asks about it on the admission's own handle.
+ * This agent is in service there; the question itself is proven in tests/agent-revocation-1.
+ */
+export const servingAgent = { agentId: "00000000-0000-4000-8000-0000000000a1", serviceVersion: 1 } as const;
+const agentRow = { retiredAt: null, suspendedAt: null, lifecycle: null, version: servingAgent.serviceVersion };
+const chain = { from: () => chain, where: () => chain, for: () => chain, limit: async () => [agentRow] };
+export const servingAgentDb = { select: () => chain } as never;
+
+/*
  * AP-3 — the dispatch-cap stand-in for suites with no database. It never refuses on the cap (the cap is
  * proven in tests/ap3-dispatch-safety-cap) but keeps the released ORDER: the process budget is taken
  * before the evidence, and a budget refusal is still a refusal.
@@ -28,7 +37,7 @@ export const recordedDisclosure: RecordExternalAiDisclosureDecision = async () =
 export const admittedDispatch: AdmitAiDispatch = async (input) => {
   if (input.prepay && !input.prepay()) return { status: "refused", reason: "process-budget-exhausted" };
   try {
-    return { status: "admitted", value: await input.commit(null as never) };
+    return { status: "admitted", value: await input.commit(servingAgentDb) };
   } catch {
     return { status: "refused", reason: "persistence-unavailable" };
   }

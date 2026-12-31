@@ -184,7 +184,8 @@ function everyRefusalSaysWhichOutcomeItIs(): void {
   /* AGENT-EXECUTION-1 adds `agent-mandate-changed-while-preparing`: the author's mandate was withdrawn while the model wrote. */
   /* OUTPUT-INTEGRITY-1 adds `output-truncated`: the provider stopped at `max_tokens`, so nothing was filed. */
   /* B2-REFUSAL-GUARD-1 adds `model-refused`: the provider reported `refusal`, so nothing was filed. */
-  const POST_INVOCATION = new Set(["no-model-answer", "not-durable", "write-refused", "changed-while-preparing", "agent-mandate-changed-while-preparing", "output-truncated", "model-refused"]);
+  /* AGENT-REVOCATION-1 adds two: the agent left service, or its task permission ended, while the model wrote. */
+  const POST_INVOCATION = new Set(["agent-not-in-service", "task-grant-changed-while-preparing", "no-model-answer", "not-durable", "write-refused", "changed-while-preparing", "agent-mandate-changed-while-preparing", "output-truncated", "model-refused"]);
   for (const [reason, sentence] of Object.entries(HEBUN_PREPARATION_REFUSAL_WORDING)) {
     if (POST_INVOCATION.has(reason)) {
       assert.ok(sentence.includes("No prepared work was written"), `${reason} says no prepared work was written`);

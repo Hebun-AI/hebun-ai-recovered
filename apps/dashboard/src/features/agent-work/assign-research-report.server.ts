@@ -251,6 +251,8 @@ export type AssignResearchReportResult =
         | "governance-authority-changed-while-preparing"
         /** P6-2 — the standing research authorization was withdrawn or replaced while the model was writing. */
         | "standing-authorization-changed-while-preparing"
+        /** AGENT-REVOCATION-1 — the agent was suspended or retired while the model was writing. */
+        | "agent-not-in-service"
         | "write-refused";
       readonly modelFallback?: HebyModelFallback;
     }
@@ -357,6 +359,7 @@ export async function assignResearchReport(
         preparationBriefDataClasses: [],
         actionClaimMode: "internal-draft",
         dataUsePurpose: DATA_USE.purpose,
+        actingAgent: { ...authorship.authorship, mandateId: mandateRevision.mandateId },
         ...(sourced ? { webSearch: { maxUses: researchWebSearchMaxUses(env) } } : {}),
       },
     );
@@ -449,6 +452,7 @@ export async function assignResearchReport(
     if (written.status === "refused" && written.reason === "filing-condition-failed") {
       return notPrepared(authorizationChanged ? "standing-authorization-changed-while-preparing" : "agent-mandate-changed-while-preparing");
     }
+    if (written.status === "refused" && written.reason === "agent-not-in-service") return notPrepared("agent-not-in-service");
     if (written.status !== "created") return notPrepared("write-refused");
     return {
       status: "prepared",

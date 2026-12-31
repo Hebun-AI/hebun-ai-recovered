@@ -153,7 +153,12 @@ function main(): void {
       .map((match) => match.replace("export async function ", ""))
       .sort(),
     [
+      /* AGENT-REVOCATION-1 — the service version and mandate revision as one value, compared again before a post. */
+      "agentAuthorityMark",
       "createDurableAgentIdentity",
+      /* AGENT-REVOCATION-1 ADDED TWO MORE READS: the liveness question for a recorded media attempt, which
+         also asks whether the agent was stopped since the attempt was asked for. Transitions: still two. */
+      "mediaAttemptStillServedWithin",
       /*
        * THE PRE-MIGRATION NARROWING ADDED A FOURTH, AND IT IS A SECOND READ — NOT A TRANSITION.
        *
@@ -175,7 +180,7 @@ function main(): void {
       "readDurableAgentRuntimeLiveness",
       "retireDurableAgentIdentity",
     ],
-    "the feature exports exactly these five async functions: two one-way transitions and three reads",
+    "the feature exports exactly these seven async functions: two one-way transitions and five reads",
   );
 
   /* ── 2. THE AUTHORITY DOES NOT REACH THE GENERIC PERSISTENCE SUBSTRATE ────── */

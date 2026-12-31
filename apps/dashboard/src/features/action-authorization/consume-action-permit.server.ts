@@ -51,6 +51,7 @@ import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import { resolveGovernanceAuthority } from "@/features/governance-decision/authority-read.server";
 import { recordActionAuthorizationEventWithin } from "@/features/governance-audit/action-authorization-audit.server";
 import { resolveGovernanceDbOrNull } from "@/features/governance-decision/persistence.server";
+import { permitOutlivedItsAgentWithin } from "@/features/agent-identity/agent-prior-authority.server";
 import { readDurableAgentLivenessForShareWithin } from "@/features/agent-identity/read-durable-agent-identity.server";
 import { readEffectiveAgentMandateForRuntime } from "@/features/agent-mandate/read-agent-mandate.server";
 import { refuseOutsideAgentMandate, refuseOutsideAgentResponsibility } from "./agent-mandate-ceiling";
@@ -232,8 +233,8 @@ async function spendPermit(
        * seam the approval boundary already uses. Suspension and retirement take `FOR UPDATE`, so a
        * spend and a lifecycle transition serialize: a suspension that committed first is seen here
        * (READ COMMITTED re-reads the row after the wait), and one that arrives second waits for this
-       * spend to commit. The mandate read stays unlocked: a mandate revision committing after it and
-       * before this commit is not seen (that residual window is unchanged by L-2b). An unreadable
+       * spend to commit. A mandate change takes the same row lock (AGENT-REVOCATION-1), so it is
+       * seen here or waits too, and a permit issued before one is not spendable after it. An unreadable
        * authority refuses (fail closed) — reported under the same two words, never as consumable.
        */
       if (request.proposedByActorType === "agent") {
@@ -255,7 +256,9 @@ async function spendPermit(
            * approved — and is checked against the responsibility in effect NOW. A grant withdrawn or
            * a domain retired after approval stops the spend; the permit stays active.
            */
-          refuseOutsideAgentResponsibility(mandate, request.actionKind, workScopeFromPayload(payload))
+          refuseOutsideAgentResponsibility(mandate, request.actionKind, workScopeFromPayload(payload)) ||
+          /* AGENT-REVOCATION-1 — nor one issued under an earlier mandate, also when the present one says the same. */
+          (await permitOutlivedItsAgentWithin(tx as unknown as ControlPlaneDatabase, caller.tenantId, request.id))
         ) {
           outcome = refused("agent-mandate-refused");
           throw new Error("continuing-authority");

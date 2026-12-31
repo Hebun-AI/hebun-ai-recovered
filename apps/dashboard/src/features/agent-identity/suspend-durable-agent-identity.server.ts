@@ -46,6 +46,7 @@ import { resolveGovernanceAuthority } from "@/features/governance-decision/autho
 import { writeGovernanceDecisionWithin } from "@/features/governance-decision/decision-authority.server";
 import { validateJustification } from "@/features/governance-decision/persistence.server";
 import { countUsableAgentPermitsWithin } from "@/features/action-authorization/agent-usable-permits.server";
+import { hasOpenTaskPermissionWithin, hasStandingWorkWithin } from "./agent-prior-authority.server";
 import { hasValidStandingEnvelopeWithin } from "@/features/standing-mutation-authority/agent-valid-envelope.server";
 import {
   AGENT_LIFECYCLE_SUBJECT_TYPE,
@@ -121,15 +122,11 @@ async function transition(
   const db = resolveDbOrNull(deps);
   if (!db) return refused("authority-unavailable");
 
-  const now = deps.now?.() ?? new Date();
-
   return db.transaction(async (tx) => {
     /*
      * LOCK THE ROW, THEN JUDGE IT. `for update` serializes concurrent transitions and conflicts with
      * the approval boundary's `for share` liveness read, so an approval and a suspension cannot
-     * interleave. It does NOT serialize with permit spending, whose liveness read takes no lock
-     * (WF-4's documented residual window), and it cannot recall a provider call already made after a
-     * spend committed. The tenant predicate is part of the lookup: another organization's row is
+     * interleave. It cannot recall a provider call already made after a spend committed. The tenant predicate is part of the lookup: another organization's row is
      * never selected.
      */
     const [row] = await tx
@@ -148,6 +145,8 @@ async function transition(
       .limit(1);
 
     if (!row) return refused("agent-identity-not-found");
+    /* AGENT-REVOCATION-1 — read once the row is held, so everything recorded before this lock is older, up to clock skew between two servers. */
+    const now = deps.now?.() ?? new Date();
 
     if (deps.afterRead) await deps.afterRead();
 
@@ -155,7 +154,11 @@ async function transition(
     if (row.humanOwnerType !== "human" || row.humanOwnerId !== tenant.userId) {
       return refused("not-the-human-owner");
     }
-    const authority = await resolveGovernanceAuthority(tenant, { getDb: deps.getDb });
+    /*
+     * AGENT-REVOCATION-1 — read on THIS transaction's connection. A second one is not to be had while the
+     * agent's own running work holds the pool, which is exactly when a person needs to stop it.
+     */
+    const authority = await resolveGovernanceAuthority(tenant, { getDb: () => tx as unknown as ControlPlaneDatabase });
     if (!authority.bootstrapDecisionId) return refused("no-governance-authority");
     if (!authority.authorized) return refused("not-the-governance-authority");
 
@@ -175,6 +178,8 @@ async function transition(
       if (await hasValidStandingEnvelopeWithin(txDb, tenant.tenantId, row.id)) {
         return refused("agent-has-valid-standing-envelope");
       }
+      if (await hasOpenTaskPermissionWithin(txDb, tenant.tenantId, row.id)) return refused("agent-has-task-permissions");
+      if (await hasStandingWorkWithin(txDb, tenant.tenantId, row.id)) return refused("agent-has-standing-work");
     }
 
     /*

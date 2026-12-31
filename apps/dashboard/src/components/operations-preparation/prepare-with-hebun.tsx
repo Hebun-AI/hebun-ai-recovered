@@ -94,6 +94,8 @@ export const HEBUN_PREPARATION_REFUSAL_WORDING: Record<PreparationRefusal, strin
   "no-model-answer": `Hebun did not return a model-written draft. ${NOT_FILED}`,
   "not-durable": `The exchange could not be durably recorded, so nothing can be attributed to it. ${NOT_FILED}`,
   "write-refused": `The prepared text could not be filed. ${NOT_FILED}`,
+  "agent-not-in-service": `While Hebun was writing, the agent was suspended or retired, so nothing was filed. ${NOT_FILED}`,
+  "task-grant-changed-while-preparing": `While Hebun was writing, this task's data permission was withdrawn or replaced, so nothing was filed. ${NOT_FILED}`,
   "agent-mandate-changed-while-preparing": `While Hebun was writing, the agent's mandate or responsibility was withdrawn, so nothing was filed. ${NOT_FILED}`,
   /* OUTPUT-INTEGRITY-1 post-invocation: the reply was cut at the model's output limit. */
   "output-truncated": `The model stopped at its output limit before finishing, so the text was incomplete and was not filed as a draft. A shorter request may fit. ${NOT_FILED}`,
@@ -156,6 +158,8 @@ export function modelFallbackSentence(fallback: HebyModelFallback): string {
           return `This organization's external AI data-use authorization does not cover what this request would send, so the model was not asked. ${NOTHING_FILED}`;
         case "DISPATCH_SAFETY_CAP_REACHED":
           return `This organization reached its daily AI dispatch safety limit, so the model was not asked. ${NOTHING_FILED}`;
+        case "AGENT_NOT_IN_SERVICE":
+          return `The agent this work is for was suspended, retired, or given another mandate, so the model was not asked. ${NOTHING_FILED}`;
         case "TASK_GRANT_EXHAUSTED":
           return `This task's data permission has ended, this request could cost more than what is left of it, or the model in use has no known price, so the model was not asked. ${NOTHING_FILED}`;
         case "INSTRUCTION_CHANNEL_REFUSED":

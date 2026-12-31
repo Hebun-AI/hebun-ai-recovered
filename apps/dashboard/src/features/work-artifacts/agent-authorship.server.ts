@@ -73,6 +73,8 @@ const AGENT_AUTHORSHIP_BRAND: unique symbol = Symbol("hebun.work-artifacts.agent
 export interface AgentAuthorship {
   /** The durable agent identity's `agents.id`. Server-derived; no caller supplies it. */
   readonly agentId: string;
+  /** AGENT-REVOCATION-1 — the service this work began under; the writer refuses it once that service has ended. */
+  readonly serviceVersion: number;
   readonly [AGENT_AUTHORSHIP_BRAND]: true;
 }
 
@@ -161,7 +163,7 @@ export async function resolveAgentAuthorship(
     if (!selected.inService) return { status: "refused", reason: "selected-agent-retired" };
     return {
       status: "resolved",
-      authorship: { agentId: selected.agentId, [AGENT_AUTHORSHIP_BRAND]: true },
+      authorship: { agentId: selected.agentId, serviceVersion: selected.serviceVersion, [AGENT_AUTHORSHIP_BRAND]: true },
     };
   }
 
@@ -180,6 +182,6 @@ export async function resolveAgentAuthorship(
 
   return {
     status: "resolved",
-    authorship: { agentId: serving[0]!.agentId, [AGENT_AUTHORSHIP_BRAND]: true },
+    authorship: { agentId: serving[0]!.agentId, serviceVersion: serving[0]!.serviceVersion, [AGENT_AUTHORSHIP_BRAND]: true },
   };
 }
