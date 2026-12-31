@@ -4,6 +4,7 @@
  * Whatever order the database picks, three things must hold: a disconnected connection holds no live
  * secret, an organization has one own model key, and nothing commits after its author lost authority.
  */
+import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { delegateGovernanceAuthority, revokeGovernanceAuthority } from "../../src/features/governance-decision/authority-delegation.server";
 import { revokeMembership } from "../../src/features/membership-lifecycle/revoke-membership.server";
@@ -227,6 +228,76 @@ async function main(): Promise<void> {
       }
       provider.account = A;
     }
+    /*
+     * The same two people, but each start made its OWN candidate, as two simultaneous clicks can. Hiding the
+     * first candidate for a moment makes that deterministic.
+     */
+    {
+      const [A, B, E] = [provider.account, "17841400000000999", "17841400000000888"];
+      for (const second of [A, B, E]) {
+        const x = await w.organization(false);
+        const y = await w.colleague(x, "owner");
+        provider.account = A;
+        check(await w.connect(x, "instagram"), "connected", "set-up: account A is connected");
+        const bx = await w.beginAs(x, "instagram", "?switch=1");
+        const hidden = (await w.client.query<{ id: string }>(
+          `update integrations set connection_state='disconnected' where tenant_id=$1 and external_account_id is null returning id`, [x.tenantId])).rows[0]!.id;
+        const by = await w.beginAs(y, "instagram", "?switch=1");
+        await w.client.query(`update integrations set connection_state='draft' where id=$1`, [hidden]);
+        provider.account = B;
+        check(await w.finishAs(x, "instagram", bx.state), "connected", "with two candidates, the first person switches to B");
+        provider.account = second;
+        check(
+          await w.finishAs(y, "instagram", by.state),
+          second === B ? "record-account-already-connected" : "record-account-changed",
+          `the second person, returning with ${second === A ? "A" : second === B ? "B" : "a third account"}, is refused and told why`,
+        );
+        const live = (await w.connections(x.tenantId, "instagram")).filter((c) => c.live > 0);
+        check(live.length, 1, "and exactly one account stays connected");
+      }
+      provider.account = A;
+    }
+    /* Two people re-pick the account they already have: nothing was replaced, and both are told so. */
+    {
+      const x = await w.organization(false);
+      const y = await w.colleague(x, "owner");
+      await w.connect(x, "instagram");
+      const [bx, by] = [await w.beginAs(x, "instagram", "?switch=1"), await w.beginAs(y, "instagram", "?switch=1")];
+      check(await w.finishAs(x, "instagram", bx.state), "connected", "the first person re-picks the same account");
+      check(await w.finishAs(y, "instagram", by.state), "connected", "so does the second, and it is still connected");
+      check((await w.connections(x.tenantId, "instagram")).filter((c) => c.live > 0).length, 1, "with one live token");
+    }
+    /* Two first accounts bound at the same instant, before either has committed. */
+    {
+      const org = await w.organization(true);
+      const ids = [randomUUID(), randomUUID()];
+      for (const id of ids)
+        await w.client.query(
+          `insert into integrations (id, tenant_id, name, provider_key, connection_state) values ($1,$2,'Instagram','instagram','draft')`, [id, org.tenantId]);
+      const bind = (id: string, account: string, whileLockedForTest?: () => Promise<void>) =>
+        commitInstagramGrant(org.tenant, id, { accessToken: account, expiresAt: null },
+          { externalAccountId: account, externalAccountLabel: "@acct", grantedScopes: ["instagram_business_basic"] },
+          new Date(), { getDb: w.getDb, whileLockedForTest });
+      const locked = gate();
+      const release = gate();
+      const first = bind(ids[0]!, "17841400000000111", async () => { locked.open(); await release.opened; });
+      await locked.opened;
+      const second = bind(ids[1]!, "17841400000000222");
+      check(await waitsOnLock(), true, "a second first account waits for the one being bound");
+      release.open();
+      check([await first, await second], ["connected", "record-account-changed"], "and is refused once that one is there");
+      check((await w.connections(org.tenantId, "instagram")).filter((c) => c.live > 0).length, 1, "leaving one live token");
+    }
+    /* A long history of ended connections does not hide the live one. */
+    {
+      const org = await w.organization(true);
+      await w.client.query(
+        `insert into integrations (tenant_id, name, provider_key, connection_state, created_at)
+         select $1, 'Instagram', 'instagram', 'disconnected', now() - interval '1 day' from generate_series(1, 200)`, [org.tenantId]);
+      check(await w.connect(org, "instagram"), "connected", "set-up: connected after 200 ended connections");
+      check(await w.disconnectInstagram(org), "disconnected", "the live connection is found and ended");
+      check((await w.connections(org.tenantId, "instagram")).filter((c) => c.live > 0).length, 0, "leaving no live secret");
+    }
     /* The narrowest window: the candidate was bound after the callback decided to discard it. */
     {
       const org = await w.organization(true);
@@ -240,9 +311,11 @@ async function main(): Promise<void> {
       const org = await w.organization(true);
       await w.connect(org, "instagram");
       const [row] = await w.connections(org.tenantId, "instagram");
+      let last: { readonly status: string } | undefined;
       for (let i = 0; i < 101; i += 1) {
-        await replaceCredentialFromProviderRefresh(org.tenant, { integrationId: row!.id, kind: "oauth_access", plaintext: `fresh-${i}` }, { getDb: w.getDb });
+        last = await replaceCredentialFromProviderRefresh(org.tenant, { integrationId: row!.id, kind: "oauth_access", plaintext: `fresh-${i}` }, { getDb: w.getDb });
       }
+      check(last?.status !== "refused", true, "set-up: the refreshes were stored");
       check(await w.connect(org, "instagram"), "connected", "a much-refreshed connection can be reconnected");
       check(await w.disconnectInstagram(org), "disconnected", "and disconnected");
       check((await w.connections(org.tenantId, "instagram")).map((c) => [c.state, c.live]), [["disconnected", 0]], "leaving no live secret");

@@ -83,6 +83,7 @@ const OUTCOMES: Readonly<Record<string, string>> = Object.freeze({
     "The new account is connected, but Hebun could not check your authority to end the previous one, so it is still connected. Disconnect it here.",
   "record-account-changed":
     "This connection already belongs to a different Instagram account, so nothing was changed. Someone else may have just switched it: check the account shown here.",
+  "record-account-already-connected": "This Instagram account is already connected here. Nothing was changed.",
   "retire-not-authorized":
     "The new account is connected, but your authority over connections ended before the previous one was disconnected. Someone with that authority needs to end it.",
   connected: "Instagram confirmed the account and the connection is live.",

@@ -36,7 +36,7 @@
  *
  * Server-only.
  */
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { getControlPlaneDb, type ControlPlaneDatabase } from "@/db/client.server";
 import { integrations } from "@/db/schema/integration";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
@@ -217,7 +217,8 @@ export async function listConnections(
     .select(COLUMNS)
     .from(integrations)
     .where(ownedBy(tenant))
-    .orderBy(asc(integrations.createdAt), asc(integrations.id))
+    /* Ended rows last: a long history must not push the live connection past the limit. */
+    .orderBy(sql`${integrations.connectionState} in ('disconnected', 'revoked')`, asc(integrations.createdAt), asc(integrations.id))
     .limit(CONNECTION_LIMITS.listLimit);
 
   return {

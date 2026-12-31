@@ -210,7 +210,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     if (incumbent && incumbent.externalAccountId === verification.facts.externalAccountId) {
       /* Not a switch after all. Discard the candidate. */
       const discarded = await discardSwitchCandidate(tenant, integrationId, { getDb: () => db });
-      if (discarded.status === "refused") {
+      /* Already discarded by the other person: nothing was replaced, and the account is connected. */
+      if (discarded.status === "refused" && discarded.reason !== "connection-illegal-transition") {
         /* Another person bound the shared candidate to a different account: their switch stands. */
         return outcome(discarded.reason === "candidate-in-use" ? "record-account-changed" : discarded.reason);
       }
@@ -245,7 +246,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     },
     verification.facts,
     now,
-    { getDb: () => db },
+    { getDb: () => db, supersedes },
   );
   if (recorded !== "connected") return outcome(recorded);
 
