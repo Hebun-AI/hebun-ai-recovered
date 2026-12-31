@@ -78,13 +78,20 @@ async function mayChangeConnections(db: ControlPlaneDatabase, tenant: TenantCont
   return authority.authorized;
 }
 
-/** May this human change this tenant's connections? Holds the answer true until `tx` ends. Throws when unreadable. */
+/** The authority could not be read inside a write. The caller rolls back and says so: `authority-unavailable`. */
+export class ConnectionAuthorityUnreadable extends Error {}
+
+/** May this human change this tenant's connections? Holds the answer true until `tx` ends. Throws `ConnectionAuthorityUnreadable`. */
 export async function holdConnectionAuthorityWithin(
   tx: Parameters<Parameters<ControlPlaneDatabase["transaction"]>[0]>[0],
   tenant: TenantContext,
   options: { readonly alone?: boolean } = {},
 ): Promise<boolean> {
-  return mayChangeConnections(tx as unknown as ControlPlaneDatabase, tenant, options.alone ? "no key update" : "share");
+  try {
+    return await mayChangeConnections(tx as unknown as ControlPlaneDatabase, tenant, options.alone ? "no key update" : "share");
+  } catch (cause) {
+    throw new ConnectionAuthorityUnreadable("Connection authority could not be read.", { cause });
+  }
 }
 
 /** The same question without locks, for a page and for refusing early. Never the only check before a write. */

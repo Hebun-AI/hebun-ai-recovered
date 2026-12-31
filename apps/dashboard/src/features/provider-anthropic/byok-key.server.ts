@@ -24,7 +24,7 @@
  */
 import type { ControlPlaneDatabase } from "@/db/client.server";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
-import { checkConnectionAuthority, holdConnectionAuthorityWithin } from "@/features/integration-authority/connection-authority.server";
+import { checkConnectionAuthority, ConnectionAuthorityUnreadable, holdConnectionAuthorityWithin } from "@/features/integration-authority/connection-authority.server";
 import { resolveIntegrationDbOrNull } from "@/features/integration-authority/integration-read.server";
 import {
   createConnection,
@@ -141,6 +141,7 @@ async function withHeldAuthority(
       return outcome;
     });
   } catch (error) {
+    if (error instanceof ConnectionAuthorityUnreadable) return "authority-unavailable";
     return error instanceof Abort ? error.outcome : "unavailable";
   }
 }

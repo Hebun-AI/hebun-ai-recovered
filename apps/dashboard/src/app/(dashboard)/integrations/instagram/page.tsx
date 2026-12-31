@@ -78,6 +78,11 @@ export const dynamic = "force-dynamic";
 const OUTCOMES: Readonly<Record<string, string>> = Object.freeze({
   ...CONNECTION_AUTHORITY_SENTENCES,
   "disconnect-not-authorized": CONNECTION_AUTHORITY_SENTENCES["not-authorized"],
+  "disconnect-authority-unavailable": CONNECTION_AUTHORITY_SENTENCES["authority-unavailable"],
+  "retire-authority-unavailable":
+    "The new account is connected, but Hebun could not check your authority to end the previous one, so it is still connected. Disconnect it here.",
+  "record-account-changed":
+    "This connection already belongs to a different Instagram account, so nothing was changed. Someone else may have just switched it: check the account shown here.",
   "retire-not-authorized":
     "The new account is connected, but your authority over connections ended before the previous one was disconnected. Someone with that authority needs to end it.",
   connected: "Instagram confirmed the account and the connection is live.",
@@ -90,7 +95,7 @@ const OUTCOMES: Readonly<Record<string, string>> = Object.freeze({
     "Hebun's access token was revoked and this connection was ended. Hebun may still be listed " +
     "among the authorized apps in your Instagram settings — ending it there is a separate step.",
   "disconnect-nothing-to-do": "There was no live Instagram connection to end.",
-  "disconnect-unavailable":
+  "disconnect-connections-unavailable":
     "Hebun could not read its own connection records just now, so nothing was changed.",
   declined: "The authorization was declined at Instagram. Nothing was stored.",
   "invalid-state": "That authorization could not be matched to this session, so it was refused.",

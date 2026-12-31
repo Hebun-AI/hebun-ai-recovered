@@ -49,7 +49,7 @@
  *
  * Server-only.
  */
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { getControlPlaneDb, type ControlPlaneDatabase } from "@/db/client.server";
 import { integrationCredentials } from "@/db/schema/integration-credential";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
@@ -725,7 +725,12 @@ export async function listCredentialMetadata(
     .select(METADATA_COLUMNS)
     .from(integrationCredentials)
     .where(and(ownedBy(tenant), eq(integrationCredentials.integrationId, integrationId)))
-    .orderBy(asc(integrationCredentials.createdAt), asc(integrationCredentials.id))
+    /*
+     * LIVE FIRST. Every token refresh adds a row, so a busy connection passes the limit; ordered by age
+     * alone, the one row still in use was the one cut off. Reconnect, refresh and disconnect all look
+     * for it here.
+     */
+    .orderBy(desc(sql`(${liveOnly()})`), asc(integrationCredentials.createdAt), asc(integrationCredentials.id))
     .limit(CREDENTIAL_LIMITS.listLimit);
 
   return { status: "read", credentials: rows.map((row) => toMetadata(row as MetadataRow)) };

@@ -37,7 +37,7 @@
  */
 import type { ControlPlaneDatabase } from "@/db/client.server";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
-import { holdConnectionAuthorityWithin } from "@/features/integration-authority/connection-authority.server";
+import { ConnectionAuthorityUnreadable, holdConnectionAuthorityWithin } from "@/features/integration-authority/connection-authority.server";
 import {
   isAccountChange,
   lockConnectionWithin,
@@ -62,6 +62,7 @@ export type InstagramGrantOutcome =
   | "connected"
   /** The human no longer has authority over this organization's connections. Nothing was written. */
   | "not-authorized"
+  | "authority-unavailable"
   | "record-account-changed"
   | "record-account-already-connected"
   | "record-not-found"
@@ -143,6 +144,7 @@ export async function commitInstagramGrant(
     });
   } catch (error) {
     if (error instanceof Abort) return error.outcome;
+    if (error instanceof ConnectionAuthorityUnreadable) return "authority-unavailable";
     /*
      * A unique violation rolled the whole transaction back. The driver error may arrive wrapped
      * (`cause`); only its code and constraint NAME are read — never its detail, which can echo values.

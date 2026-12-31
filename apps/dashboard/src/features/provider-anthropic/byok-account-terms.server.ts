@@ -283,7 +283,8 @@ export async function stopUsingOwnKey(tenant: TenantContext | null, deps: ByokDa
     });
     if (ended.status === "hebun-access-ended") return "stopped";
     if (ended.status === "nothing-to-do") return "no-byok-connection";
-    return ended.reason === "not-authorized" ? "not-authorized" : "unavailable";
+    if (ended.reason === "not-authorized" || ended.reason === "authority-unavailable") return ended.reason;
+    return "unavailable";
   } catch {
     return "unavailable";
   }

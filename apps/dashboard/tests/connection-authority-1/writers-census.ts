@@ -9,8 +9,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const SRC = join(process.cwd(), "src");
+const SCRIPTS = "../scripts/";
 const WRITERS =
-  /\b(createConnection|disconnectConnection|attachCredentialToConnectionWithin|recordVerifiedConnectionWithin|recordUnverifiedProviderGrantWithin|storeCredential|replaceCredential|revokeCredential|destroyCredential)\b/;
+  /\b(createConnection|disconnectConnection|attachCredentialToConnectionWithin|recordVerifiedConnectionWithin|recordUnverifiedProviderGrantWithin|recordVerificationFailureWithin|storeCredential|replaceCredential|replaceCredentialFromProviderRefresh|revokeCredential|destroyCredential)\b/;
 
 /** Asks for authority inside the transaction that writes. */
 const HELD = [
@@ -25,6 +26,8 @@ const CHECKED = [
   "app/api/integrations/github/start/route.ts",
   "app/api/integrations/google/start/route.ts",
   "app/api/integrations/instagram/start/route.ts",
+  /* A person at a terminal storing YouTube's read-only key. Asks first; not held in a transaction. */
+  "../scripts/youtube-admission.ts",
 ];
 /** Asks before a provider is contacted; the grant writer it calls is in HELD. */
 const RETURNS = [
@@ -37,12 +40,16 @@ const UNGATED = [
   "features/integration-authority/integration-repository.server.ts",
   "features/integration-credentials/credential-repository.server.ts",
   "features/provider-anthropic/verify-anthropic-key.server.ts",
+  "features/provider-google/google-authorized-call.server.ts",
 ];
 
 /** Code only: a comment naming a function neither writes anything nor checks anything. */
 const code = (file: string) =>
   readFileSync(join(SRC, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
-const files = (readdirSync(SRC, { recursive: true }) as string[])
+const files = [
+  ...(readdirSync(SRC, { recursive: true }) as string[]),
+  ...(readdirSync(join(SRC, SCRIPTS), { recursive: true }) as string[]).map((f) => SCRIPTS + f),
+]
   .filter((f) => /\.tsx?$/.test(f))
   .map((f) => relative(SRC, join(SRC, f)))
   /* A person's own password. It has a `revokeCredential` of its own and no connection in it. */
@@ -63,8 +70,8 @@ for (const f of HELD) {
 for (const f of [...CHECKED, ...RETURNS]) {
   const c = code(f);
   const asked = c.indexOf("await checkConnectionAuthority(");
-  const act = c.search(/await (createConnection|exchangeAuthorizationCode|connectGitHubInstallation|listConnections)\(/);
+  const act = c.search(/await (createConnection|exchangeAuthorizationCode|connectGitHubInstallation)\(/);
   assert.ok(asked > 0 && act > asked, `${f}: authority is asked before anything is written or any provider is contacted`);
-  assert.match(c, /if \(authority !== "allowed"\) return (back|outcome|done)\(authority/, `${f}: and anything but "allowed" ends the request`);
+  assert.match(c, /if \(authority !== "allowed"\) (return (back|outcome|done)\(authority|throw )/, `${f}: and anything but "allowed" ends the request`);
 }
 console.log("CONNECTION-AUTHORITY-1 · writers census PASS");

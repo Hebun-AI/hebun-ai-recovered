@@ -41,7 +41,8 @@
  */
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import { getControlPlaneDb, type ControlPlaneDatabase } from "@/db/client.server";
-import { holdConnectionAuthorityWithin } from "@/features/integration-authority/connection-authority.server";
+import { ConnectionAuthorityUnreadable, holdConnectionAuthorityWithin } from "@/features/integration-authority/connection-authority.server";
+import { isTerminalConnectionState } from "@/features/integration-authority/contracts";
 import {
   disconnectConnection,
   listConnections,
@@ -129,6 +130,21 @@ export async function retireSupersededConnection(
   return await endConnection(tenant, integrationId, deps);
 }
 
+/**
+ * Discard the candidate row of a switch that turned out to replace nothing.
+ *
+ * Two people switching at once share one candidate. If the other one has bound it meanwhile, it is
+ * the organization's live connection, not a leftover, and it is refused `candidate-in-use`.
+ */
+export async function discardSwitchCandidate(
+  tenant: TenantContext | null,
+  integrationId: string,
+  deps: DisconnectProviderDeps = {},
+): Promise<DisconnectProviderOutcome> {
+  if (!tenant?.tenantId) return { status: "refused", reason: "no-authorized-tenant-context" };
+  return await endConnection(tenant, integrationId, deps, { onlyUnbound: true });
+}
+
 /** Rolls the whole ending back. Never escapes this module. */
 class Abort extends Error {
   constructor(readonly reason: string) {
@@ -141,11 +157,14 @@ async function endConnection(
   tenant: TenantContext,
   integrationId: string,
   deps: DisconnectProviderDeps,
+  options: { readonly onlyUnbound?: boolean } = {},
 ): Promise<DisconnectProviderOutcome> {
   try {
     return await (deps.getDb ?? getControlPlaneDb)().transaction(async (tx): Promise<DisconnectProviderOutcome> => {
       if (!(await holdConnectionAuthorityWithin(tx, tenant))) throw new Abort("not-authorized");
-      if (!(await lockConnectionWithin(tx, tenant, integrationId))) throw new Abort("connection-not-found");
+      const current = await lockConnectionWithin(tx, tenant, integrationId);
+      if (!current) throw new Abort("connection-not-found");
+      if (options.onlyUnbound && current.externalAccountId !== null) throw new Abort("candidate-in-use");
       const within = { getDb: () => tx as unknown as ControlPlaneDatabase };
 
       const credentials = await listCredentialMetadata(tenant, integrationId, within);
@@ -155,12 +174,16 @@ async function endConnection(
         if (revoked.status === "refused") throw new Abort(`credential-${revoked.reason}`);
       }
 
+      /* Somebody else ended it while this waited. It holds no live secret now, which is what was asked. */
+      if (isTerminalConnectionState(current.connectionState)) return { status: "hebun-access-ended" };
+
       const ended = await disconnectConnection(tenant, integrationId, within);
       if (ended.status === "refused") throw new Abort(`connection-${ended.reason}`);
       return { status: "hebun-access-ended" };
     });
   } catch (error) {
     if (error instanceof Abort) return { status: "refused", reason: error.reason };
+    if (error instanceof ConnectionAuthorityUnreadable) return { status: "refused", reason: "authority-unavailable" };
     throw error;
   }
 }

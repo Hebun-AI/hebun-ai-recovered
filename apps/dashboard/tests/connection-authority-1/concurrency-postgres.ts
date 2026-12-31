@@ -4,6 +4,9 @@
  * Whatever order the database picks, three things must hold: a disconnected connection holds no live
  * secret, an organization has one own model key, and nothing commits after its author lost authority.
  */
+import { sql } from "drizzle-orm";
+import { delegateGovernanceAuthority, revokeGovernanceAuthority } from "../../src/features/governance-decision/authority-delegation.server";
+import { revokeMembership } from "../../src/features/membership-lifecycle/revoke-membership.server";
 import { ledger, openWorld, provider } from "../helpers/connection-authority-world";
 import { disconnectProviderConnection } from "../../src/features/provider-connection-lifecycle/disconnect-connection.server";
 import { replaceCredentialFromProviderRefresh } from "../../src/features/integration-credentials/credential-repository.server";
@@ -47,7 +50,7 @@ async function main(): Promise<void> {
       );
       await locked.opened;
       const ending = disconnectProviderConnection(org.tenant, "instagram", { getDb: w.getDb });
-      await waitsOnLock();
+      check(await waitsOnLock(), true, "the disconnect waits for the reconnect that holds the row");
       release.open();
       check(await commit, "connected", "the reconnect that held the row commits");
       check((await ending).status, "hebun-access-ended", "and the disconnect behind it completes");
@@ -99,7 +102,7 @@ async function main(): Promise<void> {
         new Date(), { getDb: w.getDb }).catch(() => "threw");
       const begun = await w.beginAs(owner, "google");
       await w.client.query(`alter table decision_records_away rename to decision_records`);
-      check(attempt === "connected", false, `an unreadable authority record is never read as "no Governance here, so the owner may" (${attempt})`);
+      check(attempt, "authority-unavailable", `an unreadable authority record is never read as "no Governance here, so the owner may"`);
       check(begun.verdict, "authority-unavailable", "and the start route says it could not check");
     }
     /* ── 5 · A TOKEN REFRESH MEETS A DISCONNECT ───────────────────────────── */
@@ -134,6 +137,107 @@ async function main(): Promise<void> {
         org.tenant, row!.id, { accessToken: "late", expiresAt: null },
         { externalAccountId: provider.account, externalAccountLabel: "@acct", grantedScopes: ["instagram_business_basic"] },
         new Date(), { getDb: w.getDb }), "not-authorized", "but that person can no longer change the connection");
+    }
+    /* ── 7 · AUTHORITY AND A GRANT ARE BOTH IN FLIGHT ─────────────────────── */
+    {
+      const org = await w.organization(true);
+      const delegate = await w.colleague(org, "member");
+      const WHY = "I accept responsibility for this change of authority in the organization.";
+      const delegated = async () => {
+        const r = await delegateGovernanceAuthority(org.tenant, { toUserId: delegate.userId, justification: WHY }, { getDb: w.getDb });
+        if (r.status !== "delegated") throw new Error(`delegation: ${JSON.stringify(r)}`);
+        return (await w.client.query<{ id: string }>(
+          `select id from decision_records where tenant_id=$1 and decision_type='delegate-authority' order by decided_at desc limit 1`,
+          [org.tenantId])).rows[0]!.id;
+      };
+      type Db = ReturnType<typeof w.getDb>;
+      const endings: readonly [string, (id: string, getDb: () => Db) => Promise<unknown>, () => Promise<unknown>][] = [
+        ["withdrawing a delegation", async (id, getDb) => (await revokeGovernanceAuthority(org.tenant, { delegationDecisionId: id, justification: WHY }, { getDb })).status, async () => undefined],
+        ["suspending the organization", async (_id, getDb) => void (await getDb().execute(sql`update companies set tenant_status='suspended' where id=${org.tenantId}`)),
+          () => w.client.query(`update companies set tenant_status='active' where id=$1`, [org.tenantId])],
+        ["ending the membership", async (_id, getDb) => {
+          const r = await revokeMembership(org.tenant, { membershipId: delegate.membershipId, reason: WHY }, { getDb });
+          if (r.status !== "revoked") throw new Error(`membership: ${JSON.stringify(r)}`);
+        }, async () => undefined],
+      ];
+      check(await w.connect(org, "instagram"), "connected", "set-up: instagram is connected");
+      const [row] = await w.connections(org.tenantId, "instagram");
+      const grantAs = (whileLockedForTest?: () => Promise<void>) =>
+        commitInstagramGrant(
+          delegate.tenant, row!.id, { accessToken: "in-flight", expiresAt: null },
+          { externalAccountId: provider.account, externalAccountLabel: "@acct", grantedScopes: ["instagram_business_basic"] },
+          new Date(), { getDb: w.getDb, whileLockedForTest });
+      for (const [what, end, undo] of endings) {
+        /* The grant came first: the ending waits for it. */
+        let id = await delegated();
+        const locked = gate();
+        const release = gate();
+        const grant = grantAs(async () => { locked.open(); await release.opened; });
+        await Promise.race([locked.opened, grant]);
+        if (what !== "ending the membership") {
+          const ending = end(id, w.getDb);
+          check(await waitsOnLock(), true, `${what} waits while a grant is committing`);
+          release.open();
+          check(await grant, "connected", `the grant that came before ${what} completes`);
+          await ending;
+          await undo();
+          if (what === "suspending the organization") await revokeGovernanceAuthority(org.tenant, { delegationDecisionId: id, justification: WHY }, { getDb: w.getDb });
+          id = await delegated();
+        } else {
+          release.open();
+          await grant;
+        }
+        /* The ending came first, uncommitted: the grant waits for it, then sees it. */
+        const done = gate();
+        const commitIt = gate();
+        const held = w.getDb().transaction(async (tx) => {
+          await end(id, () => tx as unknown as Db);
+          done.open();
+          await commitIt.opened;
+        });
+        await Promise.race([done.opened, held]);
+        const late = grantAs();
+        check(await waitsOnLock(), true, `a grant waits while ${what} is committing`);
+        commitIt.open();
+        await held;
+        check(await late, "not-authorized", `and is refused once ${what} has committed`);
+        await undo();
+        if (what === "suspending the organization") await revokeGovernanceAuthority(org.tenant, { delegationDecisionId: id, justification: WHY }, { getDb: w.getDb });
+      }
+    }
+    /* ── 8 · TWO PEOPLE SWITCH THE INSTAGRAM ACCOUNT AT ONCE ──────────────── */
+    {
+      const [A, B] = [provider.account, "17841400000000999"];
+      for (const second of [A, B]) {
+        const x = await w.organization(false);
+        const y = await w.colleague(x, "owner");
+        provider.account = A;
+        check(await w.connect(x, "instagram"), "connected", "set-up: account A is connected");
+        const [bx, by] = [await w.beginAs(x, "instagram", "?switch=1"), await w.beginAs(y, "instagram", "?switch=1")];
+        provider.account = B;
+        check(await w.finishAs(x, "instagram", bx.state), "connected", "the first person switches to account B");
+        provider.account = second;
+        check(
+          await w.finishAs(y, "instagram", by.state),
+          second === B ? "connected" : "record-account-changed",
+          `the second person, returning with ${second === B ? "B as well" : "A"}, is told the truth`,
+        );
+        const live = (await w.connections(x.tenantId, "instagram")).filter((c) => c.live > 0);
+        check(live.map((c) => [c.state, c.live]), [["connected", 1]], "and the connection the first person made is still there");
+      }
+      provider.account = A;
+    }
+    /* ── 9 · A CONNECTION REFRESHED MORE THAN A HUNDRED TIMES ─────────────── */
+    {
+      const org = await w.organization(true);
+      await w.connect(org, "instagram");
+      const [row] = await w.connections(org.tenantId, "instagram");
+      for (let i = 0; i < 101; i += 1) {
+        await replaceCredentialFromProviderRefresh(org.tenant, { integrationId: row!.id, kind: "oauth_access", plaintext: `fresh-${i}` }, { getDb: w.getDb });
+      }
+      check(await w.connect(org, "instagram"), "connected", "a much-refreshed connection can be reconnected");
+      check(await w.disconnectInstagram(org), "disconnected", "and disconnected");
+      check((await w.connections(org.tenantId, "instagram")).map((c) => [c.state, c.live]), [["disconnected", 0]], "leaving no live secret");
     }
   } finally {
     await w.close();

@@ -6,7 +6,6 @@
  */
 import { ledger, openWorld, provider, type ProviderKey } from "../helpers/connection-authority-world";
 import { delegateGovernanceAuthority, revokeGovernanceAuthority } from "../../src/features/governance-decision/authority-delegation.server";
-import { revokeMembership } from "../../src/features/membership-lifecycle/revoke-membership.server";
 
 const PROVIDERS: readonly ProviderKey[] = ["google", "instagram", "github"];
 const HOST: Record<ProviderKey, string> = { google: "→accounts.google.com", instagram: "→www.instagram.com", github: "→github.com" };
@@ -85,10 +84,9 @@ async function main(): Promise<void> {
       const leaver = await w.colleague(founder, "owner");
       const begun = await w.beginAs(leaver, "google");
       provider.during = async () => {
-        const r = await revokeMembership(founder.tenant, { membershipId: leaver.membershipId } as never, { getDb: w.getDb } as never).catch(() => null);
-        if (r?.status !== "revoked") {
-          await w.client.query(`update memberships set status='revoked', revoked_at=now() where id=$1`, [leaver.membershipId]);
-        }
+        /* No Governance here, so the released revocation (Governance only) refuses; its effect is written directly.
+           concurrency-postgres.ts drives the released one. */
+        await w.client.query(`update memberships set status='revoked', revoked_at=now() where id=$1`, [leaver.membershipId]);
       };
       check(await w.finishAs(leaver, "google", begun.state), "not-authorized", "google return: a membership ended mid-exchange is refused at the commit");
       check((await w.connections(founder.tenantId, "google-workspace")).filter((c) => c.live > 0), [], "and stores nothing");

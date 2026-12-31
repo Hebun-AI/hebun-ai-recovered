@@ -37,7 +37,8 @@ import { SESSION_COOKIE_NAME } from "@/features/auth-runtime/session-cookie";
 import { resolveTenantContext } from "@/features/auth-runtime/request-session.server";
 import { checkConnectionAuthority } from "@/features/integration-authority/connection-authority.server";
 import { listConnections } from "@/features/integration-authority/integration-repository.server";
-import { retireSupersededConnection } from "@/features/provider-connection-lifecycle/disconnect-connection.server";
+import { discardSwitchCandidate, retireSupersededConnection } from "@/features/provider-connection-lifecycle/disconnect-connection.server";
+import { isTerminalConnectionState } from "@/features/integration-authority/contracts";
 import { coversRequiredScopes } from "@/features/provider-instagram/contracts";
 import { resolveInstagramOAuthEnvironment } from "@/features/provider-instagram/instagram-environment.server";
 import {
@@ -203,13 +204,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const listing = await listConnections(tenant, { getDb: () => db });
     const incumbent =
       listing.status === "read"
-        ? listing.connections.find((c) => c.integrationId === supersedes)
+        ? listing.connections.find((c) => c.integrationId === supersedes && !isTerminalConnectionState(c.connectionState))
         : undefined;
 
     if (incumbent && incumbent.externalAccountId === verification.facts.externalAccountId) {
       /* Not a switch after all. Discard the candidate. */
-      const discarded = await retireSupersededConnection(tenant, integrationId, { getDb: () => db });
-      if (discarded.status === "refused" && discarded.reason === "not-authorized") return outcome("not-authorized");
+      const discarded = await discardSwitchCandidate(tenant, integrationId, { getDb: () => db });
+      if (discarded.status === "refused") {
+        /* Another person bound the shared candidate to a different account: their switch stands. */
+        return outcome(discarded.reason === "candidate-in-use" ? "record-account-changed" : discarded.reason);
+      }
       return outcome("connected");
     }
   }

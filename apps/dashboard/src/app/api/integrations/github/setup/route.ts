@@ -33,7 +33,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { SESSION_COOKIE_NAME } from "@/features/auth-runtime/session-cookie";
 import { resolveTenantContext } from "@/features/auth-runtime/request-session.server";
-import { checkConnectionAuthority } from "@/features/integration-authority/connection-authority.server";
+import { checkConnectionAuthority, ConnectionAuthorityUnreadable } from "@/features/integration-authority/connection-authority.server";
 import { connectGitHubInstallation } from "@/features/provider-github/connect-installation.server";
 import { resolveGitHubAppEnvironment } from "@/features/provider-github/github-environment.server";
 import {
@@ -115,7 +115,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     tenant,
     state.payload.integrationId,
     installationId,
-  );
+  ).catch((error: unknown) => {
+    if (error instanceof ConnectionAuthorityUnreadable) return { status: "refused", reason: "authority-unavailable" } as const;
+    throw error;
+  });
 
   if (outcome.status === "connected") return done("connected");
   return done(outcome.reason);
