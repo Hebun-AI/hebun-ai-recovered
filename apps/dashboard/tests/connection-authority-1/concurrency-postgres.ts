@@ -254,6 +254,8 @@ async function main(): Promise<void> {
         );
         const live = (await w.connections(x.tenantId, "instagram")).filter((c) => c.live > 0);
         check(live.length, 1, "and exactly one account stays connected");
+        const open = (await w.connections(x.tenantId, "instagram")).filter((c) => c.state !== "disconnected");
+        check(open.length, 1, "with no empty draft left beside it, which would block publishing");
       }
       provider.account = A;
     }
@@ -316,9 +318,12 @@ async function main(): Promise<void> {
         last = await replaceCredentialFromProviderRefresh(org.tenant, { integrationId: row!.id, kind: "oauth_access", plaintext: `fresh-${i}` }, { getDb: w.getDb });
       }
       check(last?.status !== "refused", true, "set-up: the refreshes were stored");
+      await w.client.query(
+        `insert into integrations (tenant_id, name, provider_key, connection_state, created_at) values ($1,'Instagram','instagram','draft', now() - interval '1 day')`, [org.tenantId]);
+      check(await w.connect(org, "instagram"), "connected", "an older abandoned draft does not stand in for the account");
       check(await w.connect(org, "instagram"), "connected", "a much-refreshed connection can be reconnected");
       check(await w.disconnectInstagram(org), "disconnected", "and disconnected");
-      check((await w.connections(org.tenantId, "instagram")).map((c) => [c.state, c.live]), [["disconnected", 0]], "leaving no live secret");
+      check((await w.connections(org.tenantId, "instagram")).map((c) => [c.state, c.live]), [["draft", 0], ["disconnected", 0]], "leaving no live secret");
     }
   } finally {
     await w.close();

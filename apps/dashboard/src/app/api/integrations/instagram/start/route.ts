@@ -149,7 +149,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     }
     supersedesIntegrationId = active.integrationId;
   } else {
-    integrationId = instagram[0]?.integrationId;
+    integrationId = (active ?? instagram[0])?.integrationId;
     if (!integrationId) {
       const created = await createConnection(
         tenant,

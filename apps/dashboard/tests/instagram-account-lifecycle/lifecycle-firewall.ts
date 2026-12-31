@@ -184,7 +184,7 @@ function theSwitchIntentTravelsOnlyInsideTheSignature(): void {
     .sort();
   assert.deepEqual(
     retireCalls,
-    ["discardSwitchCandidate:integrationId", "retireSupersededConnection:supersedes"],
+    ["discardSwitchCandidate:integrationId", "discardSwitchCandidate:integrationId", "retireSupersededConnection:supersedes"],
     "the callback retires exactly two things: the signed target, or the candidate it just built",
   );
 

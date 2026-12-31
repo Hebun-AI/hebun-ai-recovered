@@ -248,6 +248,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     now,
     { getDb: () => db, supersedes },
   );
+  if (recorded === "record-account-changed" || recorded === "record-account-already-connected") {
+    /* This row binds nothing now, and an empty draft beside the account blocks publishing. A bound row is refused here. */
+    await discardSwitchCandidate(tenant, integrationId, { getDb: () => db });
+  }
   if (recorded !== "connected") return outcome(recorded);
 
   /*
@@ -259,7 +263,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
    *
    * A failure HERE is the one remaining partial state, and it is the harmless direction: two
    * connected rows, the new one correct and the old one still valid. Nothing is lost and no secret
-   * is stranded; the tenant can disconnect the old one, and re-running the switch converges.
+   * is stranded; the tenant can disconnect the old one. Until then another switch is refused.
    */
   if (supersedes) {
     const retired = await retireSupersededConnection(tenant, supersedes, { getDb: () => db });
