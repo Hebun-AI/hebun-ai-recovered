@@ -1,5 +1,7 @@
 import { PageHeader } from "@/components/layout/page-header";
 import { resolveTenantContext } from "@/features/auth-runtime/request-session.server";
+import { checkConnectionAuthority } from "@/features/integration-authority/connection-authority.server";
+import { CONNECTION_AUTHORITY_SENTENCES, CONNECTION_CONTROLS_WITHHELD } from "@/features/integration-authority/connection-authority-copy";
 import { readByokKeyStatus } from "@/features/provider-anthropic/byok-key.server";
 import { readByokDataUse } from "@/features/provider-anthropic/byok-account-terms.server";
 import {
@@ -19,6 +21,7 @@ export const dynamic = "force-dynamic";
  * use stated for the organization's own account, and the way back to Hebun's key.
  */
 const OUTCOMES: Readonly<Record<string, string>> = {
+  ...CONNECTION_AUTHORITY_SENTENCES,
   verified: "Your key was checked with Anthropic and stored, encrypted.",
   unverified: "Your key was stored, encrypted, but Anthropic could not be reached to check it. Try replacing it later.",
   rejected: "Anthropic did not accept that key. Nothing was stored; your previous key, if any, is unchanged.",
@@ -70,7 +73,9 @@ export default async function AnthropicKeyPage({
   searchParams: Promise<{ outcome?: string | string[] }>;
 }) {
   const tenant = await resolveTenantContext();
-  const [status, dataUse] = await Promise.all([readByokKeyStatus(tenant), readByokDataUse(tenant)]);
+  const [status, dataUse, authority] = await Promise.all([readByokKeyStatus(tenant), readByokDataUse(tenant), checkConnectionAuthority(tenant)]);
+  /* What to offer. Every action asks again; hiding a form protects nothing. */
+  const mayConnect = authority === "allowed";
   const ownKeyUsable = status.status === "stored" && status.verified && dataUse.status === "read" && dataUse.authorized;
   const raw = (await searchParams).outcome;
   const message = typeof raw === "string" ? OUTCOMES[raw] : undefined;
@@ -106,6 +111,9 @@ export default async function AnthropicKeyPage({
           </p>
         </section>
 
+        {authority !== "allowed" ? (
+          <p className="rounded-xl border border-border bg-surface p-5 text-sm text-fg-secondary">{CONNECTION_CONTROLS_WITHHELD[authority]}</p>
+        ) : (
         <section className="rounded-xl border border-border bg-surface p-5">
           <h2 className="text-sm font-semibold text-fg">{status.status === "stored" ? "Replace the key" : "Add a key"}</h2>
           <form action={saveAnthropicKeyAction} className="mt-3 flex flex-col gap-3 sm:flex-row">
@@ -125,6 +133,7 @@ export default async function AnthropicKeyPage({
             </button>
           </form>
         </section>
+        )}
 
         {dataUse.status === "read" ? (
           <section className="rounded-xl border border-border bg-surface p-5">
@@ -198,7 +207,7 @@ export default async function AnthropicKeyPage({
           </section>
         ) : null}
 
-        {dataUse.status === "read" ? (
+        {mayConnect && dataUse.status === "read" ? (
           <section className="rounded-xl border border-border bg-surface p-5">
             <h2 className="text-sm font-semibold text-fg">Stop using your own key</h2>
             <p className="mt-1 text-sm text-fg-secondary">
@@ -218,7 +227,7 @@ export default async function AnthropicKeyPage({
           </section>
         ) : null}
 
-        {status.status === "stored" ? (
+        {mayConnect && status.status === "stored" ? (
           <section className="rounded-xl border border-border bg-surface p-5">
             <h2 className="text-sm font-semibold text-fg">Revoke</h2>
             <p className="mt-1 text-sm text-fg-secondary">

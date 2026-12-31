@@ -31,6 +31,8 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
 import { resolveTenantContext } from "@/features/auth-runtime/request-session.server";
+import { checkConnectionAuthority } from "@/features/integration-authority/connection-authority.server";
+import { CONNECTION_AUTHORITY_SENTENCES, CONNECTION_CONTROLS_WITHHELD } from "@/features/integration-authority/connection-authority-copy";
 import { listConnections } from "@/features/integration-authority/integration-repository.server";
 import { isInstagramOAuthConfigured } from "@/features/provider-instagram/instagram-environment.server";
 import {
@@ -74,6 +76,10 @@ export const dynamic = "force-dynamic";
  * specific than the routes are.
  */
 const OUTCOMES: Readonly<Record<string, string>> = Object.freeze({
+  ...CONNECTION_AUTHORITY_SENTENCES,
+  "disconnect-not-authorized": CONNECTION_AUTHORITY_SENTENCES["not-authorized"],
+  "retire-not-authorized":
+    "The new account is connected, but your authority over connections ended before the previous one was disconnected. Someone with that authority needs to end it.",
   connected: "Instagram confirmed the account and the connection is live.",
   /*
    * DISCONNECT OUTCOMES. The success sentence states the boundary in the same breath as the fact,
@@ -106,6 +112,9 @@ export default async function InstagramIntegrationPage({
   const outcomeParam = typeof params.outcome === "string" ? params.outcome : null;
 
   const tenant = await resolveTenantContext();
+  /* What to offer. The routes and the action ask again; hiding a control protects nothing. */
+  const authority = await checkConnectionAuthority(tenant);
+  const mayConnect = authority === "allowed";
   const configured = isInstagramOAuthConfigured();
   const listing = tenant ? await listConnections(tenant) : null;
   const connections = listing?.status === "read" ? listing.connections : [];
@@ -209,7 +218,8 @@ export default async function InstagramIntegrationPage({
             are rendered as different sentences because they answer different questions, not
             because they run different code.
           */}
-          {model.connectable ? (
+          {authority !== "allowed" ? <p>{CONNECTION_CONTROLS_WITHHELD[authority]}</p> : null}
+          {mayConnect && model.connectable ? (
             <p>
               <Link
                 href="/api/integrations/instagram/start"
@@ -221,7 +231,7 @@ export default async function InstagramIntegrationPage({
             </p>
           ) : null}
 
-          {model.disconnectable ? (
+          {mayConnect && model.disconnectable ? (
             <div className="space-y-3 pt-1">
               <p>
                 <Link

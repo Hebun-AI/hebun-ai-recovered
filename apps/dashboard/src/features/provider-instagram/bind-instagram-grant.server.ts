@@ -37,6 +37,7 @@
  */
 import type { ControlPlaneDatabase } from "@/db/client.server";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
+import { holdConnectionAuthorityWithin } from "@/features/integration-authority/connection-authority.server";
 import {
   isAccountChange,
   lockConnectionWithin,
@@ -59,6 +60,8 @@ export interface InstagramGrantToBind {
 
 export type InstagramGrantOutcome =
   | "connected"
+  /** The human no longer has authority over this organization's connections. Nothing was written. */
+  | "not-authorized"
   | "record-account-changed"
   | "record-account-already-connected"
   | "record-not-found"
@@ -101,6 +104,9 @@ export async function commitInstagramGrant(
 
   try {
     return await db.transaction(async (tx): Promise<InstagramGrantOutcome> => {
+      /* CONNECTION-AUTHORITY-1. Asked again here: authority can end while the provider is answering. */
+      if (!(await holdConnectionAuthorityWithin(tx, tenant))) return "not-authorized";
+
       /* 2a. Lock the row; the binding compared below cannot move until this commits. */
       const current = await lockConnectionWithin(tx, tenant, integrationId);
       if (!current) return "record-not-found";

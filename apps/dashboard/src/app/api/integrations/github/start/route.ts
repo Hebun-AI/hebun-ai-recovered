@@ -32,6 +32,7 @@ import { cookies } from "next/headers";
 import { getControlPlaneDb } from "@/db/client.server";
 import { SESSION_COOKIE_NAME } from "@/features/auth-runtime/session-cookie";
 import { resolveTenantContext } from "@/features/auth-runtime/request-session.server";
+import { checkConnectionAuthority } from "@/features/integration-authority/connection-authority.server";
 import {
   createConnection,
   listConnections,
@@ -81,6 +82,10 @@ export async function GET(): Promise<NextResponse> {
   if (!sessionReference) return back("not-authenticated", config.setupUrl);
 
   const db = getControlPlaneDb();
+
+  /* CONNECTION-AUTHORITY-1. Before a draft row exists and before a human is sent to GitHub. */
+  const authority = await checkConnectionAuthority(tenant, { getDb: () => db });
+  if (authority !== "allowed") return back(authority, config.setupUrl);
 
   /*
    * REUSE THE TENANT'S EXISTING NON-TERMINAL GITHUB CONNECTION, or create one. Minting a second

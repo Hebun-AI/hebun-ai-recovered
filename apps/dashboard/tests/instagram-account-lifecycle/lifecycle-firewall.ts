@@ -405,17 +405,26 @@ function itComposesTheTwoReleasedAuthoritiesAndCreatesNeither(): void {
       `the lifecycle module calls the released ${authority}`,
     );
   }
-  /* It writes nothing itself: no schema import, no insert/update/delete, no transaction. */
+  /* It writes nothing itself: no schema import, no insert/update/delete. */
   assert.ok(
     !/from "@\/db\/schema/.test(LIFECYCLE_CODE),
     "the lifecycle module names no table — both writes belong to their owning authority",
   );
-  for (const forbidden of [".insert(", ".update(", ".delete(", ".transaction("]) {
+  for (const forbidden of [".insert(", ".update(", ".delete("]) {
     assert.ok(
       !LIFECYCLE_CODE.includes(forbidden),
       `the lifecycle module performs no ${forbidden} of its own`,
     );
   }
+  /*
+   * CONNECTION-AUTHORITY-1 replaced "no transaction of its own" with something stronger. Two
+   * transactions let a callback store a token between them, on a connection then called ended. So the
+   * module opens exactly ONE, and asks for authority and holds the row before either write.
+   */
+  assert.equal(LIFECYCLE_CODE.split(".transaction(").length - 1, 1, "the ending is one transaction");
+  const order = ["await holdConnectionAuthorityWithin(", "await lockConnectionWithin(", "await revokeCredential(", "await disconnectConnection("]
+    .map((call) => LIFECYCLE_CODE.indexOf(call));
+  assert.ok(order.every((at, i) => at > (order[i - 1] ?? 0)), "authority, then the row, then the secrets, then the lifecycle");
 }
 
 function theSecretIsRevokedBeforeTheLifecycleMoves(): void {

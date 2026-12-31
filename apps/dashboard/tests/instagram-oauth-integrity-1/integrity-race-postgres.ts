@@ -32,6 +32,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { createDisposablePostgresHarness } from "../helpers/disposable-postgres";
+import { seedOwnerOf } from "../helpers/r1-identity-seed";
 /* Loaded FIRST: the schema barrel is the only safe entry point for src/db/schema/*. */
 import { createControlPlaneDb } from "../../src/db/client.server";
 import {
@@ -110,7 +111,9 @@ async function main(): Promise<void> {
       const id = (await client.query<{ id: string }>(
         `insert into companies (name, slug) values ($1,$1) returning id`, [`igint1-${tn}`],
       )).rows[0]!.id;
-      return { tenantId: id, userId: `20000000-0000-4000-8000-${String(tn).padStart(12, "0")}`, requestId: "igint1" } as TenantContext;
+      const userId = `20000000-0000-4000-8000-${String(tn).padStart(12, "0")}`;
+      await seedOwnerOf(client, id, userId);
+      return { tenantId: id, userId, requestId: "igint1" } as TenantContext;
     };
     const newRow = async (t: TenantContext) => {
       const c = await createConnection(t, { providerKey: INSTAGRAM_PROVIDER_KEY, name: "Instagram" }, deps);

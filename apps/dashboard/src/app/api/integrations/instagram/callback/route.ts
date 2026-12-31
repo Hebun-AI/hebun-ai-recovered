@@ -35,6 +35,7 @@ import { cookies } from "next/headers";
 import { getControlPlaneDb } from "@/db/client.server";
 import { SESSION_COOKIE_NAME } from "@/features/auth-runtime/session-cookie";
 import { resolveTenantContext } from "@/features/auth-runtime/request-session.server";
+import { checkConnectionAuthority } from "@/features/integration-authority/connection-authority.server";
 import { listConnections } from "@/features/integration-authority/integration-repository.server";
 import { retireSupersededConnection } from "@/features/provider-connection-lifecycle/disconnect-connection.server";
 import { coversRequiredScopes } from "@/features/provider-instagram/contracts";
@@ -106,6 +107,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const db = getControlPlaneDb();
   const now = new Date();
   const integrationId = verified.payload.integrationId;
+
+  /*
+   * CONNECTION-AUTHORITY-1. The state proves who STARTED this; authority may have ended since. Asked
+   * before the code is spent, and again inside the commit, because the exchange takes time.
+   */
+  const authority = await checkConnectionAuthority(tenant, { getDb: () => db });
+  if (authority !== "allowed") return outcome(authority);
 
   /* ── 2. EXCHANGE THE CODE. Short-lived token, account id, stated permissions. ── */
   const exchanged = await exchangeAuthorizationCode({ code }, config);
@@ -200,7 +208,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     if (incumbent && incumbent.externalAccountId === verification.facts.externalAccountId) {
       /* Not a switch after all. Discard the candidate. */
-      await retireSupersededConnection(tenant, integrationId, { getDb: () => db });
+      const discarded = await retireSupersededConnection(tenant, integrationId, { getDb: () => db });
+      if (discarded.status === "refused" && discarded.reason === "not-authorized") return outcome("not-authorized");
       return outcome("connected");
     }
   }

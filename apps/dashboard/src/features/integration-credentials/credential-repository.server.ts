@@ -53,7 +53,7 @@ import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { getControlPlaneDb, type ControlPlaneDatabase } from "@/db/client.server";
 import { integrationCredentials } from "@/db/schema/integration-credential";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
-import { attachCredentialToConnectionWithin, holdConnectionForProviderRefreshWithin } from "@/features/integration-authority/integration-repository.server";
+import { attachCredentialToConnectionWithin, holdConnectionForProviderRefreshWithin, lockConnectionWithin } from "@/features/integration-authority/integration-repository.server";
 import {
   openSecret,
   sealSecret,
@@ -586,6 +586,13 @@ export async function replaceCredentialFromProviderRefresh(
   const record = deps.recordEventForTest ?? recordCredentialEventWithin;
 
   return db.transaction(async (tx) => {
+    /*
+     * The connection row before the credential row: the order a grant commit and a disconnect take
+     * them in, so a refresh meeting either one waits instead of deadlocking. Its answer is not read
+     * here; the hold below is still what decides.
+     */
+    await lockConnectionWithin(tx, tenant, input.integrationId);
+
     /* B/C. The live row, locked under the tenant predicate. */
     const [current] = await tx
       .select(METADATA_COLUMNS)

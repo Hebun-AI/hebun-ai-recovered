@@ -43,6 +43,7 @@ import { verifyGoogleConnection } from "../../src/features/provider-google/verif
 import { INTEGRATION_ENCRYPTION_ENV_KEYS } from "../../src/features/secret-encryption/key-registry.server";
 import type { TenantContext } from "../../src/features/auth/tenant/tenant-context";
 import { createDisposablePostgresHarness } from "../helpers/disposable-postgres";
+import { seedOwnerOf } from "../helpers/r1-identity-seed";
 
 const TENANT_A = "10000000-0000-4000-8000-00000000a1a1";
 const TENANT_B = "10000000-0000-4000-8000-00000000b2b2";
@@ -206,6 +207,7 @@ async function main(): Promise<void> {
     );
     const a = tenantOf(TENANT_A, ACTOR_A);
     const b = tenantOf(TENANT_B, ACTOR_B);
+    for (const t of [a, b]) await seedOwnerOf(client, t.tenantId, t.userId);
 
     const newConnection = async (tenant: TenantContext, providerKey: string, name: string) => {
       const created = await createConnection(tenant, { providerKey, name }, { getDb, now: () => NOW });
