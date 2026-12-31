@@ -144,6 +144,7 @@ async function main(): Promise<void> {
       const recorded = await commitInstagramGrant(t, id, { accessToken: token, expiresAt: null }, verification.facts, NOW, {
         getDb,
         env: ENV,
+        supersedes: opts.supersedes,
         whileLockedForTest: opts.whileLockedForTest,
       });
       if (recorded !== "connected") return recorded;
@@ -339,7 +340,13 @@ async function main(): Promise<void> {
       const candidate = await newRow(t);
       const [x, y] = await mustNotWait(
         (hold) => callback(t, incumbent, tokenFor("A"), { whileLockedForTest: hold }),
-        () => callback(t, candidate, tokenFor("B")),
+        /* CONNECTION-AUTHORITY-1: a second account binds only as the replacement of the first; retiring is not this test. */
+        async () => {
+          const token = tokenFor("B");
+          const v = await verifyInstagramAccessToken(token, { fetchImpl: instagram as never }, STATED);
+          assert.ok(v.ok);
+          return commitInstagramGrant(t, candidate, { accessToken: token, expiresAt: null }, v.facts, NOW, { getDb, env: ENV, supersedes: incumbent });
+        },
       );
       assert.deepEqual([x, y], ["connected", "connected"], "5: another row of the tenant never waits");
       coherent(await truth(t, incumbent), "A", "5 incumbent");
@@ -409,7 +416,7 @@ async function main(): Promise<void> {
       const facts = { externalAccountId: null, externalAccountLabel: "x", grantedScopes: STATED };
       const b2 = await snapshot(unbound);
       assert.equal(
-        await commitInstagramGrant(t, unbound, { accessToken: tokenFor("A"), expiresAt: null }, facts, NOW, { getDb, env: ENV }),
+        await commitInstagramGrant(t, unbound, { accessToken: tokenFor("A"), expiresAt: null }, facts, NOW, { getDb, env: ENV, supersedes: bound }),
         "record-account-identity-mismatch",
       );
       assert.deepEqual(await snapshot(unbound), b2, "7: the credential write rolled back with the refused binding");
