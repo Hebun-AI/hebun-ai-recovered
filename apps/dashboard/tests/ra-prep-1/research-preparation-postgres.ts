@@ -58,6 +58,7 @@ import { authorizeTenantExternalAiDataUse, withdrawTenantExternalAiDataUse } fro
 import { appendProcessorAttestation, parseAttestationRecord } from "../../scripts/lib/processor-attestation";
 import { createDurableConversationRepository } from "../../src/features/heby-conversation/durable-conversation-repository.server";
 import { createDurableAgentIdentity } from "../../src/features/agent-identity/create-durable-agent-identity.server";
+import { reactivateDurableAgentIdentity, suspendDurableAgentIdentity } from "../../src/features/agent-identity/suspend-durable-agent-identity.server";
 import { establishAgentMandateWithResponsibility } from "../../src/features/agent-mandate/establish-agent-mandate.server";
 import { recordWorkDomain } from "../../src/features/work-domain/write-work-domain.server";
 import { proposeRecordWorkAction } from "../../src/features/heby-action-inlet/record-work-proposal.server";
@@ -510,6 +511,43 @@ async function main(): Promise<void> {
     assert.deepEqual([after7.research, after7.filed], [before7.research, before7.filed], "R7: nothing filed, no filing row");
     assert.equal(after7.authorizedDisclosures, before7.authorizedDisclosures + 1, "R7: the call that happened stays recorded — dispatch is not filing");
     await mandate(acme, researcher, ["prepare-research"], [{ kind: "domain", workDomainId: research }]);
+
+    /* ── R7b · the agent is suspended while the model writes, or just before it is asked (AGENT-REVOCATION-1) ── */
+    {
+      const suspend = async () => {
+        const s = await suspendDurableAgentIdentity(acme, { agentId: researcher, justification: "Stopping this agent for the research proof." }, dbDeps);
+        assert.equal(s.status, "suspended", JSON.stringify(s));
+      };
+      const reactivate = async () => {
+        const s = await reactivateDurableAgentIdentity(acme, { agentId: researcher, justification: "Bringing this agent back for the research proof." }, dbDeps);
+        assert.equal(s.status, "reactivated", JSON.stringify(s));
+      };
+      const b = await world();
+      for (const [label, meanwhile] of [
+        ["suspended", suspend],
+        ["suspended and back", async () => { await suspend(); await reactivate(); }],
+      ] as const) {
+        duringSend = meanwhile;
+        const r = await ask(acme, work, researcher);
+        assert.equal(r.status === "not-prepared" ? r.reason : JSON.stringify(r), "agent-not-in-service", `R7b: ${label} meanwhile`);
+        if (label === "suspended") await reactivate();
+      }
+      const a = await world();
+      assert.deepEqual([a.research, a.filed, a.fetches], [b.research, b.filed, b.fetches + 2], "R7b: two calls, nothing filed");
+      const plain = answerDeps();
+      const r = await ask(acme, work, researcher, { selectTransport: () => plain.selectTransport(), generate: (async (request, d) => { await suspend(); return plain.generate(request, d); }) as typeof generateHebyModelAnswer });
+      assert.deepEqual(r.status === "not-prepared" ? [r.reason, r.modelFallback?.kind === "unavailable" ? r.modelFallback.state : r.modelFallback] : r, ["no-model-answer", "AGENT_NOT_IN_SERVICE"], "R7b: suspended just before the call");
+      assert.equal((await world()).fetches, a.fetches, "R7b: nothing is sent");
+      await reactivate();
+      /* The same moment, with the agent in service: its mandate ended, and given again word for word. */
+      const again = await ask(acme, work, researcher, { selectTransport: () => plain.selectTransport(), generate: (async (request, d) => {
+        await mandate(acme, researcher, [], []);
+        await mandate(acme, researcher, ["prepare-research"], [{ kind: "domain", workDomainId: research }]);
+        return plain.generate(request, d);
+      }) as typeof generateHebyModelAnswer });
+      assert.deepEqual(again.status === "not-prepared" ? [again.reason, again.modelFallback?.kind === "unavailable" ? again.modelFallback.state : again.modelFallback] : again, ["no-model-answer", "AGENT_NOT_IN_SERVICE"], "R7b: a mandate ended just before the call");
+      assert.equal((await world()).fetches, a.fetches, "R7b: nothing is sent under it");
+    }
 
     /* ── R8 · mandate provenance is a record, not a reconstruction ── */
     /* a) a report under revision A; then revision B (still admitting research): the report still names A. */

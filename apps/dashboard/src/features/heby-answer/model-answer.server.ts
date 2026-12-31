@@ -410,6 +410,12 @@ export interface HebyModelAnswerOptions {
    * intent it is ignored and the request is byte-identical to before.
    */
   readonly webSearch?: { readonly maxUses: number };
+  /**
+   * AGENT-REVOCATION-1 — the agent this answer is prepared FOR, as the server resolved it. Set by the
+   * preparation seams alone; a person's own conversation names none. Every model call of this answer is
+   * refused once that agent has left the service it was resolved under.
+   */
+  readonly actingAgent?: ExternalAiDisclosureDeclaration["actingAgent"];
   /*
    * AGENT-TASK-GRANT-1 — THE RECORDS A PERSON NAMED, AND NO OTHERS. Set by the work-artifact preparation
    * seam alone, from a grant it was handed resolved; never by a client. Present, the request reads no
@@ -1581,6 +1587,7 @@ export async function answerHebyModelRequest(
             ],
             ...(optionalClasses.length > 0 ? { optionalDataClasses: optionalClasses } : {}),
             ...(options.granted ? { taskGrant: options.granted.ref } : {}),
+            ...(options.actingAgent ? { actingAgent: options.actingAgent } : {}),
           };
     const modelRequest: ModelGenerationRequest = {
       correlationId,
@@ -1622,7 +1629,7 @@ export async function answerHebyModelRequest(
       actionClaims: HEBY_INTENT_DESCRIPTORS[intent].prepares ? options.actionClaimMode : undefined,
       reviewDraft: options.granted ? options.reviewDraft : undefined,
       reviewDisclosure: options.granted
-        ? { tenantId: tenant.tenantId, actorUserId: tenant.userId, purpose: disclosure?.purpose ?? "assistance", dataClasses: ["conversation", "work-artifact"], taskGrant: options.granted.ref }
+        ? { tenantId: tenant.tenantId, actorUserId: tenant.userId, purpose: disclosure?.purpose ?? "assistance", dataClasses: ["conversation", "work-artifact"], taskGrant: options.granted.ref, ...(options.actingAgent ? { actingAgent: options.actingAgent } : {}) }
         : undefined,
     });
   }

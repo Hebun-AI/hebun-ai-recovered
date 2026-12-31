@@ -47,6 +47,7 @@ import {
 import type { ModelGenerationRequest } from "@/features/heby-runtime";
 import { resolveClaudeDirectorEnabled } from "@/features/heby-provider-ops/provider-connectivity-control.server";
 import { resolveAgentProposer } from "@/features/action-authorization/agent-proposer.server";
+import { bindProposerToMandate } from "@/features/action-authorization/record-action-request.server";
 import type { AgentIdentityReadDeps } from "@/features/agent-identity/read-durable-agent-identity.server";
 import {
   proposeAgentOriginatedWorkStateAction,
@@ -199,7 +200,6 @@ export async function originateWorkStateChange(
     agentId: typeof input.agentId === "string" ? input.agentId : null,
   });
   if (proposerResult.status === "refused") return refused(proposerResult.reason);
-  const proposer = proposerResult.proposer;
 
   /* The human's item and state, resolved for THIS tenant before anything is spent. */
   const target = await resolveWorkStateTarget(
@@ -213,11 +213,15 @@ export async function originateWorkStateChange(
   if (typeof deps.preflight !== "function") return refused("proposal-refused", "agent-mandate-authority-unavailable");
   let preflight: WorkStatePreflightAnswer;
   try {
-    preflight = await deps.preflight(tenant, proposer.agentId, target.workScope);
+    preflight = await deps.preflight(tenant, proposerResult.proposer.agentId, target.workScope);
   } catch {
     preflight = { status: "refused", reason: "agent-mandate-authority-unavailable" };
   }
   if (preflight.status !== "admitted") return refused("proposal-refused", preflight.reason);
+  /* AGENT-REVOCATION-1 — the mandate this work begins under; the call and the writer refuse once it is another. */
+  const bound = await bindProposerToMandate(tenant, proposerResult.proposer, deps.agentIdentity ?? {});
+  if (bound.status === "refused") return refused("proposal-refused", bound.reason);
+  const { proposer } = bound;
 
   const directorEnabled = await (deps.resolveDirectorEnabled ?? resolveClaudeDirectorEnabled)();
   if (!directorEnabled) return refused("model-unavailable");
@@ -263,6 +267,7 @@ export async function originateWorkStateChange(
         actorUserId: tenant.userId,
         purpose: "agent-origination",
         dataClasses: WORK_STATE_ORIGINATION_DATA_CLASSES,
+        actingAgent: proposer,
       },
     });
     if (outcome.status !== "generated") {

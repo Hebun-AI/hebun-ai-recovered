@@ -230,7 +230,7 @@ async function main(): Promise<void> {
   /* P6-4 — the scheduled run declares the research purpose and the capability's classes, web-search only when sourced. */
   {
     const scheduled = codeOf(read("src/features/standing-research-authority/scheduled-research.server.ts"));
-    assert.match(scheduled, /disclosure: \{\s*tenantId,\s*actorUserId: principal\.grantedByUserId,\s*purpose: DATA_USE\.purpose,\s*dataClasses: sourced \? \[\.\.\.DATA_USE\.dataClasses, DATA_USE\.webSearchDataClass\] : \[\.\.\.DATA_USE\.dataClasses\],/, "the scheduled run declares research and its classes");
+    assert.match(scheduled, /disclosure: \{\s*tenantId,\s*actorUserId: principal\.grantedByUserId,\s*purpose: DATA_USE\.purpose,\s*actingAgent: \{ \.\.\.authorship\.authorship, mandateId: mandateRevision\.mandateId \},\s*dataClasses: sourced \? \[\.\.\.DATA_USE\.dataClasses, DATA_USE\.webSearchDataClass\] : \[\.\.\.DATA_USE\.dataClasses\],/, "the scheduled run declares research, the acting agent with the mandate it began under (AGENT-REVOCATION-1) and its classes");
   }
   console.log("PASS external-ai-data-use-b2 boundary");
 }

@@ -277,8 +277,8 @@ export async function executeRecordWorkAsMachine(
    * time: a human who withdrew the agent's mandate after a permit existed did not stop that permit.
    * AUTHORIZED != STILL PERMITTED. Read from the Agent Mandate Authority with ids off the permit,
    * decided by the one shared ceiling. Also an early refusal: the spend re-checks the ceiling and the
-   * responsibility inside its transaction. That mandate read is unlocked, so a revision committing
-   * during the spend is not seen by it (L-2b residual, unchanged).
+   * responsibility inside its transaction, where a mandate change waits for the same row lock and a permit
+   * issued before one is refused (AGENT-REVOCATION-1).
    */
   const ceiling: AgentMandateCeilingRefusal | null = refuseOutsideAgentMandate(
     await (deps.readMandate ?? readEffectiveAgentMandateForRuntime)(

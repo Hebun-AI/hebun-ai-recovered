@@ -17,6 +17,7 @@
  *    source image and enters review, selection and the Content Package. Text-to-video is unchanged."
  */
 import assert from "node:assert/strict";
+import { reactivateDurableAgentIdentity, suspendDurableAgentIdentity } from "../../src/features/agent-identity/suspend-durable-agent-identity.server";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -277,6 +278,30 @@ async function main(): Promise<void> {
       assert.equal(p.transport.dispatchCalls.length, 0);
     }
     p.uploadAnswer = "prepared";
+    /* AGENT-REVOCATION-1: stopped before the upload, nothing leaves; stopped and back during it, nothing is generated. */
+    {
+      const agentId = (await one<{ id: string }>(client, `select agent_id id from media_generation_invocations where tenant_id=$1 limit 1`, [a.tenantId])).id;
+      const suspend = async () => assert.equal((await suspendDurableAgentIdentity(a.ctx, { agentId, justification: "Stopping this agent for the upload proof." }, { getDb, now: () => new Date(NOW.getTime() - 1000) } as never)).status, "suspended");
+      const reactivate = async () => assert.equal((await reactivateDurableAgentIdentity(a.ctx, { agentId, justification: "Bringing this agent back for the upload proof." }, { getDb } as never)).status, "reactivated");
+      const t = p.transport as unknown as { prepareSourceImage: (input: unknown) => Promise<unknown> };
+      const upload = t.prepareSourceImage;
+      const uploaded = p.uploads.length;
+      let asks = 0;
+      const asked = { now: () => new Date(NOW.getTime() - 2000) };
+      const early = await request(a, suppliedId, { ...deps(), ...asked, resolveTransport: async (...args: Parameters<NonNullable<ReturnType<typeof deps>["resolveTransport"]>>) => {
+        /* The second resolution is the one between the recorded request and the upload. */
+        if (++asks === 2) await suspend();
+        return deps().resolveTransport!(...args);
+      } } as never);
+      assert.equal(early.status === "registered-not-sent" ? early.reason : early.status, "agent-not-in-service", JSON.stringify(early));
+      assert.equal(p.uploads.length, uploaded, "a stopped agent's source image is not uploaded");
+      await reactivate();
+      t.prepareSourceImage = async (input) => { await suspend(); await reactivate(); return upload(input); };
+      const during = await request(a, suppliedId, { ...deps(), ...asked } as never);
+      t.prepareSourceImage = upload;
+      assert.equal(during.status === "registered-not-sent" ? during.reason : during.status, "agent-not-in-service", "stopped and back during the upload, no generation");
+      assert.equal(p.transport.dispatchCalls.length, 0);
+    }
     const uploadsBefore = p.uploads.length;
 
     /* ══ 3. THE CHAIN: verify → register (lineage, v4) → upload → ONE POST ══ */

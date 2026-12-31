@@ -17,6 +17,7 @@
  *  11  a failed read is recorded as a failed read
  *  12  a draft's own origin: one written outside a grant, or under a wider one, or of unproven origin, never leaves
  *  13  withdrawing: needs no list, no loaded panel and no model; holds against running calls, load and races
+ *  14  an agent taken out of service: no call goes out, no late reply is filed, and coming back restores nothing
  */
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -41,6 +42,8 @@ import { readWorkArtifactHistory } from "../../src/features/work-artifacts/read-
 import { formatWorkArtifactRef } from "../../src/features/work-artifacts/artifact-ref";
 import { acceptArtifactRevision, requestArtifactRevisionChanges } from "../../src/features/work-artifact-review/review-revision.server";
 import { createDurableAgentIdentity } from "../../src/features/agent-identity/create-durable-agent-identity.server";
+import { reactivateDurableAgentIdentity, suspendDurableAgentIdentity } from "../../src/features/agent-identity/suspend-durable-agent-identity.server";
+import { retireDurableAgentIdentity } from "../../src/features/agent-identity/retire-durable-agent-identity.server";
 import { establishAgentMandateWithResponsibility } from "../../src/features/agent-mandate/establish-agent-mandate.server";
 import { recordWorkDomain } from "../../src/features/work-domain/write-work-domain.server";
 import { proposeRecordWorkAction } from "../../src/features/heby-action-inlet/record-work-proposal.server";
@@ -221,10 +224,10 @@ async function main(): Promise<void> {
       return r.status === "established" ? r.identity.agentId : "";
     };
     const mandateRevision = new Map<string, number>();
-    const mandate = async (ctx: TenantContext, agentId: string, purpose: string, responsibility: unknown[]) => {
+    const mandate = async (ctx: TenantContext, agentId: string, purpose: string, responsibility: unknown[], proposalScope: string[] = ["record-work"]) => {
       const r = await establishAgentMandateWithResponsibility(
         ctx,
-        { agentId, purpose, proposalScope: ["record-work"], justification: "Bounding what this agent may do for the task grant proof.", observedMandateRevision: mandateRevision.get(agentId) ?? null, responsibility },
+        { agentId, purpose, proposalScope, justification: "Bounding what this agent may do for the task grant proof.", observedMandateRevision: mandateRevision.get(agentId) ?? null, responsibility },
         deps,
       );
       assert.equal(r.status, "established", JSON.stringify(r));
@@ -885,7 +888,10 @@ async function main(): Promise<void> {
     assert.deepEqual(second, REFUSED, "13: no second call starts beside the running one");
     answer();
     provider = Promise.resolve();
-    for (const result of await Promise.all(calls)) assert.equal(result.status, "prepared", "13: what was already sent is answered, and its draft is filed");
+    /* AGENT-REVOCATION-1 — was "its draft is filed": an answer written under a withdrawn permission is not a normal draft. */
+    for (const result of await Promise.all(calls)) {
+      assert.deepEqual([result.status, "reason" in result && result.reason], ["not-prepared", "task-grant-changed-while-preparing"], "13: what was already sent is answered, and files nothing");
+    }
     assert.equal(sent.length, beforeRunning + 3, "13: a running call sends nothing more");
     for (const w of running) {
       assert.equal(await n(`select count(*)::int n from audit_log where action = 'external-ai.disclosure.authorized' and metadata->'taskGrant'->>'workItemId' = $1`, [w]), 1, "13: one charge for one call");
@@ -1010,6 +1016,194 @@ async function main(): Promise<void> {
       await new Promise((wake) => setTimeout(wake, 150));
       assert.ok(reads === readsAtEnd && reads > 2, `13: ${many}: nothing keeps reading after it ended`);
     }
+
+    /* ═══ 14 · AN AGENT OUT OF SERVICE (AGENT-REVOCATION-1) ══════════════════════════════════════ */
+    const suspend = async (agentId: string) => {
+      const r = await suspendDurableAgentIdentity(acme, { agentId, justification: "Stopping this agent for the revocation proof." }, deps);
+      assert.equal(r.status, "suspended", JSON.stringify(r));
+    };
+    const reactivate = async (agentId: string) => {
+      const r = await reactivateDurableAgentIdentity(acme, { agentId, justification: "Bringing this agent back for the revocation proof." }, deps);
+      return r.status === "refused" ? r.reason : r.status;
+    };
+    const drafts14 = () => n("select count(*)::int n from work_artifact_revisions");
+    const NOT_IN_SERVICE = { state: "AGENT_NOT_IN_SERVICE", sent: 0 };
+    /* Runs one assignment whose reply arrives only after `meanwhile` has happened. */
+    const lateReply = async (label: string, run: () => ReturnType<typeof assign>, meanwhile: () => Promise<unknown>, expected: string) => {
+      let release = () => {};
+      provider = new Promise<void>((resolve) => { release = resolve; });
+      const [sentBefore, draftsBefore] = [sent.length, await drafts14()];
+      const running14 = run();
+      await reached(`${label}: at the provider`, () => sent.length === sentBefore + 1);
+      try { await meanwhile(); } finally { release(); provider = Promise.resolve(); }
+      const r = await running14;
+      assert.equal(r.status === "not-prepared" ? r.reason : r.status, expected, `${label}: ${JSON.stringify(r)}`);
+      assert.equal(await drafts14(), draftsBefore, `${label}: nothing is filed`);
+    };
+
+    /* The permission was given, then the agent was suspended: the permission is still in force, the agent is not. */
+    /* The sections above left permissions behind; a person ends them, so each case below stands alone. */
+    const left14 = await rows<{ w: string; a: string }>(
+      `select w, a from (select distinct on (work_item_id, agent_id) work_item_id as w, agent_id as a, state, not_after from agent_task_data_grants where tenant_id = $1 order by work_item_id, agent_id, grant_revision desc) latest where state = 'active' and not_after > now()`,
+      [acme.tenantId],
+    );
+    assert.ok(left14.length > 0);
+    for (const open of left14) assert.equal((await end(open.w, open.a)).status, "withdrawn");
+    const w14 = await work();
+    const g14 = await give(w14, engineer);
+    await suspend(engineer);
+    assert.deepEqual(await atGate(refOf(g14)), NOT_IN_SERVICE, "14: a suspended agent's permission sends nothing");
+    await notGiven("14 a permission for a suspended agent", acme, await input(await work(), engineer), "agent-not-in-service");
+    assert.equal(await reactivate(engineer), "agent-has-task-permissions", "14: an agent does not come back to a permission given before");
+    assert.deepEqual(await atGate(refOf(g14)), NOT_IN_SERVICE, "14: and the refused reactivation changed nothing");
+    /* A permission that has not started yet would start by itself. */
+    await setup.query(`alter table agent_task_data_grants disable trigger user`);
+    await setup.query(`update agent_task_data_grants set not_before = now() + interval '1 hour', not_after = now() + interval '2 hours' where id = $1`, [g14.grantId]);
+    assert.equal(await reactivate(engineer), "agent-has-task-permissions", "14: nor to one that has not started");
+    await setup.query(`update agent_task_data_grants set not_before = now() - interval '2 hours', not_after = now() - interval '1 hour' where id = $1`, [g14.grantId]);
+    await setup.query(`alter table agent_task_data_grants enable trigger user`);
+    assert.equal(await reactivate(engineer), "reactivated", "14: an expired permission does not stand in the way");
+    assert.deepEqual(await atGate(refOf(g14)), REFUSED, "14: and stays expired");
+
+    /* Suspended while the reply is on its way. */
+    const w14b = await work();
+    await give(w14b, engineer);
+    await lateReply("14 suspended meanwhile", () => assign(w14b, engineer), () => suspend(engineer), "agent-not-in-service");
+    assert.equal((await end(w14b, engineer)).status, "withdrawn", "14: a suspended agent's permission can be withdrawn");
+    assert.equal(await reactivate(engineer), "reactivated", "14: withdrawn, it no longer stands in the way");
+    await stays("14 the withdrawn permission stays withdrawn", () => assign(w14b, engineer), "task-grant-withdrawn");
+
+    /* Suspended AND brought back while the reply is on its way: the reply belongs to the service that ended. */
+    const w14c = await work();
+    await give(w14c, engineer);
+    await lateReply("14 suspended and back meanwhile", () => assign(w14c, engineer), async () => {
+      await suspend(engineer);
+      assert.equal((await end(w14c, engineer)).status, "withdrawn");
+      assert.equal(await reactivate(engineer), "reactivated");
+    }, "agent-not-in-service");
+
+    /* The permission alone ended, or was replaced, while the reply is on its way. */
+    const w14d = await work();
+    await give(w14d, engineer);
+    await lateReply("14 withdrawn meanwhile", () => assign(w14d, engineer), () => end(w14d, engineer), "task-grant-changed-while-preparing");
+    const w14e = await work();
+    await give(w14e, engineer);
+    await lateReply("14 replaced meanwhile", () => assign(w14e, engineer), () => give(w14e, engineer), "task-grant-changed-while-preparing");
+    assert.equal((await end(w14e, engineer)).status, "withdrawn");
+
+    /* The agent's mandate ended while the reply is on its way. */
+    const w14m = await work();
+    await give(w14m, engineer);
+    const sent14m = sent.length;
+    await lateReply("14 mandate withdrawn meanwhile", () => assign(w14m, engineer), () => mandate(acme, engineer, ENGINEER_ROLE, [], []), "agent-mandate-changed-while-preparing");
+    assert.equal(sent.length, sent14m + 1, "14: the draft's own check is a second call, and is not sent under an ended mandate");
+    await mandate(acme, engineer, ENGINEER_ROLE, product);
+    assert.equal((await end(w14m, engineer)).status, "withdrawn");
+    /* Ended and given again, word for word: the reply was written under the one that ended. */
+    const w14n = await work();
+    await give(w14n, engineer);
+    await lateReply("14 mandate given again meanwhile", () => assign(w14n, engineer), async () => {
+      await mandate(acme, engineer, ENGINEER_ROLE, [], []);
+      await mandate(acme, engineer, ENGINEER_ROLE, product);
+    }, "agent-mandate-changed-while-preparing");
+    assert.equal((await end(w14n, engineer)).status, "withdrawn");
+
+    /* A person ends the mandate of a suspended agent, and gives it none. */
+    await suspend(engineer);
+    const toSuspended = await establishAgentMandateWithResponsibility(
+      acme,
+      { agentId: engineer, purpose: ENGINEER_ROLE, proposalScope: ["record-work"], justification: "Trying to bound a suspended agent for the revocation proof.", observedMandateRevision: mandateRevision.get(engineer)!, responsibility: product },
+      deps,
+    );
+    assert.deepEqual(toSuspended, { status: "refused", reason: "agent-retired" }, "14: a suspended agent is given no mandate");
+    await mandate(acme, engineer, ENGINEER_ROLE, [], []);
+    assert.equal(await reactivate(engineer), "reactivated", "14: it returns without the mandate a person ended");
+    await mandate(acme, engineer, ENGINEER_ROLE, product);
+
+    /* Work an agent does names the agent: its role, or its own proposal, never leaves for nobody. */
+    for (const [purpose, dataClasses] of [["assistance", ["conversation", "agent-mandate"]], ["agent-origination", ["conversation"]], ["research", ["conversation"]]] as const) {
+      const before = sent.length;
+      const nobody = await generateHebyModelAnswer(
+        { correlationId: randomUUID(), tenantId: acme.tenantId, systemInstructions: hebunInstruction("sys"), userPrompt: "ping", evidence: [], modelId: "", maxOutputTokens: 0 },
+        { ...gate, authorizeDisclosure: async () => ({ disposition: "authorized", authorizedDataClasses: dataClasses }) as never, transport: live(), disclosure: { tenantId: acme.tenantId, actorUserId: acme.userId, purpose, dataClasses } },
+      );
+      assert.deepEqual([nobody.status === "unavailable" ? nobody.state : nobody.status, sent.length - before], ["AGENT_NOT_IN_SERVICE", 0], `14: ${purpose} for no named agent sends nothing`);
+    }
+
+    /* A permission that ran out while the reply was on its way was in force when the call went out: the draft is filed. */
+    const w14f = await work();
+    const g14f = await give(w14f, engineer);
+    let expire = () => {};
+    provider = new Promise<void>((resolve) => { expire = resolve; });
+    const sent14 = sent.length;
+    const expiring = assign(w14f, engineer);
+    await reached("14 expiring: at the provider", () => sent.length === sent14 + 1);
+    await setup.query(`alter table agent_task_data_grants disable trigger user`);
+    await setup.query(`update agent_task_data_grants set not_before = now() - interval '2 hours', not_after = now() - interval '1 second' where id = $1`, [g14f.grantId]);
+    await setup.query(`alter table agent_task_data_grants enable trigger user`);
+    expire();
+    provider = Promise.resolve();
+    /* Its check is a second call, which an expired permission no longer admits; the draft itself is kept. */
+    assert.equal((await expiring).status, "prepared", "14: natural expiry does not lose the work");
+
+    /* Three at once, one suspension: none is filed. */
+    const many14 = [await work(), await work(), await work()];
+    for (const w of many14) await give(w, engineer);
+    let answer14 = () => {};
+    provider = new Promise<void>((resolve) => { answer14 = resolve; });
+    const [sentMany, draftsMany] = [sent.length, await drafts14()];
+    const running14 = many14.map((w) => assign(w, engineer));
+    await reached("14 three at the provider", () => sent.length === sentMany + 3);
+    await suspend(engineer);
+    answer14();
+    provider = Promise.resolve();
+    for (const r of await Promise.all(running14)) assert.equal(r.status === "not-prepared" ? r.reason : r.status, "agent-not-in-service", JSON.stringify(r));
+    assert.equal(await drafts14(), draftsMany, "14: three late replies, nothing filed");
+    for (const w of many14) assert.equal((await end(w, null)).status, "withdrawn");
+    assert.equal(await reactivate(engineer), "reactivated");
+
+    /* A suspension beside a half-admitted call waits for it; a call after the suspension is refused. */
+    const w14g = await work();
+    const g14g = await give(w14g, engineer);
+    let admit14 = () => {};
+    const paused14 = new Promise<void>((resolve) => { admit14 = resolve; });
+    let admitting14 = false;
+    const order14: string[] = [];
+    const slow14 = generateHebyModelAnswer(
+      { correlationId: randomUUID(), tenantId: acme.tenantId, systemInstructions: hebunInstruction("sys"), userPrompt: "ping", evidence: [], modelId: "", maxOutputTokens: 0 },
+      { ...gate, recordDisclosure: async (e, d) => { admitting14 = true; await paused14; order14.push("admitted"); return gate.recordDisclosure!(e, d); }, transport: live(), disclosure: { tenantId: acme.tenantId, actorUserId: acme.userId, purpose: "assistance", dataClasses: ["conversation", "agent-mandate"], taskGrant: refOf(g14g) } },
+    );
+    await reached("14 an admission halfway", () => admitting14);
+    const suspending = suspend(engineer).then(() => { order14.push("suspended"); });
+    await new Promise((wake) => setTimeout(wake, 300));
+    admit14();
+    await Promise.all([slow14, suspending]);
+    assert.deepEqual(order14, ["admitted", "suspended"], "14: no call is admitted after a suspension was recorded");
+    assert.deepEqual(await atGate(refOf(g14g)), NOT_IN_SERVICE);
+    assert.equal((await end(w14g, engineer)).status, "withdrawn");
+    assert.equal(await reactivate(engineer), "reactivated");
+
+    /* A permission given and a suspension at the same moment: whichever is first, the agent never comes back to it. */
+    for (let i = 0; i < 4; i += 1) {
+      const w14h = await work();
+      const asked = await input(w14h, engineer);
+      const [given] = await Promise.all([grantTaskData(acme, asked, grantDeps), suspend(engineer)]);
+      if (given.status === "recorded") {
+        assert.equal(await reactivate(engineer), "agent-has-task-permissions", "14: the permission that was first blocks the return");
+        assert.equal((await end(w14h, engineer)).status, "withdrawn");
+      } else assert.equal(given.reason, "agent-not-in-service");
+      assert.equal(await reactivate(engineer), "reactivated");
+    }
+
+    /* Retired while the reply is on its way. */
+    const leaving = await agent(acme, "Leaving Agent");
+    await mandate(acme, leaving, WRITER_ROLE, product);
+    const w14i = await work();
+    const g14i = await give(w14i, leaving);
+    await lateReply("14 retired meanwhile", () => assign(w14i, leaving), async () => {
+      assert.equal((await retireDurableAgentIdentity(acme, { agentId: leaving, justification: "Retiring this agent for the revocation proof." }, deps)).status, "retired");
+    }, "agent-not-in-service");
+    assert.deepEqual(await atGate(refOf(g14i)), NOT_IN_SERVICE);
 
     /* ═══ 9 · THE OTHER AUTHORITIES STILL WIN ════════════════════════════════════════════════════ */
     const w9 = await work();

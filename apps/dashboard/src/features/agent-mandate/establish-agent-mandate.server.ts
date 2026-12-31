@@ -81,6 +81,7 @@ import {
 } from "@/features/governance-decision/authority-read.server";
 import { validateJustification } from "@/features/governance-decision/persistence.server";
 import { isAgentInService } from "@/features/agent-identity/in-service";
+import { agentServiceStatus } from "@/features/agent-identity/service-status";
 import {
   AGENT_MANDATE_AUDIT_ESTABLISHED,
   AGENT_MANDATE_AUDIT_REVISED,
@@ -161,11 +162,16 @@ function boundedPurpose(value: unknown): string | null {
  *
  * `deleted_at is null` is included because a soft-deleted agent row is not an agent in service,
  * and the identity read seam applies the same predicate.
+ *
+ * AGENT-REVOCATION-1 — the row is held (and never written), so a mandate change and the work an agent sends or
+ * files (which hold it `FOR SHARE`) are one after the other. WITHDRAWING is also open while the agent is
+ * suspended: it must not have to be brought back with a mandate in order to lose it.
  */
-async function resolveInServiceAgent(
+async function holdAgent(
   tx: ControlPlaneDatabase,
   tenantId: string,
   agentId: string,
+  withdrawing: boolean,
 ): Promise<void> {
   const rows = await tx
     .select({
@@ -176,12 +182,13 @@ async function resolveInServiceAgent(
     })
     .from(agents)
     .where(and(eq(agents.id, agentId), eq(agents.tenantId, tenantId), isNull(agents.deletedAt)))
+    .for("no key update")
     .limit(1);
 
   const row = rows[0];
   /* A wrong tenant, a wrong id, and a row that never existed all land here, indistinguishably. */
   if (!row) throw new MandateAbort("agent-unresolvable");
-  if (!isAgentInService(row)) {
+  if (!isAgentInService(row) && !(withdrawing && agentServiceStatus(row) === "suspended")) {
     throw new MandateAbort("agent-retired");
   }
 }
@@ -285,7 +292,6 @@ async function writeMandateRevision(
 
   const db = resolveDbOrNull(deps);
   if (!db) return refused("persistence-unavailable");
-  const now = (deps.now ?? (() => new Date()))();
 
   /*
    * 5 · THE AUTHORITY, RESOLVED BEFORE THE TRANSACTION.
@@ -310,8 +316,10 @@ async function writeMandateRevision(
     await db.transaction(async (rawTx) => {
       const tx = rawTx as unknown as ControlPlaneDatabase;
 
-      /* 6 · THE SUBJECT AGENT — this tenant's, and in service. */
-      await resolveInServiceAgent(tx, authenticated.tenantId, agentId);
+      /* 6 · THE SUBJECT AGENT — this tenant's, and in service, or suspended and losing its mandate. */
+      await holdAgent(tx, authenticated.tenantId, agentId, proposalScope.length === 0 && !responsibility?.length);
+      /* Read once the row is held, so what was recorded before this change is older than it (one clock assumed). */
+      const now = (deps.now ?? (() => new Date()))();
 
       /* 7 · WHERE THE CHAIN CURRENTLY STANDS. */
       const effective = await readEffectiveRevisionWithin(tx, authenticated.tenantId, agentId);

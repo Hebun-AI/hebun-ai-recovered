@@ -304,7 +304,12 @@ export type WorkArtifactRefusal =
    * RA-PREP-1. The research writer's caller re-asked its filing condition inside the creating
    * transaction and it no longer held (the mandate revision changed). Nothing was written.
    */
-  | "filing-condition-failed";
+  | "filing-condition-failed"
+  /**
+   * AGENT-REVOCATION-1. The agent author is suspended, retired, or was so since this work began. Read in the
+   * writing transaction, under a lock its suspension must wait for. Nothing was written.
+   */
+  | "agent-not-in-service";
 
 export interface WorkArtifactRevisionView {
   readonly id: string;

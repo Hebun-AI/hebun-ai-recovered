@@ -320,6 +320,8 @@ function main(): void {
        * the one-shot existence count, which AP-1 deleted. It still WRITES the tenant from context.
        */
       "src/features/agent-identity/read-durable-agent-identity.server.ts",
+      /* AGENT-REVOCATION-1 — a tenant SCOPE predicate: the agent's version and mandate revision, compared before a dispatch. It confers nothing. */
+      "src/features/agent-identity/agent-prior-authority.server.ts",
       "src/features/agent-identity/retire-durable-agent-identity.server.ts",
       /* L-2b — tenant SCOPE predicate on the suspension writer's locked lookup and guarded UPDATE. */
       "src/features/agent-identity/suspend-durable-agent-identity.server.ts",
@@ -349,7 +351,7 @@ function main(): void {
       /* P5-4 — the plan's agent limit counts this tenant's agents not retired. A scoping predicate in a count, not a grant. */
       "src/features/tenant-entitlements/agent-limit.server.ts",
     ].sort(),
-    "`agents.tenant_id` is a tenant SCOPE in eight readers (AP-2 adds the placement read and write, L-2b the suspension writer) and a composite-key target in five table definitions, and the P4 admin count key — a grant in none of them",
+    "`agents.tenant_id` is a tenant SCOPE in nine readers (AP-2 adds the placement read and write, L-2b the suspension writer) and a composite-key target in five table definitions, and the P4 admin count key — a grant in none of them",
   );
 
   /* ── 7. NO MACHINE INGRESS ────────────────────────────────────────────────

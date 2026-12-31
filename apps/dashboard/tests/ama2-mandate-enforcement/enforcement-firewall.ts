@@ -130,7 +130,7 @@ function exactlyOneEnforcementSeam(): void {
   assert.deepEqual(
     consumers,
     /* WF-4 added the shared permit spend: it re-reads the effective mandate for agent-proposed requests. */
-    [/* AGENT-TASK-GRANT-1 — reads the role a person permits to be sent; enforces no ceiling. */ "src/features/agent-task-grant/agent-task-grant.server.ts", PRODUCT_SURFACE, SEAM, MACHINE_EXECUTOR, STANDING_ISSUER, WF1_AVAILABILITY, WF4_SPEND, AP4B_ELIGIBILITY, AE1_AGENT_WORK, AE1_PREPARATION, RA_PREP_RESEARCH, /* P6-4 (D9) — the scheduled research run, an enforcer of the same ceiling through the runtime door. */ "src/features/standing-research-authority/scheduled-research.server.ts", /* P5-5 — the scheduled agent task, the same seam and ceiling. */ "src/features/standing-agent-task/scheduled-agent-task.server.ts"].sort(),
+    [/* AGENT-TASK-GRANT-1 — reads the role a person permits to be sent; enforces no ceiling. */ "src/features/agent-task-grant/agent-task-grant.server.ts", PRODUCT_SURFACE, SEAM, MACHINE_EXECUTOR, STANDING_ISSUER, WF1_AVAILABILITY, WF4_SPEND, AP4B_ELIGIBILITY, AE1_AGENT_WORK, AE1_PREPARATION, RA_PREP_RESEARCH, /* P6-4 (D9) — the scheduled research run, an enforcer of the same ceiling through the runtime door. */ "src/features/standing-research-authority/scheduled-research.server.ts", /* P5-5 — the scheduled agent task, the same seam and ceiling. */ "src/features/standing-agent-task/scheduled-agent-task.server.ts", /* AGENT-REVOCATION-1 — the model gate: is the mandate the work began under still the one in force? An id, no ceiling. */ "src/features/heby-model/heby-model-generation.server.ts"].sort(),
     "exactly the named modules (RA-PREP-1 added the research seam, an enforcer of the same ceiling) outside the mandate authority read a mandate: the product surface renders one; the proposal writer, the standing issuer, the machine executor, the shared permit spend (WF-4), the agent work seam and the preparation seam (AGENT-EXECUTION-1) enforce the same one; WF-1's availability projection reads one to decide only whether to OFFER origination; AP-4B's eligibility projection reads one to LIST who is responsible, deciding nothing",
   );
 
@@ -163,14 +163,17 @@ function exactlyOneEnforcementSeam(): void {
   const seam = codeOf(read(SEAM));
   assert.equal(
     (seam.match(/readEffectiveAgentMandate\s*\(/g) ?? []).length,
-    1,
-    "the mandate is read at exactly one call site",
+    2,
+    "the mandate is read by the gate, and once before the model is asked to bind the work to it (AGENT-REVOCATION-1)",
   );
   assert.equal(
     (seam.match(/mandateCeilingRefusal\s*\(/g) ?? []).length,
-    2,
-    "the gate is declared once and invoked exactly once — never zero, never twice",
+    3,
+    "the gate is declared once and invoked twice: before anything is written, and again inside the writing transaction (AGENT-REVOCATION-1), where a mandate change can no longer slip in between",
   );
+
+  /* The second invocation is the one inside the transaction, and it too returns a refusal. */
+  assert.match(seam.replace(/\s+/g, " "), /getDb: \(\) => handle as ControlPlaneDatabase \}, payload, proposer\.mandateId\); if \(ceiling\) return refused\(ceiling\);/);
 
   /*
    * THE HUMAN WRITER IS NOT THE SEAM. `recordActionRequest`'s own body must contain no mandate
@@ -236,6 +239,12 @@ function enforcementIsNotSmearedAcrossTheSystem(): void {
        *     GROUNDING ON A CEILING != ENFORCING ONE
        */
       "src/features/heby-answer/model-answer.server.ts",
+      /*
+       * AGENT-REVOCATION-1 — THE MODEL GATE ASKS WHETHER THE MANDATE WORK BEGAN UNDER IS STILL IN FORCE. A person
+       * who ends a mandate must also stop the call that has not left yet, and only the admission's transaction
+       * can see that. It compares one id. What the mandate admits is still decided by the shared ceiling alone.
+       */
+      "src/features/heby-model/heby-model-generation.server.ts",
     ].map((f) => path.join(...f.split("/"))),
   );
   for (const dir of FORBIDDEN_HOMES) {
@@ -256,8 +265,11 @@ function enforcementIsNotSmearedAcrossTheSystem(): void {
     }
   }
 
+  const gate = codeOf(read("src/features/heby-model/heby-model-generation.server.ts"));
+  assert.ok(!/refuseOutside|proposalScope|responsibility/.test(gate), "the model gate reads no scope and decides no ceiling");
+
   /*
-   * AND THE THREE EXEMPTED FILES ENFORCE NOTHING. Each may read a mandate and one may call the
+   * AND THE EXEMPTED FILES ENFORCE NOTHING. Each may read a mandate and one may call the
    * released writer; none may reach the proposal path, the request table or the ceiling gate.
    *
    *     RENDERING A CEILING != ENFORCING ONE     RECORDING A CEILING != ENFORCING ONE

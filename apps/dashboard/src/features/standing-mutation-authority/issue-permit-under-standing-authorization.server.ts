@@ -49,6 +49,7 @@ import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { getControlPlaneDb, type ControlPlaneDatabase } from "@/db/client.server";
 import { standingMutationAuthorizations } from "@/db/schema/standing-mutation-authorization";
 import { actionPermits, hebyActionRequests } from "@/db/schema/action-authorization";
+import { agentMandateChangedSince, agentStoppedSince } from "@/features/agent-identity/agent-prior-authority.server";
 import {
   readDurableAgentLivenessForShareWithin,
   type readDurableAgentRuntimeLiveness,
@@ -295,6 +296,15 @@ export async function issuePermitUnderStandingAuthorization(
         (await deps.readAgentLiveness!(request.tenantId, envelope.agentId, deps.getDb ? { getDb: deps.getDb } : {}));
       if (liveness === "unavailable") throw new IssuanceAbort("persistence-unavailable");
       if (liveness !== "in-service") throw new IssuanceAbort("agent-not-in-service");
+      /*
+       * AGENT-REVOCATION-1 — a proposal from before a suspension is not permitted by a machine after the
+       * return. It stays pending, and only a person's own decision about it can let it through.
+       */
+      const [stopped] = await tx
+        .select({ id: hebyActionRequests.id })
+        .from(hebyActionRequests)
+        .where(and(eq(hebyActionRequests.id, request.id), agentStoppedSince(hebyActionRequests.tenantId, hebyActionRequests.proposedByActorId, hebyActionRequests.createdAt)));
+      if (stopped) throw new IssuanceAbort("agent-not-in-service");
 
       /*
        * APF-1 · THE AGENT'S CEILING, AS IT STANDS NOW. The proposal passed the mandate when it was
@@ -315,6 +325,12 @@ export async function issuePermitUnderStandingAuthorization(
           workScopeFromPayload(request.canonicalPayload as Readonly<Record<string, unknown>> | null),
         );
       if (ceiling) throw new IssuanceAbort(ceiling);
+      /* AGENT-REVOCATION-1 — nor one worked out under an earlier mandate, also when the present one would admit it. */
+      const [outlived] = await tx
+        .select({ id: hebyActionRequests.id })
+        .from(hebyActionRequests)
+        .where(and(eq(hebyActionRequests.id, request.id), agentMandateChangedSince(hebyActionRequests.tenantId, hebyActionRequests.proposedByActorId, hebyActionRequests.createdAt)));
+      if (outlived) throw new IssuanceAbort("action-outside-agent-mandate");
 
       /*
        * 6 · EVIDENCE. THE CLAIM RUNG 2 RESTS ON.

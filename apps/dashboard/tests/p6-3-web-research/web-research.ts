@@ -14,6 +14,7 @@
  *      refuses (P6, 2026-11-19: a sourceless reply had been filed as sourced research)
  *   W5 the per-run cap: default 3, an out-of-range or non-integer value falls back, never above 5
  */
+import { servingAgent, servingAgentDb } from "../helpers/authorized-disclosure";
 import assert from "node:assert/strict";
 import { parseWebResearchTrace, WEB_SEARCH_MAX_USES_CEILING } from "../../src/features/heby-model/web-research-trace";
 import { createLiveClaudeTransport, LIVE_WEB_SEARCH_TIMEOUT_MS, type FetchLike } from "../../src/features/heby-model-live/claude-http-transport.server";
@@ -104,7 +105,7 @@ async function main(): Promise<void> {
     generateHebyModelAnswer(
       {
         correlationId: "c-w3",
-        tenantId: "t1",
+        tenantId: servingAgent.agentId,
         systemInstructions: hebunInstruction("Prepare a draft."),
         userPrompt: "q",
         evidence: [],
@@ -115,13 +116,13 @@ async function main(): Promise<void> {
       {
         env: ENV,
         transport: createLiveClaudeTransport({ apiKey: "sk-fake", spendBudget: createLiveSpendBudget(5), fetchImpl }),
-        disclosure: { tenantId: "t1", actorUserId: "u1", purpose: "research", dataClasses, ...(optional.length ? { optionalDataClasses: optional } : {}) } as never,
+        disclosure: { tenantId: servingAgent.agentId, actorUserId: "u1", purpose: "research", actingAgent: servingAgent, dataClasses, ...(optional.length ? { optionalDataClasses: optional } : {}) } as never,
         resolveOperatorEnabled: async () => true,
         authorizeDisclosure: (async (d: unknown) => (asked.push(d), { disposition: "authorized", authorizedDataClasses } as never)) as never,
         recordDisclosure: async () => true,
-        admitDispatch: (async (input: { prepay: () => boolean; commit: (db: never) => Promise<void> }) => {
-          if (!input.prepay()) return { status: "refused", reason: "process-budget-exhausted" };
-          await input.commit({} as never);
+        admitDispatch: (async (input: { prepay?: () => boolean; commit: (db: never) => Promise<void> }) => {
+          if (input.prepay && !input.prepay()) return { status: "refused", reason: "process-budget-exhausted" };
+          await input.commit(servingAgentDb);
           return { status: "admitted" };
         }) as never,
       },

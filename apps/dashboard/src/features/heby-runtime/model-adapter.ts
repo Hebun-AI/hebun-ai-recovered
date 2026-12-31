@@ -98,6 +98,12 @@ export function unavailableStatusFor(
         detail:
           "This organization reached its daily AI request limit for its plan, so nothing was sent to the model. It resets at 00:00 UTC; Plan & Usage shows the limit.",
       });
+    case "AGENT_NOT_IN_SERVICE":
+      return Object.freeze({
+        available: false,
+        reason: "not-authorized-for-heby",
+        detail: "The agent this work is for is no longer in service, so nothing was sent to the model.",
+      });
     case "TASK_GRANT_EXHAUSTED":
       return Object.freeze({
         available: false,

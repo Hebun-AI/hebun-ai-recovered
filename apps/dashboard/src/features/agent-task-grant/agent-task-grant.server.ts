@@ -19,6 +19,7 @@ import { randomUUID } from "node:crypto";
 import { getControlPlaneDb, type ControlPlaneDatabase } from "@/db/client.server";
 import { agentTaskDataGrants } from "@/db/schema/agent-task-data-grant";
 import { readEffectiveAgentMandate } from "@/features/agent-mandate/read-agent-mandate.server";
+import { readDurableAgentLivenessForShareWithin } from "@/features/agent-identity/read-durable-agent-identity.server";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import { recordGovernanceEventWithin } from "@/features/governance-audit/governance-decision-audit.server";
 import { readDraftsWrittenUnderGrants, readTaskGrantCharges, readTaskGrantLastUsage, type GrantedDraft } from "@/features/governance-audit/task-grant-charges.server";
@@ -494,6 +495,11 @@ async function writeRevision(
   try {
     return await db.transaction(async (rawTx) => {
       const tx = rawTx as unknown as ControlPlaneDatabase;
+      /* AGENT-REVOCATION-1 — nothing is given to an agent out of service; withdrawing from one always works.
+         An agent this organization does not have is still refused by the row's own foreign key. */
+      if (nextState === "active" && (await readDurableAgentLivenessForShareWithin(tx, person.tenantId, agentId)) === "not-in-service") {
+        throw new Abort("agent-not-in-service");
+      }
       const latest = await readLatestTaskGrant(tx, person.tenantId, workItemId, agentId);
       if (nextState === "active" && observedGrantRevision !== (latest?.grantRevision ?? null)) throw new Abort("stale-grant-revision");
       if (nextState === "withdrawn" && latest?.state !== "active") throw new Abort("no-active-grant");

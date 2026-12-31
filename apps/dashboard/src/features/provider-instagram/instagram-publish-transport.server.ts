@@ -98,6 +98,8 @@ export interface InstagramPublishTransportDeps {
   readonly statusPolls?: number;
   readonly statusIntervalMs?: number;
   readonly sleep?: (ms: number) => Promise<void>;
+  /** AGENT-REVOCATION-1 — asked once more right before the post becomes public. `false` or a throw posts nothing. */
+  readonly stillPermitted?: () => Promise<boolean>;
 }
 
 function assertServerOnly(): void {
@@ -278,6 +280,10 @@ export async function publishInstagramImage(
   }
   if (!finished) {
     return { class: "rejected", reason: "instagram-container-not-ready", containerId };
+  }
+
+  if (deps.stillPermitted && !(await deps.stillPermitted().catch(() => false))) {
+    return { class: "rejected", reason: "agent-not-in-service", containerId };
   }
 
   /* ── 3. THE PUBLISH. The only call with an external, visible effect. ──── */

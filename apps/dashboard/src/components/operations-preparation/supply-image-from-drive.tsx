@@ -50,6 +50,7 @@ const REFUSAL_WORDING: Record<AdmitSuppliedDriveImageRefusal, string> = {
   "download-host-not-allowed": NOTHING_KEPT,
   "download-redirect-refused": NOTHING_KEPT,
   "download-status-refused": NOTHING_KEPT,
+  "agent-not-in-service": NOTHING_KEPT,
   "download-timeout": NOTHING_KEPT,
   "download-failed": NOTHING_KEPT,
   "storage-write-failed": "The verified image could not be written to media storage. No asset was filed.",

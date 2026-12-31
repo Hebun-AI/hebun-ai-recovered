@@ -76,6 +76,22 @@ export async function readNamedGrantInForce(reader: Reader, tenantId: string, re
 }
 
 /** The named grant when it is the one in force; null otherwise. Throws when it cannot be read. */
+/**
+ * AGENT-REVOCATION-1 — is this still the permission a person last gave this agent for this work? Asked when a
+ * reply arrives: a permission withdrawn or replaced while the model was writing files nothing. The named row is
+ * locked, and a new revision references it, so a withdrawal is either seen here or waits for the caller. The
+ * clock is not asked: the permission was in force when the call went out, and its end is not a person's "no".
+ */
+export async function grantStillStandsWithin(tx: ControlPlaneDatabase, tenantId: string, ref: TaskGrantRef): Promise<boolean> {
+  await tx
+    .select({ id: agentTaskDataGrants.id })
+    .from(agentTaskDataGrants)
+    .where(and(eq(agentTaskDataGrants.tenantId, tenantId), eq(agentTaskDataGrants.id, ref.grantId)))
+    .for("update");
+  const latest = await readLatestTaskGrant(tx, tenantId, ref.workItemId, ref.agentId);
+  return latest?.grantId === ref.grantId && latest.state === "active";
+}
+
 export async function readTaskGrantInForce(
   tenantId: string,
   ref: TaskGrantRef,

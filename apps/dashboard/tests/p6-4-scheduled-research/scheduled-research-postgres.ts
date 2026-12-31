@@ -35,6 +35,7 @@ import { authorizeExternalAiDisclosure } from "../../src/features/external-ai-da
 import { authorizeTenantExternalAiDataUse, withdrawTenantExternalAiDataUse } from "../../src/features/external-ai-data-use/authorize-tenant-external-ai-data-use.server";
 import { appendProcessorAttestation, parseAttestationRecord } from "../../scripts/lib/processor-attestation";
 import { createDurableAgentIdentity } from "../../src/features/agent-identity/create-durable-agent-identity.server";
+import { reactivateDurableAgentIdentity, suspendDurableAgentIdentity } from "../../src/features/agent-identity/suspend-durable-agent-identity.server";
 import { establishAgentMandateWithResponsibility } from "../../src/features/agent-mandate/establish-agent-mandate.server";
 import { recordWorkDomain } from "../../src/features/work-domain/write-work-domain.server";
 import { proposeRecordWorkAction } from "../../src/features/heby-action-inlet/record-work-proposal.server";
@@ -374,9 +375,59 @@ async function main(): Promise<void> {
       delete process.env.HEBUN_STANDING_RESEARCH_TRIGGER_SECRET;
     }
 
+    /* ── S10 · an agent out of service (AGENT-REVOCATION-1) ── */
+    {
+      const agentId = acmeOrg.agentId;
+      const suspend = async () => {
+        const s = await suspendDurableAgentIdentity(acme, { agentId, justification: "Stopping this agent for the scheduled research proof." }, dbDeps);
+        assert.equal(s.status, "suspended", JSON.stringify(s));
+      };
+      const reactivate = async () => {
+        const s = await reactivateDurableAgentIdentity(acme, { agentId, justification: "Bringing this agent back for the scheduled research proof." }, dbDeps);
+        return s.status === "refused" ? s.reason : s.status;
+      };
+      const authorize = (observed: number) =>
+        authorizeStandingResearch(acme, { workItemId: acmeOrg.workItemId, agentId, title: "Demand again", brief: BRIEF, justification: REASON, observedAuthorizationRevision: observed } as never, { getDb: () => handle.db });
+      const withdraw = async (observed: number) =>
+        assert.equal((await withdrawStandingResearch(acme, { justification: REASON, observedAuthorizationRevision: observed }, { getDb: () => handle.db })).status, "authorized");
+      const outcome = async (over: Partial<ScheduledResearchDeps> = {}) => {
+        now = new Date(now.getTime() + 24 * 3600 * 1000);
+        const before = await world();
+        const r = await scanScheduledResearch(deps(over));
+        const mine = r.status === "scanned" ? r.outcomes.find((o) => o.tenantId === acmeSeed.tenantId) : undefined;
+        const after = await world();
+        return { result: mine?.status === "failed" ? `${mine.reason}${mine.detail ? `:${mine.detail}` : ""}` : mine?.status, fetches: after.fetches - before.fetches, reports: after.reports - before.reports };
+      };
+      assert.equal((await authorize(2)).status, "authorized");
+      duringSend = suspend;
+      assert.deepEqual(await outcome(), { result: "agent-not-in-service", fetches: 1, reports: 0 }, "S10: suspended while the model wrote, nothing is filed");
+      assert.deepEqual(await outcome(), { result: "agent-not-eligible", fetches: 0, reports: 0 }, "S10: the next day asks nothing");
+      assert.equal(await reactivate(), "agent-has-standing-work", "S10: the agent does not come back to its standing research");
+      assert.deepEqual(await authorize(3), { status: "refused", reason: "agent-not-eligible" }, "S10: nor is it given one while suspended");
+      await withdraw(3);
+      assert.equal(await reactivate(), "reactivated");
+      assert.equal((await outcome()).result, undefined, "S10: the withdrawn authorization stays withdrawn");
+      /* A suspension still committing while a person authorizes: the authorization waits for it, and is refused. */
+      await setup.query("begin");
+      await setup.query(`update agents set agent_lifecycle_status = 'suspended', suspended_at = now() where id = $1`, [agentId]);
+      const racing = authorize(4);
+      await new Promise((wake) => setTimeout(wake, 400));
+      await setup.query("commit");
+      assert.equal((await racing).status, "refused", "S10: nor beside a suspension that is committing");
+      await setup.query(`update agents set agent_lifecycle_status = 'active', suspended_at = null where id = $1`, [agentId]);
+      assert.equal((await authorize(4)).status, "authorized");
+      const late = await outcome({
+        selectTransport: async (...args) => {
+          await suspend();
+          return deps().selectTransport!(...args);
+        },
+      });
+      assert.deepEqual(late, { result: "model-unavailable:AGENT_NOT_IN_SERVICE", fetches: 0, reports: 0 }, "S10: suspended just before the call, nothing is sent");
+    }
+
     assert.equal(networkCalls, 0, "the real network was never reached");
     finished = true;
-    console.log("p6-4-scheduled-research/scheduled-research-postgres: S1–S9 PASS");
+    console.log("p6-4-scheduled-research/scheduled-research-postgres: S1–S10 PASS");
   } finally {
     await setup.end().catch(() => {});
     await (handle as { dispose?: () => Promise<void> }).dispose?.().catch?.(() => {});

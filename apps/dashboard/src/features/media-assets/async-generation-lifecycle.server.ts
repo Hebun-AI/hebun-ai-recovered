@@ -48,6 +48,8 @@ import { and, eq, sql } from "drizzle-orm";
 import type { ControlPlaneDatabase } from "@/db/client.server";
 import { mediaGenerationInvocations } from "@/db/schema/media-asset";
 import { workArtifactRevisions, workArtifacts } from "@/db/schema/work-artifact";
+import { mediaAttemptStillServedWithin } from "@/features/agent-identity/agent-prior-authority.server";
+import { readDurableAgentLivenessForShareWithin } from "@/features/agent-identity/read-durable-agent-identity.server";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import { resolveAgentAuthorship } from "@/features/work-artifacts/agent-authorship.server";
 import {
@@ -122,6 +124,8 @@ export type AsyncGenerationRefusal =
   | "source-data-use-not-cleared"
   /* AP-3 — the tenant's persistent daily AI dispatch safety cap for media is reached. Nothing recorded or sent. */
   | "dispatch-safety-cap-reached"
+  /* AGENT-REVOCATION-1 — the named agent is suspended or retired. Nothing was sent; a recorded attempt stays `registered`. */
+  | "agent-not-in-service"
   /* COMMERCIAL-ACTIVATION-1 — the tenant's plan (Free) does not include video. Nothing recorded or sent. */
   | "plan-video-not-included"
   /* IMAGE → VIDEO — after registration, before any generation POST. Nothing was generated. */
@@ -338,8 +342,13 @@ export async function registerAsyncMediaGeneration(
       : digestVideoGenerationInput(identity);
 
   /* AP-3 — a LIVE registration is the media safety-cap charge; see request-media-generation.server.ts. */
-  const register = async (handle: ControlPlaneDatabase): Promise<string | undefined> =>
-    (
+  let agentLeft = false;
+  const register = async (handle: ControlPlaneDatabase): Promise<string | undefined> => {
+    /* AGENT-REVOCATION-1 — recording the attempt is what lets it out: the named agent is held in service here. */
+    agentLeft =
+      (await readDurableAgentLivenessForShareWithin(handle, tenant.tenantId, authorship.authorship.agentId, authorship.authorship.serviceVersion)) !== "in-service";
+    if (agentLeft) throw new Error("The agent this request names is not in service.");
+    return (
       await handle
         .insert(mediaGenerationInvocations)
         .values({
@@ -364,6 +373,7 @@ export async function registerAsyncMediaGeneration(
         .onConflictDoNothing({ target: [mediaGenerationInvocations.tenantId, mediaGenerationInvocations.requestKey] })
         .returning({ id: mediaGenerationInvocations.id })
     )[0]?.id;
+  };
   let invocationId: string | undefined;
   if (transport.transport === "live") {
     const admission = await admitAiDispatch(
@@ -371,14 +381,15 @@ export async function registerAsyncMediaGeneration(
       { getDb: () => db, now },
     );
     if (admission.status === "refused") {
+      if (agentLeft) return refused("agent-not-in-service");
       return refused(admission.reason === "dispatch-safety-cap-reached" ? "dispatch-safety-cap-reached" : "persistence-unavailable");
     }
     invocationId = admission.value;
   } else {
     try {
-      invocationId = await register(db);
+      invocationId = await db.transaction((tx) => register(tx as unknown as ControlPlaneDatabase));
     } catch {
-      return refused("persistence-unavailable");
+      return refused(agentLeft ? "agent-not-in-service" : "persistence-unavailable");
     }
   }
   if (!invocationId) return refused("duplicate-request");
@@ -388,6 +399,7 @@ export async function registerAsyncMediaGeneration(
 /* ── Shared: the tenant-scoped row, and the one CAS primitive ─────────────── */
 
 interface AsyncRow {
+  readonly agentId: string;
   readonly state: MediaInvocationState;
   readonly transport: string;
   readonly provider: string;
@@ -402,6 +414,7 @@ interface AsyncRow {
 async function loadRow(db: ControlPlaneDatabase, tenantId: string, invocationId: string): Promise<AsyncRow | null> {
   const rows = await db
     .select({
+      agentId: mediaGenerationInvocations.agentId,
       state: mediaGenerationInvocations.state,
       transport: mediaGenerationInvocations.transport,
       provider: mediaGenerationInvocations.provider,
@@ -495,7 +508,17 @@ export async function dispatchAsyncMediaGeneration(
   /* Intent first. Only the call that moves the row into `dispatching` may dispatch it. */
   let claimed: boolean;
   try {
-    claimed = await cas(db, tenantId, invocationId, "registered", { state: "dispatching" });
+    /*
+     * AGENT-REVOCATION-1 — a queued attempt is sent only while its agent is in service and was not stopped since
+     * the attempt was recorded, read with the claim.
+     */
+    const taken = await db.transaction(async (rawTx) => {
+      const tx = rawTx as unknown as ControlPlaneDatabase;
+      if (!(await mediaAttemptStillServedWithin(tx, tenantId, row.agentId, invocationId))) return "agent-not-in-service" as const;
+      return cas(tx, tenantId, invocationId, "registered", { state: "dispatching" });
+    });
+    if (taken === "agent-not-in-service") return refused(taken);
+    claimed = taken;
   } catch {
     return refused("persistence-unavailable");
   }
@@ -597,6 +620,17 @@ export async function requestAsyncVideoGeneration(
     if (!transport?.prepareSourceImage) {
       return { status: "registered-not-sent", invocationId: registered.invocationId, reason: "generation-transport-unavailable" };
     }
+    /* AGENT-REVOCATION-1 — the upload already sends the image out, so the agent is asked about here too. No lock is held while it
+       uploads: a stop landing during the upload is seen by the dispatch below, which then sends no request. */
+    let served = false;
+    try {
+      const db = (deps.getDb ?? resolveMediaDbOrNull)();
+      const row = db && (await loadRow(db, tenant!.tenantId, registered.invocationId));
+      served = Boolean(db && row && (await mediaAttemptStillServedWithin(db, tenant!.tenantId, row.agentId, registered.invocationId)));
+    } catch {
+      /* Unreadable is not served. */
+    }
+    if (!served) return { status: "registered-not-sent", invocationId: registered.invocationId, reason: "agent-not-in-service" };
     let prepared;
     try {
       prepared = await transport.prepareSourceImage({ bytes: verified.bytes, contentType: verified.mimeType });

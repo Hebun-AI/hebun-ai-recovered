@@ -331,6 +331,27 @@ async function main(): Promise<void> {
     assert.equal(wrongChannel.status === "refused-after-spend" && wrongChannel.attempt.failureClass, "digest-mismatch", "the uploading token names another channel");
     tokenChannels = [CHANNEL];
 
+    {
+      /* AGENT-REVOCATION-1: the request is an agent's from the moment the call begins. That agent, or its mandate, then
+         changes while the provider step runs, and is in service again at the last check. */
+      const asAgents = (requestId: string) => async () => {
+        await setup.query("update heby_action_requests set proposed_by_actor_type = 'agent', proposed_by_actor_id = $2 where id = $1", [requestId, agent]);
+      };
+      const stoppedAndBack = () => setup.query("update agents set version = version + 2 where id = $1", [agent]);
+      const c = await seedContent();
+      const q = await permitFor(c);
+      currentPackage = packageFor(c);
+      let sent = 0;
+      const r = await executeAuthorizedAction(acmeCtx, { permitId: q.permitId }, {
+        ...execDeps(portsFor(accept("never"), {
+          openSession: async () => (await stoppedAndBack(), { ok: true, sessionUri: SESSION }) as never,
+          sendBytes: async () => ((sent += 1), { class: "ambiguous", stage: "bytes-sent", reason: "must-not-be-sent" }) as never,
+        })),
+        beforeDispatchLivenessCheck: asAgents(q.requestId),
+      });
+      assert.deepEqual([r.status, r.status === "refused-after-spend" && r.attempt.failureClass, sent], ["refused-after-spend", "authorization-invalid", 0], "an agent stopped and back before the bytes leave uploads nothing");
+    }
+
     const c5 = await seedContent();
     const q5 = await permitFor(c5);
     currentPackage = packageFor(c5);

@@ -50,6 +50,7 @@ export const TASK_GRANT_WRITE_WORDING: Readonly<Record<TaskGrantWriteRefusal, st
   "role-changed": "The agent's role changed since you opened this, or may not be sent. Read it again first. Nothing was changed.",
   "stale-grant-revision": "The permission changed since you opened this. Read it again first. Nothing was changed.",
   "concurrent-grant-change": "Someone else changed the permission at the same moment. Read it again first.",
+  "agent-not-in-service": "This agent is suspended or retired, so it can be given no permission. Nothing was changed.",
   "no-active-grant": "There is no active permission to withdraw.",
   "persistence-unavailable": "Hebun could not record this right now. Nothing was changed.",
 };

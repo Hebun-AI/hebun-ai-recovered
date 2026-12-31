@@ -218,8 +218,10 @@ async function main(): Promise<void> {
     assert.deepEqual(refused, { status: "refused", reason: "model-unavailable" }, "not yet allowed: refused");
     assert.equal(captured.length, 1, "the generator was asked exactly once");
     const { request, disclosure } = captured[0]!;
+    const { actingAgent, ...declared } = disclosure as typeof disclosure & { actingAgent?: { agentId: string } };
+    assert.match(actingAgent?.agentId ?? "", /^[0-9a-f-]{36}$/, "AGENT-REVOCATION-1: the call names the agent it is made for");
     assert.deepEqual(
-      disclosure,
+      declared,
       { tenantId: org.tenantId, actorUserId: org.userId, purpose: "agent-origination", dataClasses: ["conversation", "organization"] },
       "the declaration is exactly what was rendered: conversation + organization",
     );

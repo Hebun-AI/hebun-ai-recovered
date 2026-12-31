@@ -560,6 +560,9 @@ function noProposalEnforcementExists(): void {
       path.join("src", "features", "governed-machine-execution", "execute-record-work-as-machine.server.ts"),
       /* AMA-3. Heby's answer flow, which imports the mandate authority's own read projection. */
       path.join("src", "features", "heby-answer", "model-answer.server.ts"),
+      /* AGENT-REVOCATION-1. The model gate asks, in the transaction that admits a call, whether the mandate the work
+         began under is still the one in force. It compares an id; it reads no scope and decides no ceiling. */
+      path.join("src", "features", "heby-model", "heby-model-generation.server.ts"),
       /* AP-4B. The read-only eligibility projection: which agents' responsibility admits a scope. */
       path.join("src", "features", "origination-availability", "list-eligible-agents.server.ts"),
       /* WF-1. The read-only availability projection behind Heby's origination offer. */
@@ -573,7 +576,7 @@ function noProposalEnforcementExists(): void {
       /* AGENT-EXECUTION-1. The preparation seam asks the same ceiling of every agent named as a draft's author. */
       path.join("src", "features", "work-artifacts", "prepare-work-artifact.server.ts"),
     ],
-    "twenty-one modules (AGENT-TASK-GRANT-1 added the grant table and its seam; P5-5 added the scheduled agent task, an enforcer of the same ceiling; RA-PREP-1 added the research seam, a seventh enforcer of the same ceiling) know a mandate exists, and each is named (RA-AUTH-1 added the pure capability contract): the schema barrel, the AP-4A responsibility table, the audit sibling, the Governance decision writer, the SIX enforcers that apply the one shared ceiling (WF-4 added the shared permit spend, AGENT-EXECUTION-1 the agent work seam and the preparation seam that every agent-authored draft passes through), THREE product files, ONE grounding consumer, WF-1's read-only availability projection and AP-4B's read-only eligibility projection",
+    "exactly the listed modules (AGENT-REVOCATION-1 added the model gate, which only compares the mandate in force with the one the work began under; AGENT-TASK-GRANT-1 added the grant table and its seam; P5-5 added the scheduled agent task, an enforcer of the same ceiling; RA-PREP-1 added the research seam, a seventh enforcer of the same ceiling) know a mandate exists, and each is named (RA-AUTH-1 added the pure capability contract): the schema barrel, the AP-4A responsibility table, the audit sibling, the Governance decision writer, the SIX enforcers that apply the one shared ceiling (WF-4 added the shared permit spend, AGENT-EXECUTION-1 the agent work seam and the preparation seam that every agent-authored draft passes through), THREE product files, ONE grounding consumer, WF-1's read-only availability projection and AP-4B's read-only eligibility projection",
   );
 
   /*

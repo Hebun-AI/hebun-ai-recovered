@@ -149,7 +149,7 @@ function chooserNamesTheRealReason(): void {
   const D = "44444444-4444-4444-8444-444444444444";
   const identity = (agentId: string, name: string) => ({
     agentId, name, humanOwnerId: null, humanOwnerType: null, createdAt: "2026-10-17T00:00:00.000Z",
-    retiredAt: null, suspendedAt: null, inService: true, serviceStatus: "in-service" as const,
+    retiredAt: null, suspendedAt: null, serviceVersion: 1, inService: true, serviceStatus: "in-service" as const,
   });
   const known = { status: "known" as const, genesisSpent: true, identities: [identity(A, "Heby"), identity(B, "Engineering"), identity(C, "Ops"), identity(D, "New")] };
   const eligible = { status: "read" as const, agents: [{ agentId: A, name: "Heby" }] };

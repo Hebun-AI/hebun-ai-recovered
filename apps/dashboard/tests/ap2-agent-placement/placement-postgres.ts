@@ -469,7 +469,10 @@ async function main(): Promise<void> {
       }
       assert.deepEqual(
         await resolveAgentProposer(A, { getDb: () => handle.db }, { agentId: AG6 }),
-        proposerBefore,
+        /* AGENT-REVOCATION-1: a proposer names the agent row version it was read at, and a placement moves that version. */
+        proposerBefore.status === "resolved"
+          ? { ...proposerBefore, proposer: { ...proposerBefore.proposer, serviceVersion: proposerBefore.proposer.serviceVersion + 1 } }
+          : proposerBefore,
         "proposer resolution reads the same for a placed agent as for an unplaced one",
       );
       assert.deepEqual(await readEffectiveAgentMandate(A, AG6, { getDb: () => handle.db }), mandateBefore,

@@ -86,7 +86,7 @@ const ACTIONS = "src/app/(dashboard)/agents/actions.ts";
   const exec = code("src/features/action-execution/execute-authorized-action.server.ts");
   for (const call of ["await adapter.send(", "withToken(tenant, payload.integrationId, (token) =>", "const input: YouTubeUploadInput = {"]) {
     const at = exec.indexOf(call);
-    const check = exec.lastIndexOf("proposingAgentStillInService(", at);
+    const check = exec.lastIndexOf("proposingAgentMark(", at);
     assert.ok(at > 0 && check > 0, `a liveness re-check precedes ${call}`);
     const between = exec.slice(check, at);
     assert.ok(!/await (verifyPackage|instagramPackageVerdictFor|resolveExternalSendReachability|readVerifiedVideo)/.test(between), `nothing slow sits between the re-check and ${call}`);

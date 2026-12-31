@@ -24,6 +24,7 @@ import { randomUUID } from "node:crypto";
 import { desc, eq } from "drizzle-orm";
 import { getControlPlaneDb, type ControlPlaneDatabase } from "@/db/client.server";
 import { standingResearchAuthorizations } from "@/db/schema/standing-research-authorization";
+import { readDurableAgentLivenessForShareWithin } from "@/features/agent-identity/read-durable-agent-identity.server";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import { recordGovernanceEventWithin } from "@/features/governance-audit/governance-decision-audit.server";
 import { resolveGovernanceAuthority, type GovernanceAuthorityResolution } from "@/features/governance-decision/authority-read.server";
@@ -215,6 +216,10 @@ async function writeRevision(
     let outcome: StandingResearchWriteResult | null = null;
     await db.transaction(async (rawTx) => {
       const tx = rawTx as unknown as ControlPlaneDatabase;
+      /* AGENT-REVOCATION-1 — held until this commits: a suspension is seen here, or it finds this authorization. */
+      if (scope && (await readDurableAgentLivenessForShareWithin(tx, person.tenantId, scope.agentId)) !== "in-service") {
+        throw new Abort("agent-not-eligible");
+      }
       const effective = await readEffectiveWithin(tx, person.tenantId);
       if (observed !== (effective?.authorizationRevision ?? null)) throw new Abort("stale-authorization-revision");
       /* P5-4 — granting a schedule needs a plan that holds one; withdrawing never does. */

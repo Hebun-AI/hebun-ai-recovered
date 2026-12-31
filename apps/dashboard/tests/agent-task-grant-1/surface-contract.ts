@@ -19,7 +19,7 @@ for (const [reason, sentence] of Object.entries(TASK_GRANT_RUN_WORDING)) {
   assert.equal((REVISE_REFUSAL_WORDING as Record<string, string>)[reason], sentence);
 }
 assert.equal(new Set(Object.values(TASK_GRANT_RUN_WORDING)).size, 9, "nine reasons, nine sentences");
-assert.equal(new Set(Object.values(TASK_GRANT_WRITE_WORDING)).size, 11, "AGENT-WORK-PACKAGE-1 added one: an empty permission nobody confirmed");
+assert.equal(new Set(Object.values(TASK_GRANT_WRITE_WORDING)).size, 12, "AGENT-WORK-PACKAGE-1 added one: an empty permission nobody confirmed; AGENT-REVOCATION-1 one: no permission for an agent out of service");
 assert.equal(describeAssignment({ status: "refused", reason: "task-grant-expired" }, "Agent"), TASK_GRANT_RUN_WORDING["task-grant-expired"]);
 assert.match(modelFallbackSentence({ kind: "unavailable", state: "TASK_GRANT_EXHAUSTED" }), /model was not asked/);
 

@@ -153,6 +153,10 @@ const TRANSITION_REFUSAL_TEXT: Record<AgentServiceTransitionRefusal, string> = {
     "This agent still holds an unexpired permit. Reactivating would make it spendable again without anyone deciding so. Revoke it, or let it expire, then reactivate. Nothing was changed.",
   "agent-has-valid-standing-envelope":
     "This agent still holds a standing authorization whose window has not closed. Reactivating would let it issue permits again without anyone deciding so. Withdraw it, or let it close, then reactivate. Nothing was changed.",
+  "agent-has-task-permissions":
+    "This agent still has a task data permission that has not ended. Reactivating would let it use that permission again without anyone deciding so. Withdraw it, or let it end, then reactivate. Nothing was changed.",
+  "agent-has-standing-work":
+    "A weekly task or scheduled research still names this agent. Reactivating would start it running by itself again without anyone deciding so. Withdraw it, then reactivate. Nothing was changed.",
 };
 
 type LifecycleAction = "retire" | "suspend" | "reactivate";

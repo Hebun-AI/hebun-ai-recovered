@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Client } from "pg";
 import type { ControlPlaneDatabase } from "../../src/db/client.server";
+import { reactivateDurableAgentIdentity, suspendDurableAgentIdentity } from "../../src/features/agent-identity/suspend-durable-agent-identity.server";
 import type * as Writer from "../../src/features/media-assets/admit-generated-video.server";
 import * as lifecycle from "../../src/features/media-assets/async-generation-lifecycle.server";
 import type {
@@ -291,6 +292,26 @@ export async function runScenarios(mod: WriterModule, env: Env, label: string): 
     await untouched(mine, "foreign tenant");
     assert.deepEqual(await mod.admitGeneratedVideo(null, { invocationId: mine }, deps(q)), { status: "refused", reason: "unauthenticated" });
     assert.deepEqual(await mod.admitGeneratedVideo(a.ctx, { invocationId: "../x" }, deps(q)), { status: "refused", reason: "invalid-input" });
+  }
+
+  /* ── 4b. AGENT-REVOCATION-1: the agent is taken out of service before the video is filed ── */
+  {
+    const q = provider();
+    q.bytes = good;
+    const late = await succeeded(env, a, q);
+    const agentId = (await invocation(client, late)).agent_id as string;
+    const suspend = async () => assert.equal((await suspendDurableAgentIdentity(a.ctx, { agentId, justification: "Stopping this agent for the video proof." }, { getDb } as never)).status, "suspended");
+    q.onServe = suspend;
+    assert.deepEqual(await mod.admitGeneratedVideo(a.ctx, { invocationId: late }, deps(q)), { status: "refused", reason: "agent-not-in-service" }, `${label}: suspended while the video is fetched`);
+    await untouched(late, "suspended");
+    q.onServe = null;
+    const fetched = q.served.length;
+    assert.deepEqual(await mod.admitGeneratedVideo(a.ctx, { invocationId: late }, deps(q)), { status: "refused", reason: "agent-not-in-service" }, `${label}: still suspended`);
+    assert.equal(q.served.length, fetched, `${label}: and nothing is fetched`);
+    assert.equal((await reactivateDurableAgentIdentity(a.ctx, { agentId, justification: "Bringing this agent back for the video proof." }, { getDb } as never)).status, "reactivated");
+    assert.deepEqual(await mod.admitGeneratedVideo(a.ctx, { invocationId: late }, deps(q)), { status: "refused", reason: "agent-not-in-service" }, `${label}: a video asked for before the suspension is not filed after the return`);
+    assert.equal(q.served.length, fetched, `${label}: and nothing is fetched`);
+    assert.equal((await mod.admitGeneratedVideo(a.ctx, { invocationId: await succeeded(env, a, q) }, deps(q))).status, "admitted", `${label}: one asked for after the return is`);
   }
 
   /* ── 5. raw output the policy refuses: recorded, no asset, never normalized, never retried ── */

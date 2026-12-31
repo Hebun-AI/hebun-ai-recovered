@@ -206,7 +206,7 @@ export async function retireDurableAgentIdentity(
      * authority refuses: `resolveGovernanceAuthority` reports an outage as NO authority.
      *
      * AFTER the released checks, so every refusal they gave keeps its reason; this is an ADDITIONAL
-     * gate. Read on the authority's own connection, not this transaction's.
+     * gate. AGENT-REVOCATION-1 — read on this transaction's connection: running work can hold every other one.
      *
      * Before APF-1 the owner alone could retire — and the owner could be any member who created it, so
      * a member could create and then retire the organization's only identity forever (the pre-AP-1
@@ -214,7 +214,7 @@ export async function retireDurableAgentIdentity(
      * needs BOTH the human who owns the agent AND the organization's Governance authority. Nothing new
      * is granted to anybody.
      */
-    const authority = await resolveGovernanceAuthority(tenant, { getDb: deps.getDb });
+    const authority = await resolveGovernanceAuthority(tenant, { getDb: () => tx as unknown as ControlPlaneDatabase });
     if (!authority.bootstrapDecisionId) {
       return { status: "refused" as const, reason: "no-governance-authority" as const };
     }

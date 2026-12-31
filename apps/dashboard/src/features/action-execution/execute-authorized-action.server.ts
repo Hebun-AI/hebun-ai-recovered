@@ -41,6 +41,7 @@ import { externalRecipients } from "@/db/schema/external-recipient";
 import { workArtifacts, workArtifactRevisions } from "@/db/schema/work-artifact";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import { asCanonicalPayload } from "@/features/action-authorization/canonical-payload";
+import { agentAuthorityMark, permitOutlivedItsAgentWithin } from "@/features/agent-identity/agent-prior-authority.server";
 import { consumeActionPermit, type PermitConsumptionTx } from "@/features/action-authorization/consume-action-permit.server";
 import { readRevisionPublicationHistory } from "@/features/action-authorization/content-publication-state.server";
 import {
@@ -114,7 +115,6 @@ import {
 import {
   INSTAGRAM_PUBLISH_ADAPTER_ID,
   publishInstagramImage,
-  type InstagramPublishInput,
   type InstagramPublishOutcome,
 } from "@/features/provider-instagram/instagram-publish-transport.server";
 import type { InstagramPublishCapability } from "@/features/provider-instagram/publish-capability";
@@ -163,13 +163,17 @@ export interface ExecuteAuthorizedActionDeps
  * This re-read closes that window down to the call itself — it cannot recall a call that has
  * already started, and nothing here claims it can. A human-proposed request has no agent to ask.
  * Fail closed: an unreadable request or an unreadable liveness is "not in service".
+ *
+ * AGENT-REVOCATION-1 — the answer is a MARK of the service and mandate the call begins under (null: not in
+ * service). A provider step that takes a while compares the mark again, so an agent stopped and brought back, or
+ * given another mandate, in between is not the one that began.
  */
-async function proposingAgentStillInService(
+async function proposingAgentMark(
   db: ControlPlaneDatabase,
   tenantId: string,
   actionRequestId: string,
   deps: ExecuteAuthorizedActionDeps,
-): Promise<boolean> {
+): Promise<string | null> {
   if (deps.beforeDispatchLivenessCheck) await deps.beforeDispatchLivenessCheck();
   try {
     const [request] = await db
@@ -177,11 +181,14 @@ async function proposingAgentStillInService(
       .from(hebyActionRequests)
       .where(and(eq(hebyActionRequests.id, actionRequestId), eq(hebyActionRequests.tenantId, tenantId)))
       .limit(1);
-    if (!request) return false;
-    if (request.type !== "agent") return true;
-    return (await readDurableAgentRuntimeLiveness(tenantId, request.id ?? "", { getDb: () => db })) === "in-service";
+    if (!request) return null;
+    if (request.type !== "agent") return "person";
+    if ((await readDurableAgentRuntimeLiveness(tenantId, request.id ?? "", { getDb: () => db })) !== "in-service") return null;
+    /* Nor one stopped and back, or under another mandate, since the permit was issued: the spend saw neither. */
+    if (await permitOutlivedItsAgentWithin(db, tenantId, actionRequestId)) return null;
+    return await agentAuthorityMark(db, tenantId, request.id!);
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -677,7 +684,7 @@ export async function executeAuthorizedAction(
   }
 
   /* ── 7b. L-2b — THE PROPOSING AGENT, AGAIN, IMMEDIATELY BEFORE THE CALL ── */
-  if (!(await proposingAgentStillInService(db, tenant.tenantId, permitRow.actionRequestId, deps))) {
+  if (!(await proposingAgentMark(db, tenant.tenantId, permitRow.actionRequestId, deps))) {
     await completeAttempt(db, tenant.tenantId, recordedAttemptId, {
       status: "refused",
       providerResponseClass: null,
@@ -810,7 +817,7 @@ export interface InstagramPublishExecutionPorts {
     integrationId: string,
     publish: (accessToken: string) => Promise<InstagramPublishOutcome>,
   ) => Promise<InstagramPublishOutcome | null>;
-  readonly publish?: (input: InstagramPublishInput, accessToken: string) => Promise<InstagramPublishOutcome>;
+  readonly publish?: typeof publishInstagramImage;
 }
 
 interface ResolvedPublishTarget {
@@ -1160,12 +1167,15 @@ async function executeInstagramPublish(
   }
 
   /* ── L-2b — THE PROPOSING AGENT, AGAIN, IMMEDIATELY BEFORE THE CALL. ── */
-  if (!(await proposingAgentStillInService(db, tenantId, request.id, deps))) {
+  const mark = await proposingAgentMark(db, tenantId, request.id, deps);
+  if (!mark) {
     return refuseAfterSpend("authorization-invalid");
   }
 
   /* ── ONE PUBLISH. No loop, no retry. ── */
-  const publish = ports.publish ?? ((input: InstagramPublishInput, token: string) => publishInstagramImage(input, token));
+  const publish = ports.publish ?? publishInstagramImage;
+  /* AGENT-REVOCATION-1 — Meta may prepare the image for a while; an agent stopped meanwhile posts nothing. */
+  const stillPermitted = async () => (await proposingAgentMark(db, tenantId, request.id, deps)) === mark;
   const withToken =
     ports.withToken ??
     (async (t: TenantContext, integrationId: string, run: (token: string) => Promise<InstagramPublishOutcome>) => {
@@ -1180,7 +1190,7 @@ async function executeInstagramPublish(
   let outcome: InstagramPublishOutcome | null;
   try {
     outcome = await withToken(tenant, payload.integrationId, (token) =>
-      publish({ publishingAccountId, imageUrl: image.access.url, caption: target.caption }, token),
+      publish({ publishingAccountId, imageUrl: image.access.url, caption: target.caption }, token, { stillPermitted }),
     );
   } catch {
     /* A throw after the transport may have dispatched cannot prove nothing was posted. */
@@ -1188,6 +1198,8 @@ async function executeInstagramPublish(
   }
   /* No credential could be opened: nothing left the process. */
   if (outcome === null) return refuseAfterSpend("credential-unavailable");
+  /* Hebun's own stop, before the post: recorded as its refusal, never as Meta's. */
+  if (outcome.class === "rejected" && outcome.reason === "agent-not-in-service") return refuseAfterSpend("authorization-invalid");
 
   const terminal = publishTerminalFor(outcome);
   await completeAttempt(db, tenantId, recordedAttemptId, {
@@ -1375,6 +1387,7 @@ function youtubeTerminalFor(outcome: YouTubeUploadOutcome): {
 
 type YouTubeTokenStep =
   | { readonly kind: "channel-mismatch" }
+  | { readonly kind: "agent-left" }
   | { readonly kind: "session-refused"; readonly outcome: YouTubeUploadOutcome }
   | { readonly kind: "uploaded"; readonly outcome: YouTubeUploadOutcome };
 
@@ -1563,7 +1576,8 @@ async function executeYouTubePublish(
   }
 
   /* ── L-2b — THE PROPOSING AGENT, AGAIN, IMMEDIATELY BEFORE THE CALL. ── */
-  if (!(await proposingAgentStillInService(db, tenantId, request.id, deps))) {
+  const mark = await proposingAgentMark(db, tenantId, request.id, deps);
+  if (!mark) {
     return refuseAfterSpend("authorization-invalid");
   }
 
@@ -1604,6 +1618,8 @@ async function executeYouTubePublish(
         return { ok: true as const, value: { kind: "session-refused" as const, outcome } };
       }
       /* From here bytes may leave: always a terminal outcome, never a failure a refresh would retry. */
+      /* AGENT-REVOCATION-1 — asked once more before the bytes: an unused session holds no video. */
+      if ((await proposingAgentMark(db, tenantId, request.id, deps)) !== mark) return { ok: true as const, value: { kind: "agent-left" as const } };
       const outcome = await sendBytes(session.sessionUri, input, token);
       return { ok: true as const, value: { kind: "uploaded" as const, outcome } };
     });
@@ -1615,6 +1631,7 @@ async function executeYouTubePublish(
   /* No credential could be opened, or the channel could not be read: nothing was sent. */
   if (step === null || !step.ok) return refuseAfterSpend("credential-unavailable");
   if (step.value.kind === "channel-mismatch") return refuseAfterSpend("digest-mismatch");
+  if (step.value.kind === "agent-left") return refuseAfterSpend("authorization-invalid");
 
   const terminal = youtubeTerminalFor(step.value.outcome);
   await completeAttempt(db, tenantId, recordedAttemptId, {

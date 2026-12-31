@@ -6,7 +6,7 @@
  * suspended one — a retired agent is never reactivated, because retirement is terminal.
  *
  * Reactivation restores SERVICE, and writes nothing else. Suspension blocked existing permits and
- * envelopes at USE without ending them, so reactivation is REFUSED while any is still usable: it
+ * envelopes, task permissions and schedules at USE without ending them, so reactivation is REFUSED while any still stands: it
  * never silently restores execution authority granted before it.
  */
 import { isDurableAgentIdentityId } from "./retirement-contracts";
@@ -42,7 +42,11 @@ export type AgentServiceTransitionRefusal =
   /** Reactivate only: the agent holds an unexpired, unspent, unrevoked permit. Revoke it or let it expire. */
   | "agent-has-usable-permits"
   /** Reactivate only: the agent's standing envelope is active and its window not closed. Withdraw it or let it close. */
-  | "agent-has-valid-standing-envelope";
+  | "agent-has-valid-standing-envelope"
+  /** Reactivate only (AGENT-REVOCATION-1): a task permission not withdrawn and not over, started or not. */
+  | "agent-has-task-permissions"
+  /** Reactivate only (AGENT-REVOCATION-1): a weekly task or standing research authorization names this agent. */
+  | "agent-has-standing-work";
 
 export type AgentServiceTransition = "suspended" | "reactivated";
 

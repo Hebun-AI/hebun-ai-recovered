@@ -49,6 +49,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import type { ControlPlaneDatabase } from "@/db/client.server";
 import { mediaAssets, mediaGenerationInvocations } from "@/db/schema/media-asset";
+import { mediaAttemptStillServedWithin } from "@/features/agent-identity/agent-prior-authority.server";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import { MEDIA_ASSET_LIMITS, MEDIA_GENERATION_TRANSPORTS, isUuid, mediaAssetStorageKey } from "./contracts";
 import type {
@@ -76,6 +77,8 @@ export type AdmitGeneratedVideoRefusal =
   | "invocation-not-found"
   | "provider-not-succeeded"
   | "admission-already-decided"
+  /** AGENT-REVOCATION-1 — the attempt's agent is suspended or retired. No verdict: it may be admitted once it is back. */
+  | "agent-not-in-service"
   | "generation-transport-unavailable"
   | "transport-mismatch"
   | "output-location-unsupported"
@@ -178,6 +181,7 @@ export async function admitGeneratedVideo(
     row = (
       await db
         .select({
+          agentId: mediaGenerationInvocations.agentId,
           state: mediaGenerationInvocations.state,
           outputMediaKind: mediaGenerationInvocations.outputMediaKind,
           transport: mediaGenerationInvocations.transport,
@@ -210,6 +214,15 @@ export async function admitGeneratedVideo(
     return refused("transport-mismatch");
   }
   if (typeof transport.locateOutput !== "function") return refused("output-location-unsupported");
+
+  /* AGENT-REVOCATION-1 — asked before anything is fetched, and again under lock where the asset is filed. */
+  const { agentId } = row;
+  const agentServes = (handle: ControlPlaneDatabase): Promise<boolean> => mediaAttemptStillServedWithin(handle, tenantId, agentId, invocationId);
+  try {
+    if (!(await agentServes(db))) return refused("agent-not-in-service");
+  } catch {
+    return refused("persistence-unavailable");
+  }
 
   let located;
   try {
@@ -274,6 +287,7 @@ export async function admitGeneratedVideo(
   const admittedAt = (deps.now ?? (() => new Date()))();
   try {
     await db.transaction(async (tx) => {
+      if (!(await agentServes(tx as unknown as ControlPlaneDatabase))) throw new AgentLeftService();
       await tx.insert(mediaAssets).values({
         id: assetId,
         tenantId,
@@ -308,6 +322,7 @@ export async function admitGeneratedVideo(
       if (marked.length !== 1) throw new AdmissionRaced();
     });
   } catch (error) {
+    if (error instanceof AgentLeftService) return refused("agent-not-in-service");
     /* Another admission decided first: its verdict stands, ours is unrowed custody. */
     if (error instanceof AdmissionRaced || isUniqueViolation(error)) {
       const existing = await readAdmitted(db, tenantId, invocationId).catch(() => null);
@@ -336,6 +351,7 @@ export async function admitGeneratedVideo(
 }
 
 class AdmissionRaced extends Error {}
+class AgentLeftService extends Error {}
 
 function isUniqueViolation(error: unknown): boolean {
   const e = error as { code?: unknown; cause?: { code?: unknown } } | null;

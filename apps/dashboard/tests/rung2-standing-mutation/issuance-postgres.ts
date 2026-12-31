@@ -464,8 +464,14 @@ async function main(): Promise<void> {
 
     /* ── ACT 2, after the cadence floor — the envelope's quota is now spent ── */
 
+    /* AGENT-REVOCATION-1: the restored mandate does not reach back to a proposal from before it. A new one is permitted. */
+    assert.deepEqual(
+      await issuePermitUnderStandingAuthorization({ requestId: tooSoonReq }, issueAt(new Date(NOW.getTime() + 120_000))),
+      { status: "refused", reason: "action-outside-agent-mandate" },
+    );
+    const secondReq = await proposeWithEvidence("Under the restored mandate", "obs/restored");
     const second = await issuePermitUnderStandingAuthorization(
-      { requestId: tooSoonReq },
+      { requestId: secondReq },
       issueAt(new Date(NOW.getTime() + 120_000)),
     );
     assert.equal(second.status, "issued", JSON.stringify(second));
@@ -725,12 +731,15 @@ async function main(): Promise<void> {
     assert.equal(deliverable.status, "read");
     const deliverableIds =
       deliverable.status === "read" ? deliverable.permits.map((p) => p.permitId) : [];
-    for (const act of acts) {
+    const sibling = a.status === "issued" ? a.permitId : b.status === "issued" ? b.permitId : "";
+    for (const permitId of [acts[1]!.permit_id, sibling]) {
       assert.ok(
-        deliverableIds.includes(act.permit_id),
-        "the released delivery scan discovers a standing-issued permit with NO change to its predicate",
+        deliverableIds.includes(permitId),
+        "the released delivery scan discovers a standing-issued permit exactly as it does a person's",
       );
     }
+    /* AGENT-REVOCATION-1: act 1 was permitted before the mandate changed. The spend refuses it, so it is not offered. */
+    assert.equal(deliverableIds.includes(acts[0]!.permit_id), false, "a permit from before a mandate change is not offered");
 
     /*
      * AND IT IS THE REAL PREDICATE, NOT A PERMISSIVE STAND-IN.
@@ -739,7 +748,7 @@ async function main(): Promise<void> {
      * the assertion above would pass equally against a scanner that returned everything — which is
      * precisely the failure mode a "discovers it" proof invites.
      */
-    const expiredProbe = acts[0]!.permit_id;
+    const expiredProbe = acts[1]!.permit_id;
     /*
      * BOTH instants move, because `action_permits_expiry_after_issue_chk` refuses an expiry that
      * precedes issuance — the schema defending a permit that could never have been valid. The probe
@@ -761,13 +770,13 @@ async function main(): Promise<void> {
       "the SAME released scan refuses the SAME permit once its clock has run out — the predicate is live",
     );
     assert.ok(
-      afterIds.includes(acts[1]!.permit_id),
+      afterIds.includes(sibling),
       "and its unexpired sibling is still discovered, so the refusal was the clock and not the scan",
     );
     /* Restore both instants so nothing downstream reads a value this probe invented. */
     await setup.query(
       `update action_permits set issued_at = $2, expires_at = $3 where id = $1`,
-      [expiredProbe, acts[0]!.issued_at, acts[0]!.expires_at],
+      [expiredProbe, acts[1]!.issued_at, acts[1]!.expires_at],
     );
 
     console.log("PASS rung2 standing mutation — persistence, bounds, concurrency and isolation");

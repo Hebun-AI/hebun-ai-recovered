@@ -337,6 +337,7 @@ function MandateForm({
   observedRevision,
   domains,
   current,
+  withdrawOnly = false,
 }: {
   entry: AgentMandateEntry;
   heading: string;
@@ -344,6 +345,8 @@ function MandateForm({
   domains: readonly WorkDomainLabel[];
   /** The effective revision, if any — its in-service grants pre-fill the responsibility choice. */
   current: AgentMandateRevision | null;
+  /** AGENT-REVOCATION-1 — a suspended agent may lose its mandate and be given none. */
+  withdrawOnly?: boolean;
 }) {
   const router = useRouter();
   const ids = useId();
@@ -355,7 +358,7 @@ function MandateForm({
    * mandate starts from the kinds released before WORK-UPDATE V1, and adding the new one is a click.
    */
   const [scope, setScope] = useState<readonly string[]>(
-    current ? current.proposalScope : MANDATE_SCOPE_VOCABULARY.filter((kind) => !MANDATE_SCOPE_NEVER_PRESELECTED.includes(kind)),
+    withdrawOnly ? [] : current ? current.proposalScope : MANDATE_SCOPE_VOCABULARY.filter((kind) => !MANDATE_SCOPE_NEVER_PRESELECTED.includes(kind)),
   );
   /* AP-4B — "organization" and/or domain ids. Pre-filled from what is in effect, never invented. */
   const [responsibility, setResponsibility] = useState<readonly string[]>(
@@ -454,9 +457,10 @@ function MandateForm({
           <p className="text-[0.65rem] leading-4 text-fg-muted">
             Only the action kinds an agent may originate, and the preparation kinds it may perform, are
             offered. Selecting none records a withdrawal: this agent may then propose nothing.
+            {withdrawOnly ? " This agent is suspended, so a withdrawal is all that can be recorded." : null}
           </p>
           <div className="mt-1 flex flex-wrap gap-3">
-            {MANDATE_SCOPE_VOCABULARY.map((kind) => (
+            {(withdrawOnly ? [] : MANDATE_SCOPE_VOCABULARY).map((kind) => (
               <label key={kind} className="flex items-center gap-2 text-xs text-fg">
                 <input
                   type="checkbox"
@@ -616,9 +620,10 @@ function EntryBody({ entry, domains }: { entry: AgentMandateEntry; domains: read
       <p className="text-xs leading-5 text-fg-secondary">{responsibilityText(effective, domains)}</p>
       <Provenance revision={effective} />
       <History revisions={superseded} domains={domains} />
-      {entry.identity.inService ? (
+      {entry.identity.inService || (entry.identity.serviceStatus === "suspended" && effective.proposalScope.length > 0) ? (
         <MandateForm
           entry={entry}
+          withdrawOnly={!entry.identity.inService}
           heading={W.reviseHeading}
           observedRevision={effective.mandateRevision}
           domains={domains}

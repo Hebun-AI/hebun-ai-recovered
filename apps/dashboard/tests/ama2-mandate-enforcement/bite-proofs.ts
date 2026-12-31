@@ -136,7 +136,7 @@ function main(): void {
   if (ceiling) return refused(ceiling);
 `,
     "",
-    "never zero, never twice",
+    "the gate is declared once and invoked twice",
   );
 
   /* ── 3. NO MANDATE IS TREATED AS AN UNLIMITED MANDATE ───────────────────

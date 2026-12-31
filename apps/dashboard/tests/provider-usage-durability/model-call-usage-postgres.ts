@@ -26,7 +26,7 @@ import { createLiveSpendBudget } from "../../src/features/heby-model-live/live-s
 import { readRecordedProviderUsage } from "../../src/features/heby-provider-ops/provider-usage-aggregation.server";
 import type { RecordedProviderUsage } from "../../src/features/heby-provider-ops/usage-contracts";
 import { hebunInstruction } from "../../src/features/heby-runtime/instruction-channel";
-import { admittedDispatch, authorizedDisclosure } from "../helpers/authorized-disclosure";
+import { servingAgent, admittedDispatch, authorizedDisclosure } from "../helpers/authorized-disclosure";
 import { createDisposablePostgresHarness } from "../helpers/disposable-postgres";
 import { seedLocalIdentity } from "../helpers/r1-identity-seed";
 
@@ -86,7 +86,7 @@ async function main(): Promise<void> {
           {
             env: ENV,
             transport: createLiveClaudeTransport({ apiKey: "sk-fake", spendBudget: createLiveSpendBudget(9), fetchImpl }),
-            disclosure: { tenantId: who.tenantId, actorUserId: who.userId, purpose: options.purpose ?? "assistance", dataClasses: ["conversation" as DataClass] },
+            disclosure: { tenantId: who.tenantId, actorUserId: who.userId, purpose: options.purpose ?? "assistance", ...(options.purpose === "agent-origination" ? { actingAgent: servingAgent } : {}), dataClasses: ["conversation" as DataClass] },
             authorizeDisclosure: authorizedDisclosure,
             resolveOperatorEnabled: async () => true,
             checkIdentityAddresses: async () => ({ status: "clear" }),
@@ -263,7 +263,7 @@ async function main(): Promise<void> {
           {
             env: ENV,
             transport: createLiveClaudeTransport({ apiKey: "sk-fake", spendBudget: createLiveSpendBudget(9), fetchImpl }),
-            disclosure: { tenantId: acme.tenantId, actorUserId: acme.userId, purpose: "research", dataClasses: ["conversation", "web-search"] },
+            disclosure: { tenantId: acme.tenantId, actorUserId: acme.userId, purpose: "research", actingAgent: servingAgent, dataClasses: ["conversation", "web-search"] },
             /* More searches than the live transport allows: refused there, after admission and before the network. */
             authorizeDisclosure: async (...args) => ({ ...(await authorizedDisclosure(...args)), authorizedDataClasses: ["conversation", "web-search"] }),
             resolveOperatorEnabled: async () => true,

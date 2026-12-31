@@ -5906,6 +5906,7 @@ re-graded here.
 | AGENT-WORK-PACKAGE-1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-agent-work-package-1-closure.md` |
 | HEBY-COORDINATOR-1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` |
 | TASK-OUTPUT-1 | IMPLEMENTED | `docs/product-vision/runtime/hebun-task-output-1-closure.md` |
+| AGENT-REVOCATION-1 | VERIFIED | `docs/product-vision/runtime/hebun-agent-revocation-1-closure.md` |
 
 ---
 
@@ -6204,3 +6205,8 @@ before §16.1 are not yet indexed (Phase B).
 | TO1-KNOWLEDGE-1 | TASK-OUTPUT-1 | `docs/product-vision/runtime/hebun-task-output-1-closure.md` | Product usefulness | BLOCKED | Before TEST-3: the Director adds approved Knowledge on what agents produce and whom the organization serves |
 | TO1-UNPLANNED-1 | TASK-OUTPUT-1 | `docs/product-vision/runtime/hebun-task-output-1-closure.md` | Product usefulness | DEFERRED | Technical debt: the original request of a draft outside a plan is compared with its revision |
 | TO1-CONTENT-1 | TASK-OUTPUT-1 | `docs/product-vision/runtime/hebun-task-output-1-closure.md` | Product usefulness | DEFERRED | Technical debt: public content drafts are checked for delivery too |
+| AR1-STOP-WAIT-1 | AGENT-REVOCATION-1 | `docs/product-vision/runtime/hebun-agent-revocation-1-closure.md` | Agent authority | DEFERRED | Technical debt: model calls hold no database connection while they wait, or stopping has its own |
+| AR1-LAST-MOMENT-1 | AGENT-REVOCATION-1 | `docs/product-vision/runtime/hebun-agent-revocation-1-closure.md` | Agent authority | DEFERRED | Technical debt: the schedule and data-use authorizations are read in the transaction that admits the call |
+| AR1-UPLOAD-1 | AGENT-REVOCATION-1 | `docs/product-vision/runtime/hebun-agent-revocation-1-closure.md` | Agent authority | DEFERRED | Technical debt: an upload in progress is cancelled when its agent is stopped |
+| AR1-CLOCK-1 | AGENT-REVOCATION-1 | `docs/product-vision/runtime/hebun-agent-revocation-1-closure.md` | Agent authority | DEFERRED | Technical debt: work and stops are ordered by a database counter instead of clocks |
+| AR1-PLAN-STEP-1 | AGENT-REVOCATION-1 | `docs/product-vision/runtime/hebun-agent-revocation-1-closure.md` | Product usefulness | DEFERRED | Technical debt: a step whose permit can no longer be used may be proposed again |

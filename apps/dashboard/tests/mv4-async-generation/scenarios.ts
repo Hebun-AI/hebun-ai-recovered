@@ -11,6 +11,7 @@ import type { TenantContext } from "../../src/features/auth/tenant/tenant-contex
 import { asHumanTenantContext } from "../../src/features/auth/tenant/tenant-context";
 import { establishGovernanceAuthority } from "../../src/features/governance-decision/bootstrap-authority.server";
 import { createDurableAgentIdentity } from "../../src/features/agent-identity/create-durable-agent-identity.server";
+import { reactivateDurableAgentIdentity, suspendDurableAgentIdentity } from "../../src/features/agent-identity/suspend-durable-agent-identity.server";
 import type * as Lifecycle from "../../src/features/media-assets/async-generation-lifecycle.server";
 import { seedLocalIdentity } from "../helpers/r1-identity-seed";
 import { createFakeAsyncVideoTransport, SIMULATED_SECRET_MARKER, type FakeAsyncVideoTransport } from "../helpers/fake-async-video-transport";
@@ -275,6 +276,25 @@ export async function runScenarios(mod: LifecycleModule, client: Client, getDb: 
     const id = await register(a, t);
     assert.deepEqual(await mod.dispatchAsyncMediaGeneration(a.ctx, id, { getDb, now: () => NOW }), { status: "refused", reason: "generation-transport-unavailable" });
     assert.equal((await row(client, id)).state, "registered");
+  }
+
+  /* ── 10b. AGENT-REVOCATION-1: a queued video of an agent out of service is not sent ── */
+  {
+    const t = createFakeAsyncVideoTransport("accept");
+    /* Asked for, stopped, returned and asked again, one second apart on the lifecycle's own clock. */
+    const at = (s: number) => () => new Date(NOW.getTime() + s * 1000);
+    const asked = await mod.registerAsyncMediaGeneration(a.ctx, { artifactId: a.draft, revisionNo: 1, promptText: "x", requestKey: randomUUID() }, { ...depsFor(t), now: at(-2) });
+    const id = asked.status === "registered" ? asked.invocationId : "";
+    const agentId = (await row(client, id)).agent_id as string;
+    assert.equal((await suspendDurableAgentIdentity(a.ctx, { agentId, justification: "Stopping this agent for the video proof." }, { getDb, now: at(-1) } as never)).status, "suspended");
+    assert.deepEqual(await mod.dispatchAsyncMediaGeneration(a.ctx, id, depsFor(t)), { status: "refused", reason: "agent-not-in-service" }, `${label}: a suspended agent's queued video is not sent`);
+    assert.equal(t.dispatchCalls.length, 0, `${label}: and the provider is not asked`);
+    assert.equal((await row(client, id)).state, "registered");
+    assert.equal((await reactivateDurableAgentIdentity(a.ctx, { agentId, justification: "Bringing this agent back for the video proof." }, { getDb } as never)).status, "reactivated");
+    assert.deepEqual(await mod.dispatchAsyncMediaGeneration(a.ctx, id, depsFor(t)), { status: "refused", reason: "agent-not-in-service" }, `${label}: brought back, the older request is still not sent`);
+    assert.equal(t.dispatchCalls.length, 0);
+    const again = await register(a, t);
+    assert.deepEqual(await mod.dispatchAsyncMediaGeneration(a.ctx, again, depsFor(t)), { status: "transitioned", from: "registered", state: "provider-pending" }, `${label}: a new request, in service, is sent`);
   }
 
   /* ── 11. no secret anywhere Hebun keeps or returns ── */

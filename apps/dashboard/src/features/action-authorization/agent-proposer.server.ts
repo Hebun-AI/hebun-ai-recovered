@@ -58,6 +58,10 @@ const AGENT_PROPOSER_BRAND: unique symbol = Symbol("hebun.action-authorization.a
 export interface AgentProposer {
   /** The durable agent identity's `agents.id`. Server-derived; no caller supplies it. */
   readonly agentId: string;
+  /** AGENT-REVOCATION-1 — the service this work began under; the writer refuses it once that service has ended. */
+  readonly serviceVersion: number;
+  /** AGENT-REVOCATION-1 — the mandate this work began under, once an origination has read it. The writer refuses another. */
+  readonly mandateId?: string;
   readonly [AGENT_PROPOSER_BRAND]: true;
 }
 
@@ -152,7 +156,7 @@ export async function resolveAgentProposer(
     if (!selected.inService) return { status: "refused", reason: "selected-agent-retired" };
     return {
       status: "resolved",
-      proposer: { agentId: selected.agentId, [AGENT_PROPOSER_BRAND]: true },
+      proposer: { agentId: selected.agentId, serviceVersion: selected.serviceVersion, [AGENT_PROPOSER_BRAND]: true },
     };
   }
   if (state.identities.length === 0) {
@@ -170,6 +174,6 @@ export async function resolveAgentProposer(
 
   return {
     status: "resolved",
-    proposer: { agentId: serving[0]!.agentId, [AGENT_PROPOSER_BRAND]: true },
+    proposer: { agentId: serving[0]!.agentId, serviceVersion: serving[0]!.serviceVersion, [AGENT_PROPOSER_BRAND]: true },
   };
 }

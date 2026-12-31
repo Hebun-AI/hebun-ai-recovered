@@ -36,7 +36,7 @@
  */
 import { parseWorkScope } from "@/features/work-domain/work-scope";
 import { planStepRefOf, verifyPlanFollowUpBinding } from "@/features/plan-follow-up-provenance/binding.server";
-import { readOpenPlanStepRequest } from "@/features/action-authorization/record-action-request.server";
+import { readOpenPlanStepRequest, bindProposerToMandate } from "@/features/action-authorization/record-action-request.server";
 import { allFollowUpSourcesInService } from "@/features/organizational-work/follow-up-source-work.server";
 import { resolveGovernanceDbOrNull } from "@/features/governance-decision/persistence.server";
 import {
@@ -492,7 +492,11 @@ export async function originateAgentAction(
     agentId: typeof input.agentId === "string" ? input.agentId : null,
   });
   if (proposerResult.status === "refused") return refused(proposerResult.reason);
-  const proposer: AgentProposer = proposerResult.proposer;
+
+  /* 1b · AGENT-REVOCATION-1. An agent with no mandate to propose anything asks no model. */
+  const bound = await bindProposerToMandate(tenant, proposerResult.proposer, deps.agentIdentity ?? {});
+  if (bound.status === "refused") return refused("proposal-refused", bound.reason);
+  const proposer: AgentProposer = bound.proposer;
 
   /* 2 · THE HUMAN'S GOAL, through the released validator. */
   const validation = validateHebyPrompt(input.goal);
@@ -609,6 +613,7 @@ export async function originateAgentAction(
     projection,
     deps,
     transportSelection.transport,
+    proposer,
   );
 
   /* Nothing was proposable. Record how far the call got, then stop. */
@@ -902,6 +907,7 @@ async function selectAction(
   projection: ModelFacingOrigination,
   deps: OriginateActionDeps,
   transport: ClaudeTransport,
+  proposer: AgentProposer,
 ): Promise<SelectionOutcome> {
   const env = deps.env ?? process.env;
   const { candidates, evidence } = projection;
@@ -934,6 +940,7 @@ async function selectAction(
         actorUserId: tenant.userId,
         purpose: "agent-origination",
         dataClasses: projection.dataClasses,
+        actingAgent: proposer,
       },
     });
     if (outcome.status !== "generated") {

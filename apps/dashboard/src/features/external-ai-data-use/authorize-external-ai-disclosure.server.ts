@@ -66,6 +66,12 @@ export interface ExternalAiDisclosureDeclaration {
    * own scopes: the agent's role (assistance × agent-mandate), and only when the grant includes it.
    */
   readonly taskGrant?: TaskGrantRef;
+  /**
+   * AGENT-REVOCATION-1. The agent this request does work FOR, as the server resolved it, and the service it was
+   * resolved under. Read again, under lock, right before the request leaves: an agent out of service sends
+   * nothing, and neither does one whose mandate is no longer the one named here. Decides nothing about which data may travel.
+   */
+  readonly actingAgent?: { readonly agentId: string; readonly serviceVersion: number; readonly mandateId?: string };
 }
 
 export type AuthorizeExternalAiDisclosure = (

@@ -339,6 +339,29 @@ async function main(): Promise<void> {
       execDeps(portsFor({ class: "accepted", mediaId: "1", containerId: "2" }, { publish: async () => { throw new Error("boom"); } })));
     assert.equal(threw.status === "attempted" && threw.attempt.status, "unknown", "a throw after dispatch is unknown");
 
+    {
+      /* AGENT-REVOCATION-1: the request is an agent's from the moment the call begins. That agent, or its mandate, then
+         changes while the provider step runs, and is in service again at the last check. */
+      const asAgents = (requestId: string) => async () => {
+        await setup.query("update heby_action_requests set proposed_by_actor_type = 'agent', proposed_by_actor_id = $2 where id = $1", [requestId, agent]);
+      };
+      const stoppedAndBack = () => setup.query("update agents set version = version + 2 where id = $1", [agent]);
+      for (const [label, meanwhile, expected] of [["untouched", async () => undefined, "attempted"], ["stopped and back", stoppedAndBack, "refused-after-spend"]] as const) {
+        const p = await permitFor(await seedContent());
+        const r = await executeAuthorizedAction(acmeCtx, { permitId: p.permitId }, {
+          ...execDeps(portsFor({ class: "accepted", mediaId: "77", containerId: "78" }, {
+            publish: async (_input, _token, d) => {
+              await meanwhile();
+              return (await d!.stillPermitted!()) ? { class: "accepted", mediaId: "77", containerId: "78" } : { class: "rejected", reason: "agent-not-in-service", containerId: "78" };
+            },
+          })),
+          beforeDispatchLivenessCheck: asAgents(p.requestId),
+        });
+        assert.equal(r.status, expected, `an agent ${label} while Meta prepares its image: ${JSON.stringify(r)}`);
+        if (r.status === "refused-after-spend") assert.deepEqual([r.attempt.status, r.attempt.failureClass], ["refused", "authorization-invalid"], "Hebun's own stop is not recorded as Meta's refusal");
+      }
+    }
+
     /* ══ 6b. LINEAGE / INTEGRITY RE-VERIFIED AT EXECUTION ══ */
     const callsBefore = calls.length;
     const cRetired = await seedContent();
