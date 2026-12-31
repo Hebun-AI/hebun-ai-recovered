@@ -95,6 +95,7 @@ const OUTCOMES: Readonly<Record<string, string>> = Object.freeze({
     "Hebun's access token was revoked and this connection was ended. Hebun may still be listed " +
     "among the authorized apps in your Instagram settings — ending it there is a separate step.",
   "disconnect-nothing-to-do": "There was no live Instagram connection to end.",
+  "disconnect-connection-illegal-transition": "This connection had already ended.",
   "disconnect-connections-unavailable":
     "Hebun could not read its own connection records just now, so nothing was changed.",
   declined: "The authorization was declined at Instagram. Nothing was stored.",

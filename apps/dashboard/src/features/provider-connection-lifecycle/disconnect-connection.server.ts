@@ -42,7 +42,6 @@
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import { getControlPlaneDb, type ControlPlaneDatabase } from "@/db/client.server";
 import { ConnectionAuthorityUnreadable, holdConnectionAuthorityWithin } from "@/features/integration-authority/connection-authority.server";
-import { isTerminalConnectionState } from "@/features/integration-authority/contracts";
 import {
   disconnectConnection,
   listConnections,
@@ -173,9 +172,6 @@ async function endConnection(
         const revoked = await revokeCredential(tenant, credential.credentialId, within);
         if (revoked.status === "refused") throw new Abort(`credential-${revoked.reason}`);
       }
-
-      /* Somebody else ended it while this waited. It holds no live secret now, which is what was asked. */
-      if (isTerminalConnectionState(current.connectionState)) return { status: "hebun-access-ended" };
 
       const ended = await disconnectConnection(tenant, integrationId, within);
       if (ended.status === "refused") throw new Abort(`connection-${ended.reason}`);

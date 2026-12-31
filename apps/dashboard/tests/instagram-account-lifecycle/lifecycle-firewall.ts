@@ -178,12 +178,13 @@ function theSwitchIntentTravelsOnlyInsideTheSignature(): void {
     !/params\.get\([^)]*(switch|supersede)/i.test(CALLBACK_CODE),
     "…and never from a query parameter",
   );
-  const retireCalls = [...CALLBACK_CODE.matchAll(/retireSupersededConnection\(\s*tenant,\s*(\w+)/g)]
-    .map((m) => m[1]!)
+  /* CONNECTION-AUTHORITY-1: the candidate goes through its own entry, which refuses a row someone bound. */
+  const retireCalls = [...CALLBACK_CODE.matchAll(/(retireSupersededConnection|discardSwitchCandidate)\(\s*tenant,\s*(\w+)/g)]
+    .map((m) => `${m[1]}:${m[2]}`)
     .sort();
   assert.deepEqual(
     retireCalls,
-    ["integrationId", "supersedes"],
+    ["discardSwitchCandidate:integrationId", "retireSupersededConnection:supersedes"],
     "the callback retires exactly two things: the signed target, or the candidate it just built",
   );
 
@@ -373,7 +374,7 @@ function theDisconnectActionAcceptsNothingFromTheBrowser(): void {
     "…and the server action calls that path, not the targeted one",
   );
   assert.ok(
-    !/retireSupersededConnection/.test(ACTION_CODE) && !/retireSupersededConnection/.test(PAGE_CODE),
+    !/retireSupersededConnection|discardSwitchCandidate/.test(ACTION_CODE + PAGE_CODE),
     "no browser surface reaches the id-taking retirement",
   );
 }

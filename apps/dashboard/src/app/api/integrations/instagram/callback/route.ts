@@ -262,7 +262,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
    */
   if (supersedes) {
     const retired = await retireSupersededConnection(tenant, supersedes, { getDb: () => db });
-    if (retired.status === "refused") return outcome(`retire-${retired.reason}`);
+    /* Another person's switch may have ended the old one already: that is the wanted end, not a failure. */
+    if (retired.status === "refused" && retired.reason !== "connection-illegal-transition") return outcome(`retire-${retired.reason}`);
   }
 
   /*

@@ -8,7 +8,7 @@ import { sql } from "drizzle-orm";
 import { delegateGovernanceAuthority, revokeGovernanceAuthority } from "../../src/features/governance-decision/authority-delegation.server";
 import { revokeMembership } from "../../src/features/membership-lifecycle/revoke-membership.server";
 import { ledger, openWorld, provider } from "../helpers/connection-authority-world";
-import { disconnectProviderConnection } from "../../src/features/provider-connection-lifecycle/disconnect-connection.server";
+import { disconnectProviderConnection, discardSwitchCandidate } from "../../src/features/provider-connection-lifecycle/disconnect-connection.server";
 import { replaceCredentialFromProviderRefresh } from "../../src/features/integration-credentials/credential-repository.server";
 import { commitGoogleGrant } from "../../src/features/provider-google/bind-google-grant.server";
 import { commitInstagramGrant } from "../../src/features/provider-instagram/bind-instagram-grant.server";
@@ -226,6 +226,14 @@ async function main(): Promise<void> {
         check(live.map((c) => [c.state, c.live]), [["connected", 1]], "and the connection the first person made is still there");
       }
       provider.account = A;
+    }
+    /* The narrowest window: the candidate was bound after the callback decided to discard it. */
+    {
+      const org = await w.organization(true);
+      await w.connect(org, "instagram");
+      const [row] = await w.connections(org.tenantId, "instagram");
+      check(await discardSwitchCandidate(org.tenant, row!.id, { getDb: w.getDb }), { status: "refused", reason: "candidate-in-use" }, "a bound candidate cannot be discarded");
+      check((await w.connections(org.tenantId, "instagram")).map((c) => [c.state, c.live]), [["connected", 1]], "and stays as it was");
     }
     /* ── 9 · A CONNECTION REFRESHED MORE THAN A HUNDRED TIMES ─────────────── */
     {
