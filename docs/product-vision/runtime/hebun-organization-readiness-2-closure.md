@@ -125,7 +125,7 @@ the browser submitted none. Older notes saying TRH was unauthorized are stale.
 - Test environment: worktrees `.claude/worktrees/organization-readiness-2` and `.claude/worktrees/organization-readiness-2-release` at 4fb6e68f, clean; detached copies for the full suite; macOS (Darwin 25.2.0); Node with tsx; session-owned PostgreSQL 18 at 127.0.0.1:55434 (own initdb, system_identifier 7699697181424456884, UTF8, disposable databases dropped in `finally`) via HEBUN_TEST_ADMIN_DATABASE_URL; no production database, no provider, no real network
 - Deployment evidence: dpl_9K5vCr2fVwDRwwnPQadEdZTh55qD READY production, created 2026-10-23T07:07:20Z by the git integration, GitHub commit status for 4fb6e68f names it, aliases www.hebuntech.com and hebuntech.com
 - Production acceptance evidence: SCOPED — (a) measured read-only: deployment Ready and aliased, served dpl marker, smoke `/` 200, `/login` 200, signed-out routes 307 to `/login`, apex 308, logs 0 error / 0 fatal / 0 5xx in the first 30 minutes (sampled); (b) signed-in read-only render of /governance/authority as the Turkish Rug House Governance holder: readiness five rows, assistance card Authorized revision 1 with processor qualifications, Withdraw control only, no console errors, no POST; (c) Director-authorized scoped acceptance 2026-10-23. Non-owner view, server-side provider calls, production database immutability and production Authorize/Withdraw UNVERIFIED (section 5)
-- Deferred risks: OR2-NON-OWNER-UI-1 (DEFERRED); OR2-SERVER-PROVIDER-CALLS-1 (DEFERRED); OR2-PROD-DB-IMMUTABILITY-1 (DEFERRED); OR2-PROD-DECISION-EXECUTION-1 (DEFERRED); OR1-ARMING-COPY-1 (DEFERRED); OR2-R3W-AMBIENT-DB-BLOCKED-1 (DEFERRED)
+- Deferred risks: OR2-NON-OWNER-UI-1 (DEFERRED); OR2-SERVER-PROVIDER-CALLS-1 (DEFERRED); OR2-PROD-DB-IMMUTABILITY-1 (DEFERRED); OR2-PROD-DECISION-EXECUTION-1 (DEFERRED); OR1-ARMING-COPY-1 (DEFERRED); OR2-R3W-AMBIENT-DB-BLOCKED-1 (CLOSED)
 - Director approvals: read-only discovery 2026-10-23; implementation GO with one local commit 2026-10-23; release preparation 2026-10-23; push and deploy GO for 4fb6e68f 2026-10-23 (fast-forward push executed by this session); read-only authenticated acceptance 2026-10-23; PRODUCTION-ACCEPTED — scoped and this closure documentation 2026-10-23; commit of this documentation approved, push NOT yet approved
 
 ### Deferred risk detail
@@ -144,10 +144,11 @@ the browser submitted none. Older notes saying TRH was unauthorized are stale.
 - **OR1-ARMING-COPY-1 (DEFERRED).** ORGANIZATION-READINESS-1 renders "Arming is A platform operator
   ceremony; …" (sentence-cased constant inside a sentence). Cosmetic; OR-1 has no §16.1 record, so it is
   indexed here. Acceptance dependency: a Director-selected copy fix.
-- **OR2-R3W-AMBIENT-DB-BLOCKED-1 (DEFERRED).** `tests/r3w-flow/ambient-database-safety.ts` cannot run
+- **OR2-R3W-AMBIENT-DB-BLOCKED-1 (CLOSED).** `tests/r3w-flow/ambient-database-safety.ts` cannot run
   without the canonical `hebun_r1` at :55432 and fails BLOCKED on the unchanged baseline too.
   Acceptance dependency: a run on a machine where that instance is up, or a Director decision on the
-  test's environment.
+  test's environment. Closed 2027-01-01 by CONNECTION-AUTHORITY-1: it passed against the
+  canonical instance, whose dump was byte-identical before and after.
 
 **Behaviour change, intended.** A Governance holder can now authorize or withdraw assistance data use
 in the app; the operator ceremony remains for other purposes. The two unused client-scope server
