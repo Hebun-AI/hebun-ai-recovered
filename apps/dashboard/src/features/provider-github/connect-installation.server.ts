@@ -35,6 +35,7 @@
 import type { ControlPlaneDatabase } from "@/db/client.server";
 import { getControlPlaneDb } from "@/db/client.server";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
+import { holdConnectionAuthorityWithin } from "@/features/integration-authority/connection-authority.server";
 import {
   recordUnverifiedProviderGrantWithin,
   recordVerificationFailureWithin,
@@ -82,7 +83,9 @@ export type GitHubConnectRefusal =
   /* Real, live, and it did not grant what the connection requires. */
   | "insufficient-granted-permissions"
   /* The connection row could not be moved — see the authority's own refusal vocabulary. */
-  | "connection-refused";
+  | "connection-refused"
+  /* The human no longer has authority over this organization's connections. Nothing was written. */
+  | "not-authorized";
 
 export type GitHubConnectOutcome =
   | {
@@ -144,7 +147,8 @@ export async function connectGitHubInstallation(
      * neither is evidence about this tenant's connection health.
      */
     if (verified.failure === "transport") {
-      await db().transaction(async (tx) => {
+      const recorded = await db().transaction(async (tx) => {
+        if (!(await holdConnectionAuthorityWithin(tx, tenant))) return false;
         await recordVerificationFailureWithin(
           tx,
           tenant,
@@ -152,7 +156,9 @@ export async function connectGitHubInstallation(
           { kind: "unreachable", reason: verified.reason },
           now,
         );
+        return true;
       });
+      if (!recorded) return { status: "refused", reason: "not-authorized" };
       return { status: "refused", reason: "provider-unreachable" };
     }
     if (verified.failure === "installation") {
@@ -203,6 +209,9 @@ export async function connectGitHubInstallation(
 
   /* ── 3. LIFECYCLE, THROUGH THE AUTHORITY, IN ONE TRANSACTION. ─────────────── */
   return db().transaction(async (tx): Promise<GitHubConnectOutcome> => {
+    /* CONNECTION-AUTHORITY-1. Asked again here: authority can end while GitHub is answering. */
+    if (!(await holdConnectionAuthorityWithin(tx, tenant))) return { status: "refused", reason: "not-authorized", identity };
+
     /*
      * `draft → unverified` first, because `draft → connected` is not an arc in the released
      * transition table and this module may not add one. The hop records that a provider-side grant

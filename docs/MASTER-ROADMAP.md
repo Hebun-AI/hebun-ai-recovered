@@ -5907,6 +5907,7 @@ re-graded here.
 | HEBY-COORDINATOR-1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` |
 | TASK-OUTPUT-1 | IMPLEMENTED | `docs/product-vision/runtime/hebun-task-output-1-closure.md` |
 | AGENT-REVOCATION-1 | VERIFIED | `docs/product-vision/runtime/hebun-agent-revocation-1-closure.md` |
+| CONNECTION-AUTHORITY-1 | VERIFIED | `docs/product-vision/runtime/hebun-connection-authority-1-closure.md` |
 
 ---
 
@@ -6035,7 +6036,7 @@ before §16.1 are not yet indexed (Phase B).
 | OR2-PROD-DB-IMMUTABILITY-1 | ORGANIZATION-READINESS-2 | `docs/product-vision/runtime/hebun-organization-readiness-2-closure.md` | Verification gap | DEFERRED | A Director-authorized read-only count of tenant_ai_data_use_authorizations revisions per tenant |
 | OR2-PROD-DECISION-EXECUTION-1 | ORGANIZATION-READINESS-2 | `docs/product-vision/runtime/hebun-organization-readiness-2-closure.md` | Verification gap | DEFERRED | A real decision by an organization's own Governance holder, observed read-only |
 | OR1-ARMING-COPY-1 | ORGANIZATION-READINESS-2 | `docs/product-vision/runtime/hebun-enterprise-operations-1-closure.md` | Legibility | CLOSED | — |
-| OR2-R3W-AMBIENT-DB-BLOCKED-1 | ORGANIZATION-READINESS-2 | `docs/product-vision/runtime/hebun-organization-readiness-2-closure.md` | Verification environment | DEFERRED | A run with the canonical hebun_r1 at :55432 up, or a Director decision on the test's environment. AI-FAILURE-TRUTH-1 passed it on an empty synthetic hebun_r1 on a disposable cluster: stand-in evidence, not a canonical run |
+| OR2-R3W-AMBIENT-DB-BLOCKED-1 | ORGANIZATION-READINESS-2 | `docs/product-vision/runtime/hebun-organization-readiness-2-closure.md` | Verification environment | CLOSED | — |
 | TA1-PROD-PENDING-UI-1 | TENANT-ACTIVATION-1 | `docs/product-vision/runtime/hebun-tenant-activation-1-closure.md` | Verification gap | DEFERRED | A signed-in read-only render by the owner of an existing legitimate self-service organization that has no nomination |
 | TA1-PROD-PENDING-CLI-1 | TENANT-ACTIVATION-1 | `docs/product-vision/runtime/hebun-self-service-governance-e2e-1-closure.md` | Verification gap | CLOSED | — |
 | SIGNUP-EMAIL-UNVERIFIED-1 | TENANT-ACTIVATION-1 | `docs/product-vision/runtime/hebun-tenant-activation-1-closure.md` | Identity assurance | DEFERRED | A Director decision on email-ownership proof (mail runtime integration gate) and on existing self-service identities (schema gate) |
@@ -6210,3 +6211,11 @@ before §16.1 are not yet indexed (Phase B).
 | AR1-UPLOAD-1 | AGENT-REVOCATION-1 | `docs/product-vision/runtime/hebun-agent-revocation-1-closure.md` | Agent authority | DEFERRED | Technical debt: an upload in progress is cancelled when its agent is stopped |
 | AR1-CLOCK-1 | AGENT-REVOCATION-1 | `docs/product-vision/runtime/hebun-agent-revocation-1-closure.md` | Agent authority | DEFERRED | Technical debt: work and stops are ordered by a database counter instead of clocks |
 | AR1-PLAN-STEP-1 | AGENT-REVOCATION-1 | `docs/product-vision/runtime/hebun-agent-revocation-1-closure.md` | Product usefulness | DEFERRED | Technical debt: a step whose permit can no longer be used may be proposed again |
+| CA1-REACH-1 | CONNECTION-AUTHORITY-1 | `docs/product-vision/runtime/hebun-connection-authority-1-closure.md` | Provider security | DEFERRED | Director decision: who may use a connection through the Drive file picker, not only manage it |
+| CA1-DEPARTURE-1 | CONNECTION-AUTHORITY-1 | `docs/product-vision/runtime/hebun-connection-authority-1-closure.md` | Provider security | DEFERRED | Schema decision: which connections are personal, and what stops when a member leaves |
+| CA1-PROVIDER-REVOKE-1 | CONNECTION-AUTHORITY-1 | `docs/product-vision/runtime/hebun-connection-authority-1-closure.md` | Provider security | DEFERRED | Technical debt: ending a connection also revokes the grant at the provider |
+| CA1-HISTORIC-ROWS-1 | CONNECTION-AUTHORITY-1 | `docs/product-vision/runtime/hebun-connection-authority-1-closure.md` | Provider security | CLOSED | — |
+| CA1-REVOKED-SECRET-1 | CONNECTION-AUTHORITY-1 | `docs/product-vision/runtime/hebun-connection-authority-1-closure.md` | Provider security | DEFERRED | Technical debt: a revoked credential's encrypted material is destroyed, not only marked |
+| CA1-DRAFT-1 | CONNECTION-AUTHORITY-1 | `docs/product-vision/runtime/hebun-connection-authority-1-closure.md` | Product usefulness | DEFERRED | Technical debt: an abandoned switch draft no longer blocks publishing |
+| CA1-ERROR-PAGE-1 | CONNECTION-AUTHORITY-1 | `docs/product-vision/runtime/hebun-connection-authority-1-closure.md` | UX failure legibility | DEFERRED | Technical debt: a database failure in the last step of a return shows a sentence |
+| CA1-NO-DELEGATE-1 | CONNECTION-AUTHORITY-1 | `docs/product-vision/runtime/hebun-connection-authority-1-closure.md` | Governance continuity | DEFERRED | Technical debt: a governed organization keeps someone who can manage its connections |

@@ -35,8 +35,10 @@ import { cookies } from "next/headers";
 import { getControlPlaneDb } from "@/db/client.server";
 import { SESSION_COOKIE_NAME } from "@/features/auth-runtime/session-cookie";
 import { resolveTenantContext } from "@/features/auth-runtime/request-session.server";
+import { checkConnectionAuthority } from "@/features/integration-authority/connection-authority.server";
 import { listConnections } from "@/features/integration-authority/integration-repository.server";
-import { retireSupersededConnection } from "@/features/provider-connection-lifecycle/disconnect-connection.server";
+import { discardSwitchCandidate, retireSupersededConnection } from "@/features/provider-connection-lifecycle/disconnect-connection.server";
+import { isTerminalConnectionState } from "@/features/integration-authority/contracts";
 import { coversRequiredScopes } from "@/features/provider-instagram/contracts";
 import { resolveInstagramOAuthEnvironment } from "@/features/provider-instagram/instagram-environment.server";
 import {
@@ -106,6 +108,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const db = getControlPlaneDb();
   const now = new Date();
   const integrationId = verified.payload.integrationId;
+
+  /*
+   * CONNECTION-AUTHORITY-1. The state proves who STARTED this; authority may have ended since. Asked
+   * before the code is spent, and again inside the commit, because the exchange takes time.
+   */
+  const authority = await checkConnectionAuthority(tenant, { getDb: () => db });
+  if (authority !== "allowed") return outcome(authority);
 
   /* ── 2. EXCHANGE THE CODE. Short-lived token, account id, stated permissions. ── */
   const exchanged = await exchangeAuthorizationCode({ code }, config);
@@ -195,12 +204,17 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const listing = await listConnections(tenant, { getDb: () => db });
     const incumbent =
       listing.status === "read"
-        ? listing.connections.find((c) => c.integrationId === supersedes)
+        ? listing.connections.find((c) => c.integrationId === supersedes && !isTerminalConnectionState(c.connectionState))
         : undefined;
 
     if (incumbent && incumbent.externalAccountId === verification.facts.externalAccountId) {
       /* Not a switch after all. Discard the candidate. */
-      await retireSupersededConnection(tenant, integrationId, { getDb: () => db });
+      const discarded = await discardSwitchCandidate(tenant, integrationId, { getDb: () => db });
+      /* Already discarded by the other person: nothing was replaced, and the account is connected. */
+      if (discarded.status === "refused" && discarded.reason !== "connection-illegal-transition") {
+        /* Another person bound the shared candidate to a different account: their switch stands. */
+        return outcome(discarded.reason === "candidate-in-use" ? "record-account-changed" : discarded.reason);
+      }
       return outcome("connected");
     }
   }
@@ -232,8 +246,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     },
     verification.facts,
     now,
-    { getDb: () => db },
+    { getDb: () => db, supersedes },
   );
+  if (recorded === "record-account-changed" || recorded === "record-account-already-connected") {
+    /* This row binds nothing now, and an empty draft beside the account blocks publishing. A bound row is refused here. */
+    await discardSwitchCandidate(tenant, integrationId, { getDb: () => db });
+  }
   if (recorded !== "connected") return outcome(recorded);
 
   /*
@@ -245,11 +263,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
    *
    * A failure HERE is the one remaining partial state, and it is the harmless direction: two
    * connected rows, the new one correct and the old one still valid. Nothing is lost and no secret
-   * is stranded; the tenant can disconnect the old one, and re-running the switch converges.
+   * is stranded; the tenant can disconnect the old one. Until then another switch is refused.
    */
   if (supersedes) {
     const retired = await retireSupersededConnection(tenant, supersedes, { getDb: () => db });
-    if (retired.status === "refused") return outcome(`retire-${retired.reason}`);
+    /* Another person's switch may have ended the old one already: that is the wanted end, not a failure. */
+    if (retired.status === "refused" && retired.reason !== "connection-illegal-transition") return outcome(`retire-${retired.reason}`);
   }
 
   /*

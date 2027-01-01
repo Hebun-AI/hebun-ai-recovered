@@ -18,7 +18,8 @@
  */
 import type { ControlPlaneDatabase } from "@/db/client.server";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
-import { disconnectConnection, listConnections } from "@/features/integration-authority/integration-repository.server";
+import { checkConnectionAuthority } from "@/features/integration-authority/connection-authority.server";
+import { listConnections } from "@/features/integration-authority/integration-repository.server";
 import { isTerminalConnectionState } from "@/features/integration-authority/contracts";
 import { attestTenantAnthropicAccount } from "@/features/external-ai-data-use/attest-tenant-anthropic-account.server";
 import { authorizeTenantExternalAiDataUse } from "@/features/external-ai-data-use/authorize-tenant-external-ai-data-use.server";
@@ -39,7 +40,7 @@ import {
 } from "@/features/external-ai-data-use/contracts";
 import { MODEL_CONNECTIVITY_ENV_KEYS } from "@/features/heby-model/model-connectivity-environment.server";
 import { validateJustification } from "@/features/governance-decision/persistence.server";
-import { revokeByokKey } from "./byok-key.server";
+import { disconnectProviderConnection } from "@/features/provider-connection-lifecycle/disconnect-connection.server";
 import { tenantAnthropicAccountRef } from "./model-credential.server";
 import { ANTHROPIC_PROVIDER_KEY } from "./contracts";
 
@@ -75,6 +76,8 @@ export type ByokDataUseOutcome =
   | "research-withdrawn"
   | "research-not-authorized"
   | "assistance-not-authorized"
+  | "not-authorized"
+  | "authority-unavailable"
   | "unavailable";
 
 const RESEARCH = "research" as const;
@@ -268,17 +271,20 @@ export async function withdrawOwnAccountResearch(
 
 export async function stopUsingOwnKey(tenant: TenantContext | null, deps: ByokDataUseDeps = {}): Promise<ByokDataUseOutcome> {
   if (!tenant?.tenantId) return "unavailable";
+  const authority = await checkConnectionAuthority(tenant, { getDb: deps.getDb });
+  if (authority !== "allowed") return authority;
   try {
     const platform = await readAssistanceDataUse(tenant, { getDb: deps.getDb });
     if (platform.status !== "read") return "unavailable";
     if (!platform.assistanceAuthorized) return "platform-not-authorized";
-    const integrationId = await liveConnectionId(tenant, deps);
-    if (integrationId === "unavailable") return "unavailable";
-    if (!integrationId) return "no-byok-connection";
-    const revoked = await revokeByokKey(tenant, { getDb: deps.getDb });
-    if (revoked !== "revoked" && revoked !== "no-key") return "unavailable";
-    const disconnected = await disconnectConnection(tenant, integrationId, { getDb: deps.getDb });
-    return disconnected.status === "transitioned" ? "stopped" : "unavailable";
+    /* The released ending: authority, every live key and the lifecycle in one commit. */
+    const ended = await disconnectProviderConnection(tenant, ANTHROPIC_PROVIDER_KEY, {
+      ...(deps.getDb ? { getDb: deps.getDb as () => ControlPlaneDatabase } : {}),
+    });
+    if (ended.status === "hebun-access-ended") return "stopped";
+    if (ended.status === "nothing-to-do") return "no-byok-connection";
+    if (ended.reason === "not-authorized" || ended.reason === "authority-unavailable") return ended.reason;
+    return "unavailable";
   } catch {
     return "unavailable";
   }

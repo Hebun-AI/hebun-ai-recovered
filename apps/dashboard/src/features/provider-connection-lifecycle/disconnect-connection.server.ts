@@ -17,25 +17,18 @@
  *
  * ── IT IS AN ORCHESTRATOR. IT OWNS NO TABLE ─────────────────────────────────
  *
- * No schema import, no insert, no update, no transaction of its own. `revokeCredential` and
+ * No schema import, no insert, no update. `revokeCredential` and
  * `disconnectConnection` were both already released, both tenant-predicated, both audited, and both
  * had ZERO callers. This is the caller — the same shape `self-service-signup` uses to compose the
  * identity, credential and tenant authorities without becoming one.
  *
- * ── ORDER IS CHOSEN, AND THE HALVES DO NOT SHARE A TRANSACTION ──────────────
+ * ── ONE TRANSACTION, AND THE ROW IS HELD FIRST ─────────────────────────────
  *
- * Two authorities, two transactions, so a failure between them is possible and the order decides
- * which partial state survives:
- *
- *   credential first, then connection  → worst case: the row still says connected while its secret
- *                                        is revoked. The next verification fails and says so.
- *   connection first, then credential  → worst case: the row says `disconnected` while a LIVE,
- *                                        decryptable token remains. A human told one thing while
- *                                        the secret is still spendable.
- *
- * The second is a lie the product would be telling, so the secret goes first. Both halves refuse
- * terminal states rather than throwing, which is what makes re-running this finish the job instead
- * of needing a recovery path.
+ * The halves used to run in two transactions, secret first. A callback committing between them stored
+ * a new token on a connection that then became `disconnected`: a human told access had ended while the
+ * secret was still spendable. CONNECTION-AUTHORITY-1 reproduced it. Now the authority and the
+ * connection row are held, every live secret is revoked and the lifecycle moves in one commit, so
+ * nothing can be stored in between and a failure in either half leaves both as they were.
  *
  * ── WHAT IT CANNOT CLAIM ────────────────────────────────────────────────────
  *
@@ -47,10 +40,12 @@
  * Stored provider observations are untouched. The provider did say those things, at those instants.
  */
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
-import type { ControlPlaneDatabase } from "@/db/client.server";
+import { getControlPlaneDb, type ControlPlaneDatabase } from "@/db/client.server";
+import { ConnectionAuthorityUnreadable, holdConnectionAuthorityWithin } from "@/features/integration-authority/connection-authority.server";
 import {
   disconnectConnection,
   listConnections,
+  lockConnectionWithin,
 } from "@/features/integration-authority/integration-repository.server";
 import {
   listCredentialMetadata,
@@ -135,35 +130,56 @@ export async function retireSupersededConnection(
 }
 
 /**
- * The composition both entry points share: revoke every live secret, then move the lifecycle.
+ * Discard the candidate row of a switch that turned out to replace nothing.
  *
- * ORDER IS CHOSEN — see the header. It is written once so the two callers cannot drift into
- * disagreeing about which half goes first.
+ * Two people switching at once share one candidate. If the other one has bound it meanwhile, it is
+ * the organization's live connection, not a leftover, and it is refused `candidate-in-use`.
  */
+export async function discardSwitchCandidate(
+  tenant: TenantContext | null,
+  integrationId: string,
+  deps: DisconnectProviderDeps = {},
+): Promise<DisconnectProviderOutcome> {
+  if (!tenant?.tenantId) return { status: "refused", reason: "no-authorized-tenant-context" };
+  return await endConnection(tenant, integrationId, deps, { onlyUnbound: true });
+}
+
+/** Rolls the whole ending back. Never escapes this module. */
+class Abort extends Error {
+  constructor(readonly reason: string) {
+    super(reason);
+  }
+}
+
+/** The composition both entry points share: hold, revoke every live secret, move the lifecycle. */
 async function endConnection(
   tenant: TenantContext,
   integrationId: string,
   deps: DisconnectProviderDeps,
+  options: { readonly onlyUnbound?: boolean } = {},
 ): Promise<DisconnectProviderOutcome> {
-  /* ── 1 · THE SECRET FIRST ────────────────────────────────────────────────── */
-  const credentials = await listCredentialMetadata(tenant, integrationId, deps);
-  if (credentials.status === "read") {
-    for (const credential of credentials.credentials.filter((c) => c.live)) {
-      const revoked = await revokeCredential(tenant, credential.credentialId, deps);
-      /*
-       * A refusal STOPS the sequence. Continuing to the lifecycle transition would produce exactly
-       * the state the ordering above exists to prevent. `credential-not-live` is the one benign
-       * answer — another caller got there first, which is the outcome we wanted anyway.
-       */
-      if (revoked.status === "refused" && revoked.reason !== "credential-not-live") {
-        return { status: "refused", reason: `credential-${revoked.reason}` };
+  try {
+    return await (deps.getDb ?? getControlPlaneDb)().transaction(async (tx): Promise<DisconnectProviderOutcome> => {
+      if (!(await holdConnectionAuthorityWithin(tx, tenant))) throw new Abort("not-authorized");
+      const current = await lockConnectionWithin(tx, tenant, integrationId);
+      if (!current) throw new Abort("connection-not-found");
+      if (options.onlyUnbound && current.externalAccountId !== null) throw new Abort("candidate-in-use");
+      const within = { getDb: () => tx as unknown as ControlPlaneDatabase };
+
+      const credentials = await listCredentialMetadata(tenant, integrationId, within);
+      if (credentials.status !== "read") throw new Abort("credential-unavailable");
+      for (const credential of credentials.credentials.filter((c) => c.live)) {
+        const revoked = await revokeCredential(tenant, credential.credentialId, within);
+        if (revoked.status === "refused") throw new Abort(`credential-${revoked.reason}`);
       }
-    }
+
+      const ended = await disconnectConnection(tenant, integrationId, within);
+      if (ended.status === "refused") throw new Abort(`connection-${ended.reason}`);
+      return { status: "hebun-access-ended" };
+    });
+  } catch (error) {
+    if (error instanceof Abort) return { status: "refused", reason: error.reason };
+    if (error instanceof ConnectionAuthorityUnreadable) return { status: "refused", reason: "authority-unavailable" };
+    throw error;
   }
-
-  /* ── 2 · THEN THE LIFECYCLE ──────────────────────────────────────────────── */
-  const ended = await disconnectConnection(tenant, integrationId, deps);
-  if (ended.status === "refused") return { status: "refused", reason: `connection-${ended.reason}` };
-
-  return { status: "hebun-access-ended" };
 }

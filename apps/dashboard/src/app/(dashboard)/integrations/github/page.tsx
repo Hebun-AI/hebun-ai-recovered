@@ -23,6 +23,8 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
 import { resolveTenantContext } from "@/features/auth-runtime/request-session.server";
+import { checkConnectionAuthority } from "@/features/integration-authority/connection-authority.server";
+import { CONNECTION_AUTHORITY_SENTENCES, CONNECTION_CONTROLS_WITHHELD } from "@/features/integration-authority/connection-authority-copy";
 import { listConnections } from "@/features/integration-authority/integration-repository.server";
 import { isGitHubAppConfigured } from "@/features/provider-github/github-environment.server";
 import {
@@ -42,6 +44,7 @@ export const dynamic = "force-dynamic";
  * not connected, and a tenant who cannot tell them apart cannot fix either.
  */
 const OUTCOMES: Readonly<Record<string, string>> = Object.freeze({
+  ...CONNECTION_AUTHORITY_SENTENCES,
   connected: "GitHub confirmed the installation and the connection is live.",
   "invalid-request":
     "That installation could not be matched to this session, so it was refused. Start again from this page.",
@@ -72,6 +75,9 @@ export default async function GitHubIntegrationPage({
   const outcomeParam = typeof params.outcome === "string" ? params.outcome : null;
 
   const tenant = await resolveTenantContext();
+  /* What to offer. The routes ask again; hiding a link protects nothing. */
+  const authority = await checkConnectionAuthority(tenant);
+  const mayConnect = authority === "allowed";
   const configured = isGitHubAppConfigured();
   const listing = tenant ? await listConnections(tenant) : null;
   const connections = listing?.status === "read" ? listing.connections : [];
@@ -152,7 +158,8 @@ export default async function GitHubIntegrationPage({
 
           {model.failureReason ? <p>Last failure: {model.failureReason}</p> : null}
 
-          {model.connectable ? (
+          {authority !== "allowed" ? <p>{CONNECTION_CONTROLS_WITHHELD[authority]}</p> : null}
+          {mayConnect && model.connectable ? (
             <p>
               <Link
                 href="/api/integrations/github/start"

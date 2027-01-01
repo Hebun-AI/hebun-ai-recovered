@@ -29,7 +29,8 @@
  *      Any refusal after the first write throws, so the credential write rolls back with it.
  *
  * A second callback for the same row waits on the row lock until the first commits, then compares
- * against the account the first bound. Other rows and other tenants never wait on each other.
+ * against the account the first bound. FIRST bindings of one organization also take turns, so two unbound
+ * rows cannot both bind; a reconnect of a bound row and other organizations never wait.
  *
  * Instagram is not Google: there is no refresh credential (Meta issues none), the identity is the
  * app-scoped `/me` id, and the switch flow's candidate row is still a separate, unbound row — this
@@ -37,9 +38,11 @@
  */
 import type { ControlPlaneDatabase } from "@/db/client.server";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
+import { ConnectionAuthorityUnreadable, holdConnectionAuthorityWithin } from "@/features/integration-authority/connection-authority.server";
 import {
   isAccountChange,
   lockConnectionWithin,
+  otherBoundConnectionWithin,
   recordVerifiedConnectionWithin,
   type VerifiedConnectionFacts,
 } from "@/features/integration-authority/integration-repository.server";
@@ -59,6 +62,9 @@ export interface InstagramGrantToBind {
 
 export type InstagramGrantOutcome =
   | "connected"
+  /** The human no longer has authority over this organization's connections. Nothing was written. */
+  | "not-authorized"
+  | "authority-unavailable"
   | "record-account-changed"
   | "record-account-already-connected"
   | "record-not-found"
@@ -70,6 +76,8 @@ export interface CommitInstagramGrantDeps {
   readonly getDb: () => ControlPlaneDatabase | null;
   /** Key registry source for INT-2. Production leaves it unset. */
   readonly env?: CredentialRepositoryDeps["env"];
+  /** On an account switch: the connection this one replaces, from the signed state. */
+  readonly supersedes?: string;
   /**
    * TEST-ONLY. Awaited while the connection row is locked and before anything is written, so a test
    * can hold one callback inside its critical section while another reaches the lock.
@@ -101,13 +109,25 @@ export async function commitInstagramGrant(
 
   try {
     return await db.transaction(async (tx): Promise<InstagramGrantOutcome> => {
+      /* CONNECTION-AUTHORITY-1. Asked again here: authority can end while the provider is answering. */
+      if (!(await holdConnectionAuthorityWithin(tx, tenant))) return "not-authorized";
+
       /* 2a. Lock the row; the binding compared below cannot move until this commits. */
       const current = await lockConnectionWithin(tx, tenant, integrationId);
       if (!current) return "record-not-found";
-      if (deps.whileLockedForTest) await deps.whileLockedForTest();
 
       /* 2b. The CURRENT binding. A different account leaves with nothing written. */
       if (isAccountChange(current.externalAccountId, facts.externalAccountId)) return "record-account-changed";
+
+      /* One account per organization: two people can each hold an unbound row of their own. */
+      if (current.externalAccountId === null) {
+        if (!current.providerKey) return "record-not-found";
+        const other = await otherBoundConnectionWithin(tx, tenant, current.providerKey, deps.supersedes);
+        if (other)
+          return other.externalAccountId === facts.externalAccountId ? "record-account-already-connected" : "record-account-changed";
+      }
+
+      if (deps.whileLockedForTest) await deps.whileLockedForTest();
 
       /* 2c. The credential, through INT-2, inside this transaction. */
       const credentialDeps: CredentialRepositoryDeps = { getDb: () => tx, transaction: tx, now: () => now, env: deps.env };
@@ -137,6 +157,7 @@ export async function commitInstagramGrant(
     });
   } catch (error) {
     if (error instanceof Abort) return error.outcome;
+    if (error instanceof ConnectionAuthorityUnreadable) return "authority-unavailable";
     /*
      * A unique violation rolled the whole transaction back. The driver error may arrive wrapped
      * (`cause`); only its code and constraint NAME are read — never its detail, which can echo values.

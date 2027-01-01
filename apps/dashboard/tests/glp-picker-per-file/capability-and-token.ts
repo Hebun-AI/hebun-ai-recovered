@@ -30,7 +30,7 @@ import {
   extraScopesForCapability,
 } from "../../src/features/provider-google/contracts";
 import { readDriveContent } from "../../src/features/provider-google/read-drive-content.server";
-import { authorizePickerSession } from "../../src/features/provider-content-admission/authorize-picker-session.server";
+import { authorizeMediaPickerSession, authorizePickerSession } from "../../src/features/provider-content-admission/authorize-picker-session.server";
 import {
   admitPickedProviderDocument,
   admitProviderDocument,
@@ -118,6 +118,13 @@ const authorized = async () => ({ authorized: true, roleType: "owner" });
 const denied = async () => ({ authorized: false, roleType: "member" });
 const pickerConfigured = () =>
   ({ status: "configured" as const, apiKey: "picker-key", appId: "1234567890" });
+
+const PICKER_ENV = {
+  GOOGLE_OAUTH_CLIENT_ID: "client",
+  GOOGLE_OAUTH_CLIENT_SECRET: "fabricated",
+  GOOGLE_OAUTH_REDIRECT_URI: "http://localhost:3000/api/integrations/google/callback",
+  HEBUN_GOOGLE_OAUTH_STATE_SECRET: "fabricated-state-secret-of-sufficient-length-0001",
+};
 
 /* ═══════════════════════════════════════════════════════════════════════════
  * 1. THE CAPABILITY MAPS TO THE NON-SENSITIVE SCOPE, AND TO NOTHING WIDER.
@@ -395,6 +402,36 @@ async function theTokenBoundaryIsGated(): Promise<void> {
       "capability-not-available",
       "a Drive-wide grant must never be handed to a browser as a Picker token",
     );
+  }
+
+  /* ── 3d2 · HOLDING BOTH GRANTS DOES NOT OPEN IT EITHER ───────────────────── */
+  {
+    /*
+     * CONNECTION-AUTHORITY-1. One connection is one token, and the token carries everything the
+     * connection holds. Consent upgrades keep earlier scopes, so `drive.file` can sit beside a
+     * Drive-wide grant; checking only that the narrow one is present let the wide one through.
+     */
+    for (const wider of [...RESTRICTED_DRIVE_SCOPES, "https://www.googleapis.com/auth/drive"]) {
+      for (const open of [authorizePickerSession, authorizeMediaPickerSession]) {
+        let spent = 0;
+        const refused = await open(tenantContext(), {
+          resolveAuthority: authorized,
+          picker: pickerConfigured,
+          env: PICKER_ENV,
+          getDb: dbFor([withScopes([GOOGLE_DRIVE_FILE_SCOPE, wider])]),
+          fetchImpl: async () => { spent += 1; return new Response("{}", { status: 500 }); },
+        });
+        assert.equal(refused.status === "refused" ? refused.reason : refused.status, "grant-too-wide", `${open.name}: a token that also carries ${wider} must never reach a browser`);
+        assert.equal(spent, 0, "and Google was not contacted");
+      }
+    }
+    /* NON-VACUITY: the same call with the narrow grant alone gets past this gate. */
+    const narrow = await authorizeMediaPickerSession(tenantContext(), {
+      picker: pickerConfigured,
+      env: PICKER_ENV,
+      getDb: dbFor([withScopes([GOOGLE_DRIVE_FILE_SCOPE])]),
+    }).catch(() => ({ status: "past-the-gate" as const }));
+    assert.notEqual(narrow.status, "refused", "a per-file-only connection is not refused by this gate");
   }
 
   /* ── 3e · NO CONNECTION AT ALL ───────────────────────────────────────────── */

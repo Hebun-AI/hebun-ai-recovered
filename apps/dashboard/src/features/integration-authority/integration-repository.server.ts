@@ -72,6 +72,7 @@ import {
 import {
   assertServerOnly,
   COLUMNS,
+  ownedBy,
   ownedRow,
   resolveIntegrationDbOrNull,
   toIntegrationView,
@@ -391,6 +392,30 @@ export async function lockConnectionWithin(
     .limit(1)
     .for("update");
   return current ? toIntegrationView(current as IntegrationRow) : null;
+}
+
+/**
+ * CONNECTION-AUTHORITY-1 — before a connection is bound to its FIRST account: the other live connection of
+ * this provider that already names one, or `null`. First bindings of one organization and provider take
+ * turns until the caller commits, so two unbound rows cannot both answer `null`. Re-connecting a bound
+ * row never comes here and waits for nobody. Reads and locks; writes nothing.
+ */
+export async function otherBoundConnectionWithin(
+  tx: IntegrationTransaction,
+  tenant: TenantContext,
+  providerKey: string,
+  /** The connection being replaced on an account switch. It is allowed to stand until it is retired. */
+  supersedes?: string,
+): Promise<IntegrationView | null> {
+  assertServerOnly();
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`first-binding:${tenant.tenantId}:${providerKey}`}, 0))`);
+  const rows = await tx
+    .select(COLUMNS)
+    .from(integrations)
+    .where(sql`${ownedBy(tenant)} and ${integrations.providerKey} = ${providerKey}
+      and ${integrations.externalAccountId} is not null and ${integrations.connectionState} not in ('disconnected', 'revoked')`);
+  const other = rows.map((row) => toIntegrationView(row as IntegrationRow)).find((c) => c.integrationId !== supersedes);
+  return other ?? null;
 }
 
 /**

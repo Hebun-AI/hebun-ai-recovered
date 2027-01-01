@@ -178,12 +178,13 @@ function theSwitchIntentTravelsOnlyInsideTheSignature(): void {
     !/params\.get\([^)]*(switch|supersede)/i.test(CALLBACK_CODE),
     "…and never from a query parameter",
   );
-  const retireCalls = [...CALLBACK_CODE.matchAll(/retireSupersededConnection\(\s*tenant,\s*(\w+)/g)]
-    .map((m) => m[1]!)
+  /* CONNECTION-AUTHORITY-1: the candidate goes through its own entry, which refuses a row someone bound. */
+  const retireCalls = [...CALLBACK_CODE.matchAll(/(retireSupersededConnection|discardSwitchCandidate)\(\s*tenant,\s*(\w+)/g)]
+    .map((m) => `${m[1]}:${m[2]}`)
     .sort();
   assert.deepEqual(
     retireCalls,
-    ["integrationId", "supersedes"],
+    ["discardSwitchCandidate:integrationId", "discardSwitchCandidate:integrationId", "retireSupersededConnection:supersedes"],
     "the callback retires exactly two things: the signed target, or the candidate it just built",
   );
 
@@ -373,7 +374,7 @@ function theDisconnectActionAcceptsNothingFromTheBrowser(): void {
     "…and the server action calls that path, not the targeted one",
   );
   assert.ok(
-    !/retireSupersededConnection/.test(ACTION_CODE) && !/retireSupersededConnection/.test(PAGE_CODE),
+    !/retireSupersededConnection|discardSwitchCandidate/.test(ACTION_CODE + PAGE_CODE),
     "no browser surface reaches the id-taking retirement",
   );
 }
@@ -405,17 +406,26 @@ function itComposesTheTwoReleasedAuthoritiesAndCreatesNeither(): void {
       `the lifecycle module calls the released ${authority}`,
     );
   }
-  /* It writes nothing itself: no schema import, no insert/update/delete, no transaction. */
+  /* It writes nothing itself: no schema import, no insert/update/delete. */
   assert.ok(
     !/from "@\/db\/schema/.test(LIFECYCLE_CODE),
     "the lifecycle module names no table — both writes belong to their owning authority",
   );
-  for (const forbidden of [".insert(", ".update(", ".delete(", ".transaction("]) {
+  for (const forbidden of [".insert(", ".update(", ".delete("]) {
     assert.ok(
       !LIFECYCLE_CODE.includes(forbidden),
       `the lifecycle module performs no ${forbidden} of its own`,
     );
   }
+  /*
+   * CONNECTION-AUTHORITY-1 replaced "no transaction of its own" with something stronger. Two
+   * transactions let a callback store a token between them, on a connection then called ended. So the
+   * module opens exactly ONE, and asks for authority and holds the row before either write.
+   */
+  assert.equal(LIFECYCLE_CODE.split(".transaction(").length - 1, 1, "the ending is one transaction");
+  const order = ["await holdConnectionAuthorityWithin(", "await lockConnectionWithin(", "await revokeCredential(", "await disconnectConnection("]
+    .map((call) => LIFECYCLE_CODE.indexOf(call));
+  assert.ok(order.every((at, i) => at > (order[i - 1] ?? 0)), "authority, then the row, then the secrets, then the lifecycle");
 }
 
 function theSecretIsRevokedBeforeTheLifecycleMoves(): void {
