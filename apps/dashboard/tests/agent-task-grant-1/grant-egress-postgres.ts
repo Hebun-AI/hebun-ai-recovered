@@ -1130,7 +1130,7 @@ async function main(): Promise<void> {
       assert.deepEqual([nobody.status === "unavailable" ? nobody.state : nobody.status, sent.length - before], ["AGENT_NOT_IN_SERVICE", 0], `14: ${purpose} for no named agent sends nothing`);
     }
 
-    /* A permission that ran out while the reply was on its way was in force when the call went out: the draft is filed. */
+    /* A permission that ran out while the reply was on its way no longer admits the check, and nobody is shown an unchecked draft. */
     const w14f = await work();
     const g14f = await give(w14f, engineer);
     let expire = () => {};
@@ -1143,8 +1143,8 @@ async function main(): Promise<void> {
     await setup.query(`alter table agent_task_data_grants enable trigger user`);
     expire();
     provider = Promise.resolve();
-    /* Its check is a second call, which an expired permission no longer admits; the draft itself is kept. */
-    assert.equal((await expiring).status, "prepared", "14: natural expiry does not lose the work");
+    /* T2A-RESUME-1 — was "the draft is filed, unchecked". */
+    assert.equal((await expiring).status, "not-prepared", "14: an expired permission files no unchecked draft");
 
     /* Three at once, one suspension: none is filed. */
     const many14 = [await work(), await work(), await work()];

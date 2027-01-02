@@ -10,6 +10,8 @@
  *   6  what changed since it was shown is refused, and a refusal records nothing
  *   7  an empty permission needs the person's own word; limits hold
  *   8  a draft that may not travel is said so and is not handed over
+ *  11  the Tasks screen's one read agrees with the card for every task, and names nothing of another organization
+ *  10  a paid draft waits for its check: sealed, 24 hours, used once, for the same request only
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -49,11 +51,14 @@ import { resolvePublicKnowledgeEvidence, type PublicKnowledgeDeps } from "../../
 import type { KnowledgeSourceRecord } from "../../src/features/knowledge/contracts";
 import type { DurableKnowledgeRepository } from "../../src/features/knowledge/durable-knowledge-repository.server";
 import { eq } from "drizzle-orm";
+import { eraseExpiredDrafts } from "../../src/features/agent-draft-check/held-draft.server";
 import { grantTaskData, withdrawTaskData } from "../../src/features/agent-task-grant/agent-task-grant.server";
 import { formatKnowledgeVersionRef } from "../../src/features/agent-task-grant/contracts";
 import { retireWorkArtifact } from "../../src/features/work-artifacts/write-work-artifacts.server";
 import { workItems } from "../../src/db/schema/work-item";
-import { continueWorkPackage, readWorkPackage, startWorkPackage, type ReadWorkPackageInput, type StartWorkPackageInput, type WorkPackageDeps } from "../../src/features/agent-work-package/work-package.server";
+import { readTasks } from "../../src/features/task-list/read-tasks.server";
+import { TASK_STATES, type TaskListInput, type TaskListRead } from "../../src/features/task-list/contracts";
+import { continueWorkPackage, readWorkPackage, startWorkPackage, workStandingOf, type ReadWorkPackageInput, type StartWorkPackageInput, type WorkPackageDeps } from "../../src/features/agent-work-package/work-package.server";
 import {
   MAX_PACKAGE_WORDS, PACKAGE_DEFAULTS, PACKAGE_INSTRUCTION, PACKAGE_REASONS, choosePackageInputs,
   type StartWorkPackageResult, type WorkPackage, type WorkPackageRead, type WorkPackageRun,
@@ -69,6 +74,8 @@ const ENV = {
   HEBUN_MODEL_CREDENTIAL: "sk-fake-grant",
   HEBUN_MODEL_MAX_OUTPUT_TOKENS: "200",
   HEBUN_AI_DISPATCH_CAP_MODEL_PER_TENANT_DAY: "500",
+  HEBUN_INTEGRATION_ENCRYPTION_KEYS: `test:${Buffer.alloc(32, 7).toString("base64")}`,
+  HEBUN_INTEGRATION_ENCRYPTION_ACTIVE_KEY_ID: "test",
 };
 const ENGINEER_ROLE = "CANARY-ROLE-ENGINEER list product features from records and flag what is unknown.";
 const SELLER_ROLE = "CANARY-ROLE-SELLER turn accepted introductions into a first sales note.";
@@ -243,11 +250,14 @@ async function main(): Promise<void> {
     const checks: string[] = [];
     let verdict = SUFFICIENT;
     let checkFails = false;
+    let checkGate = Promise.resolve();
     const fetchImpl: FetchLike = async (_url, init) => {
       /* TASK-OUTPUT-1 — a draft is checked by a second call; `sent` holds the calls that write one. */
       if (isDraftCheck(init.body)) {
         checks.push(init.body);
-        return checkFails ? { ok: false, status: 500, json: async () => ({}) } : draftCheckAnswer(verdict);
+        const fails = checkFails;
+        await checkGate;
+        return fails ? { ok: false, status: 500, json: async () => ({}) } : draftCheckAnswer(verdict);
       }
       sent.push(init.body);
       if (failing) return { ok: false, status: 500, json: async () => ({}) };
@@ -410,11 +420,12 @@ async function main(): Promise<void> {
     /* Every call spent without a draft: the package says so and nothing more is asked. */
     const w6 = await work(product);
     failing = true;
-    assert.equal(outcome(await starts(untouched(await proposed(w6), { maxCalls: 1 }))), "not-prepared");
+    assert.equal(outcome(await starts(untouched(await proposed(w6), { maxCalls: 2 }))), "not-prepared");
     failing = false;
     const spent = as(await reads(w6), "started").run;
-    assert.deepEqual([spent.calls, spent.maxCalls], [1, 1]);
-    await untouchedBy("3: no call left", () => goOn(spent), "run:task-grant-limit-reached");
+    assert.deepEqual([spent.calls, spent.maxCalls], [1, 2]);
+    /* T2A-RESUME-1 — one call is left: enough to write a draft, not to check it, so it is not spent. */
+    await untouchedBy("3: no call left for the check", () => goOn(spent), "not-prepared");
     assert.equal((await withdrawTaskData(acme, { workItemId: w6, agentId: engineer, justification: PACKAGE_REASONS.stop }, { ...db, knowledge })).status, "withdrawn");
     assert.equal((await proposed(w6)).observedGrantRevision, 2, "3: stopped, a new package is offered");
 
@@ -471,10 +482,10 @@ async function main(): Promise<void> {
     /* The cost limit (stopped at the gate, which counts under its lock), the withdrawal and the time limit, each with calls still left. */
     const [{ reserved }] = (await rows<{ reserved: number }>(`select (metadata->'taskGrant'->>'reservedCostMicroUsd')::int reserved from audit_log where action = 'external-ai.disclosure.authorized' order by reserved desc limit 1`)) as [{ reserved: number }];
     const wm = await work(product);
-    const cheap = untouched(await proposed(wm), { maxCostMicroUsd: Math.floor(reserved * 1.5) });
+    const cheap = untouched(await proposed(wm), { maxCostMicroUsd: Math.floor(reserved * 2.2) });
     assert.equal(outcome(await starts(cheap)), "prepared");
     revise = await revisable(wm);
-    await refusedRevision("4b: a second call would pass the cost limit", () => revise(engineer), "no-model-answer");
+    await refusedRevision("4b: another draft would pass the cost limit", () => revise(engineer), "no-model-answer");
     /* The control: the same request under the same limits goes out once nothing is spent. One call was left, so the cost already spent is what stopped it. */
     assert.equal((await withdrawTaskData(acme, { workItemId: wm, agentId: engineer, justification: PACKAGE_REASONS.stop }, { ...db, knowledge })).status, "withdrawn");
     assert.equal((await grantTaskData(acme, { ...cheap, observedGrantRevision: 2 }, { ...db, knowledge })).status, "recorded");
@@ -621,32 +632,283 @@ async function main(): Promise<void> {
       assert.deepEqual([r.result, r.asked, r.filed, r.log.length], ["not-prepared", asked, 0, 1], `9: ${label}`);
       assert.deepEqual([r.log[0]!.m.outcome, r.log[0]!.m.codes, r.log[0]!.m.check, r.log[0]!.m.artifactId ?? null, r.log[0]!.result], ["withheld", codes, check, null, "rejected"], `9: ${label}`);
       assert.equal(as(await reads(r.id), "started").run.calls, asked[0]! + asked[1]!, `9: ${label}: both calls count`);
+      assert.equal(await n("select count(*)::int n from unchecked_agent_drafts where work_item_id = $1", [r.id]), codes[0] === "check-unanswered" ? 1 : 0, `9: ${label}: kept only while its check is open`);
       assert.equal(await n("select count(*)::int n from audit_log where metadata::text like '%' || $1 || '%'", [text]), 0, `9: ${label}: the text is not kept`);
       await handle.db.update(workItems).set({ declaredState: "complete" }).where(eq(workItems.id, r.id));
     };
     await filedNothing("a claim by meaning, Turkish", says(true, "yes"), "Kampanya pazartesi günü yayınlandı.", [1, 1], ["act-claimed"], "answered");
     await filedNothing("a claim by meaning, English", says(true, "yes"), "The campaign went live on Monday.", [1, 1], ["act-claimed"], "answered");
     await filedNothing("an own act is not even asked about", says(false, "yes"), "Teklifi onayladım.", [1, 0], ["act-own"], "not-asked");
-    await filedNothing("an answer that is no verdict", "It looks fine.", "Teklif müşteriye gönderildi.", [1, 1], ["act-unchecked"], "unreadable");
+    await filedNothing("an answer that is no verdict", "It looks fine.", "Teklif müşteriye gönderildi.", [1, 1], ["check-unanswered"], "unreadable");
     checkFails = true;
-    await filedNothing("the check fails", says(false, "yes"), "The invoice has been sent.", [1, 1], ["act-unchecked"], "unanswered");
-    /* A failed check and nothing suspicious: shown, and said to be unchecked. */
-    const plain = await checked(says(false, "yes"), "Three scenarios: support, reporting, onboarding.");
+    await filedNothing("the check fails", says(false, "yes"), "The invoice has been sent.", [1, 1], ["check-unanswered"], "unanswered");
+    /* T2A-RESUME-1 — was "shown, and said to be unchecked": nobody is shown a draft whose check gave no answer. */
+    await filedNothing("the check fails and nothing is suspicious", says(false, "yes"), "Three scenarios: support, reporting, onboarding.", [1, 1], ["check-unanswered"], "unanswered");
     checkFails = false;
-    assert.deepEqual([plain.result, plain.log[0]!.m.check, as(await reads(plain.id), "draft").draft.delivery], ["prepared", "unanswered", { delivers: "unknown", gaps: [] }]);
     /* A word the old rule refused, in a sentence that claims nothing. */
     const harmless = await checked(says(false, "yes"), "Only approved records are read. Selected: the approved scenario 2.");
     assert.equal(harmless.result, "prepared", "9: a harmless word no longer costs the draft");
-    /* One call permitted: the draft uses it, the check is refused by the same limit and stays open. */
+    /* T2A-RESUME-1 — one call permitted cannot cover a draft and its check, so nothing is asked and nothing is paid. */
     const single = await checked(says(false, "yes"), "Three scenarios: support, reporting, sales.", { maxCalls: 1 });
-    assert.deepEqual([single.result, single.asked, single.log[0]!.m.check], ["prepared", [1, 0], "unanswered"], "9: no call beyond the permission");
-    const over = await checked(says(false, "yes"), "The invoice has been sent.", { maxCalls: 1 });
-    assert.deepEqual([over.result, over.asked, over.filed, over.log[0]!.m.codes], ["not-prepared", [1, 0], 0, ["act-unchecked"]], "9: an exhausted permission is no way past the check");
+    assert.deepEqual([single.result, single.asked, single.filed, single.log.length], ["not-prepared", [0, 0], 0, 0], "9: an exhausted permission is no way past the check");
     /* Another organization's record is never read. */
     const { readDraftDelivery } = await import("../../src/features/governance-audit/draft-check-audit.server");
     assert.equal(await readDraftDelivery(handle.db, globex.tenantId, thinRead.draft.artifactId, 1), null);
     assert.equal(await readDraftDelivery(handle.db, acme.tenantId, thinRead.draft.artifactId, 9), null, "9: a revision without a record is not checked, not fine");
     verdict = SUFFICIENT;
+
+    /* ═══ 10 · T2A-RESUME-1: A PAID DRAFT WAITS, SEALED, FOR ITS CHECK ═══════════════════════════ */
+    const fine = says(false, "yes");
+    const kept = (workItemId: string) => rows<{ id: string; expires: number; row: string }>(`select id, extract(epoch from (expires_at - created_at))::int expires, d::text as row from unchecked_agent_drafts d where work_item_id = $1`, [workItemId]);
+    const artifactsOf = (text: string) => n("select count(*)::int n from work_artifact_revisions where content like '%' || $1 || '%'", [text]);
+    /** A paid draft whose check gave no answer, and the run that is left open. */
+    let drafts = 0;
+    const waiting = async (over: Record<string, unknown> = {}) => {
+      const text = `CANARY-HELD-${++drafts} scenarios: support, reporting.`;
+      checkFails = true;
+      const r = await checked(fine, text, { maxCalls: 6, ...over });
+      checkFails = false;
+      verdict = fine;
+      assert.deepEqual([r.result, r.asked, r.filed, (await kept(r.id)).length], ["not-prepared", [1, 1], 0, 1]);
+      reply = `ANOTHER-DRAFT-${drafts}`;
+      return { id: r.id, text, run: as(await reads(r.id), "started").run };
+    };
+    const asks = async (act: () => Promise<unknown>) => {
+      const before = [sent.length, checks.length];
+      await act();
+      return [sent.length - before[0]!, checks.length - before[1]!];
+    };
+    /** Asked again: a NEW draft is paid for, and the old text reaches nobody. */
+    const paysAnew = async (label: string, at: { text: string }, act: () => Promise<StartWorkPackageResult>) => {
+      let result = "";
+      assert.deepEqual(await asks(async () => { result = outcome(await act()); }), [1, 1], `10: ${label}: a new draft and its check`);
+      assert.equal(result, "prepared", `10: ${label}`);
+      assert.equal(await artifactsOf(at.text), 0, `10: ${label}: the old draft is not used`);
+    };
+
+    /* Encrypted, 24 hours, and in no other place of the whole database. */
+    const a10 = await waiting();
+    const [sealed10] = await kept(a10.id);
+    assert.equal(sealed10!.expires, 24 * 3600, "10: kept for 24 hours");
+    for (const form of [a10.text, "CANARY-HELD", Buffer.from(a10.text).toString("base64").slice(0, 20)]) assert.ok(!sealed10!.row.includes(form), "10: the row holds no text");
+    for (const { name } of await rows<{ name: string }>(`select table_name name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`)) {
+      assert.equal(await n(`select count(*)::int n from "${name}" t where t::text like '%' || $1 || '%'`, [a10.text]), 0, `10: ${name} does not hold the unchecked draft`);
+    }
+    assert.ok(!JSON.stringify([await reads(a10.id), await reads(a10.id, {}, member)]).includes("CANARY-HELD"), "10: no screen read returns it");
+    /* Asked again: the same draft is checked, filed once and then gone. Five clicks, one check, one record. */
+    let five10: string[] = [];
+    assert.deepEqual(await asks(async () => { five10 = (await Promise.all(Array.from({ length: 5 }, () => goOn(a10.run)))).map(outcome); }), [0, 1], "10: no second draft is paid for");
+    assert.deepEqual([five10.filter((o) => o === "prepared").length, await artifactsOf(a10.text), (await kept(a10.id)).length], [1, 1, 0], `10: filed once: ${five10}`);
+    assert.equal(as(await reads(a10.id), "draft").draft.delivery?.delivers, "yes", "10: and it is a checked draft");
+
+    /* A kept draft needs one call, not two. */
+    const last10 = await waiting({ maxCalls: 3 });
+    assert.deepEqual(await asks(async () => assert.equal(outcome(await goOn(last10.run)), "prepared")), [0, 1], "10: the last call checks it");
+
+    /* A check that fails: nothing filed, nothing kept, and the same draft cannot be tried again. */
+    const bad10 = await waiting();
+    verdict = says(true, "yes");
+    assert.deepEqual(await asks(async () => assert.equal(outcome(await goOn(bad10.run)), "not-prepared")), [0, 1]);
+    assert.deepEqual([await artifactsOf(bad10.text), (await kept(bad10.id)).length], [0, 0], "10: a draft that failed is deleted");
+    verdict = fine;
+    await paysAnew("after a failed check", bad10, async () => goOn(as(await reads(bad10.id), "started").run));
+    /* A check that fails to answer twice keeps the draft, and its first deadline. */
+    const twice10 = await waiting();
+    const deadline = async () => (await rows<{ at: string }>(`select expires_at::text at from unchecked_agent_drafts where work_item_id = $1`, [twice10.id]))[0]!.at;
+    const before10 = await deadline();
+    checkFails = true;
+    assert.deepEqual(await asks(async () => assert.equal(outcome(await goOn(twice10.run)), "not-prepared")), [0, 1]);
+    checkFails = false;
+    assert.equal(await deadline(), before10, "10: trying again does not extend the 24 hours");
+
+    /* WHAT CHANGED. Each of these makes the kept draft unusable; none of them shows it. */
+    const words10 = await waiting();
+    await paysAnew("other words", words10, () => goOn(words10.run, { words: "Only two scenarios." }));
+    const task10 = await waiting();
+    await setup.query(`update work_items set updated_at = now() + interval '1 second' where id = $1`, [task10.id]);
+    await paysAnew("the task changed", task10, () => goOn(task10.run));
+    const source10 = await waiting();
+    const publicFact = FACTS[0] as { statement: string };
+    const statement = publicFact.statement;
+    publicFact.statement = "CANARY-KNOWLEDGE-PUBLIC the product keeps two audit trails.";
+    await paysAnew("a record it was written from changed", source10, () => goOn(source10.run));
+    publicFact.statement = statement;
+    const use10 = await waiting();
+    const revision10 = await n(`select max(authorization_revision)::int n from tenant_ai_data_use_authorizations where tenant_id = $1`, [acme.tenantId]);
+    assert.ok(revision10, "10: the organization's data-use revision is readable");
+    const allowed10 = await allow(acme, revision10, ["conversation", "knowledge", "work-artifact", "agent-mandate"]);
+    assert.equal(allowed10.status, "written", JSON.stringify(allowed10));
+    await paysAnew("the organization decided again about external AI", use10, () => goOn(use10.run));
+    const limit10 = await waiting();
+    (ENV as Record<string, string>).HEBUN_MODEL_MAX_OUTPUT_TOKENS = "201";
+    await paysAnew("the model's settings changed", limit10, () => goOn(limit10.run));
+    (ENV as Record<string, string>).HEBUN_MODEL_MAX_OUTPUT_TOKENS = "200";
+
+    /* THE PERMISSION ENDS: the draft goes in the same transaction, and a new permission pays for its own. */
+    const over10 = await waiting();
+    assert.equal((await withdrawTaskData(acme, { workItemId: over10.id, agentId: engineer, justification: PACKAGE_REASONS.stop }, { ...db, knowledge })).status, "withdrawn");
+    assert.equal((await kept(over10.id)).length, 0, "10: a withdrawn permission takes the draft along");
+    assert.deepEqual(await asks(() => goOn(over10.run)), [0, 0], "10: and nothing is asked under it");
+    await paysAnew("a new permission", over10, async () => starts(untouched(as(await reads(over10.id, { agentId: engineer }), "proposed").package)));
+    /* Withdrawn while the check is with the provider. */
+    const during10 = await work(product);
+    let answerCheck = () => {};
+    const hold = () => { checkGate = new Promise<void>((resolve) => { answerCheck = resolve; }); };
+    const atCheck = async (count: number) => { for (let i = 0; i < 400 && checks.length < count; i += 1) await new Promise((wake) => setTimeout(wake, 25)); assert.equal(checks.length, count, "10: the check is with the provider"); };
+    reply = "CANARY-HELD-DURING scenarios.";
+    hold();
+    let expected10 = checks.length + 1;
+    const running10 = starts(untouched(as(await reads(during10, { agentId: engineer }), "proposed").package));
+    await atCheck(expected10);
+    assert.equal((await kept(during10)).length, 1, "10: it is kept BEFORE the check is asked");
+    const withdrawal10 = await withdrawTaskData(acme, { workItemId: during10, agentId: engineer, justification: PACKAGE_REASONS.stop }, { ...db, knowledge });
+    assert.equal(withdrawal10.status, "withdrawn", JSON.stringify(withdrawal10));
+    answerCheck();
+    const ended10 = await running10;
+    assert.ok(ended10.status !== "refused" && ended10.run.status === "not-prepared" && ended10.run.reason === "task-grant-changed-while-preparing", JSON.stringify(ended10));
+    assert.deepEqual([await artifactsOf("CANARY-HELD-DURING"), (await kept(during10)).length], [0, 0], "10: withdrawn meanwhile: nothing filed, nothing kept");
+
+    /* THE SERVER STOPS after the draft was paid for. Its database session ends, its answer arrives much later. */
+    const crash10 = await work(product);
+    reply = "CANARY-HELD-CRASH scenarios.";
+    hold();
+    expected10 = checks.length + 1;
+    const stopped10 = starts(untouched(as(await reads(crash10, { agentId: engineer }), "proposed").package, { maxCalls: 6 })).then(outcome, () => "stopped");
+    await atCheck(expected10);
+    const answerStopped = answerCheck;
+    checkGate = Promise.resolve();
+    await setup.query(`select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and state = 'idle in transaction'`);
+    reply = "ANOTHER-DRAFT-CRASH";
+    const after10 = as(await reads(crash10), "started").run;
+    assert.deepEqual(await asks(async () => assert.equal(outcome(await goOn(after10)), "prepared")), [0, 1], "10: after a stop the paid draft is checked, not paid for again");
+    answerStopped();
+    assert.notEqual(await stopped10, "prepared", "10: the run that had stopped files nothing");
+    assert.equal(await artifactsOf("CANARY-HELD-CRASH"), 1, "10: one draft, one record");
+
+    /* A REVISION waits in its own place. */
+    const revised10 = await checked(fine, "Scenario 1: support.", { maxCalls: 6 });
+    const revise10 = await revisable(revised10.id);
+    reply = "CANARY-HELD-REVISION scenario 1.";
+    checkFails = true;
+    assert.deepEqual(await asks(async () => assert.equal((await revise10(engineer)).status, "not-prepared")), [1, 1]);
+    checkFails = false;
+    reply = "ANOTHER-DRAFT-REVISION";
+    assert.deepEqual(await asks(async () => assert.equal((await revise10(engineer)).status, "prepared")), [0, 1], "10: a revision is not paid for twice either");
+    assert.equal(await artifactsOf("CANARY-HELD-REVISION"), 1);
+
+    /* ANOTHER ROW, ANOTHER ORGANIZATION. Sealed text moved to another place does not open there. */
+    const [left10, right10] = [await waiting(), await waiting()];
+    await setup.query(`update unchecked_agent_drafts t set ciphertext = s.ciphertext, iv = s.iv, auth_tag = s.auth_tag from unchecked_agent_drafts s where t.work_item_id = $1 and s.work_item_id = $2`, [left10.id, right10.id]);
+    await paysAnew("another draft's sealed text", right10, () => goOn(left10.run));
+    assert.equal(await artifactsOf(left10.text), 0);
+    await assert.rejects(setup.query(`update unchecked_agent_drafts set tenant_id = $1 where work_item_id = $2`, [globex.tenantId, right10.id]), /foreign key/, "10: a row cannot name another organization's work");
+    assert.deepEqual(await asks(() => goOn(right10.run, {}, globex)), [0, 0], "10: another organization asks nothing with it");
+    assert.equal((await kept(right10.id)).length, 1, "10: and does not remove it");
+
+    /* 24 HOURS. An expired draft is never used, and the hourly sweep deletes it and only it. */
+    const ages = (workItemId: string) => setup.query(`update unchecked_agent_drafts set created_at = created_at - interval '24 hours', expires_at = expires_at - interval '24 hours' where work_item_id = $1`, [workItemId]);
+    const old10 = await waiting();
+    await ages(old10.id);
+    await paysAnew("expired", old10, () => goOn(old10.run));
+    const swept10 = await waiting();
+    await ages(swept10.id);
+    assert.equal(await eraseExpiredDrafts(db), 1, "10: one draft had expired");
+    assert.deepEqual([(await kept(swept10.id)).length, (await kept(right10.id)).length], [0, 1], "10: the sweep leaves what is still in time");
+    assert.equal(await eraseExpiredDrafts({ getDb: () => null }), null, "10: a sweep that could not run says so and does not throw");
+    await assert.rejects(setup.query(`update unchecked_agent_drafts set expires_at = expires_at + interval '1 second' where work_item_id = $1`, [right10.id]), /lifetime_chk/, "10: the database refuses more than 24 hours");
+
+    /* No key: nothing is kept, nothing is shown unchecked, and a check that answers still files. */
+    const keys10 = ENV.HEBUN_INTEGRATION_ENCRYPTION_KEYS;
+    delete (ENV as Record<string, string | undefined>).HEBUN_INTEGRATION_ENCRYPTION_KEYS;
+    checkFails = true;
+    const keyless = await checked(fine, "CANARY-KEYLESS scenarios.", { maxCalls: 6 });
+    assert.deepEqual([keyless.result, keyless.filed, (await kept(keyless.id)).length], ["not-prepared", 0, 0], "10: without a key nothing is written in the clear");
+    checkFails = false;
+    assert.equal((await checked(fine, "Keyless scenarios.")).result, "prepared");
+    ENV.HEBUN_INTEGRATION_ENCRYPTION_KEYS = keys10;
+
+    /* ONE PAYMENT, ONE RECORD: every draft call has one usage row, whoever checked its draft. */
+    assert.equal(await n(`select count(*)::int n from (select correlation_id from audit_log where action = 'external-ai.model-call.usage-recorded' group by correlation_id having count(*) > 1) twice`), 0, "10: no call is recorded twice");
+
+    /* ═══ 11 · THE TASKS SCREEN: ONE READ ════════════════════════════════════════════════════════ */
+    type Read11 = Extract<TaskListRead, { status: "read" }>;
+    const list = async (input: TaskListInput = {}, ctx: TenantContext = acme): Promise<Read11> => {
+      const r = await readTasks(ctx, input, db);
+      assert.ok(r.status === "read", JSON.stringify(r));
+      return r;
+    };
+    const everyPage = async (input: TaskListInput = {}, ctx: TenantContext = acme) => {
+      const first11 = await list(input, ctx);
+      const all = [...first11.tasks];
+      for (let page = 2; page <= first11.pages; page += 1) all.push(...(await list({ ...input, page }, ctx)).tasks);
+      assert.equal(all.length, first11.total, "11: the pages hold what the total says");
+      assert.equal(new Set(all.map((task) => task.workItemId)).size, all.length, "11: no task is on two pages");
+      return all;
+    };
+    /* Another organization with a task, an agent and words of its own. */
+    const foreign11 = (await rows<{ id: string }>(`insert into work_items (tenant_id, title) values ($1, 'GLOBEX-SECRET-TASK') returning id`, [globex.tenantId]))[0]!.id;
+    const foreignAgent11 = await agent(globex, "GLOBEX-SECRET-AGENT");
+    const failed11 = await waiting();
+    const stopped11 = await waiting();
+    assert.equal((await withdrawTaskData(acme, { workItemId: stopped11.id, agentId: engineer, justification: PACKAGE_REASONS.stop }, { ...db, knowledge })).status, "withdrawn");
+    const fresh11 = await work(product);
+    const open11 = await checked(says(false, "partly", ["part-missing"]), "CANARY-DRAFT-TEXT scenario 1.");
+    assert.equal(open11.result, "prepared");
+
+    const tasks11 = await everyPage();
+    assert.deepEqual(tasks11.map((task) => task.workItemId).sort(), (await rows<{ id: string }>(`select id from work_items where tenant_id = $1`, [acme.tenantId])).map((r) => r.id).sort(), "11: every task of this organization and no other");
+    for (const secret of ["GLOBEX-SECRET", foreign11, foreignAgent11, globex.tenantId, "CANARY-DRAFT-TEXT", "CANARY-HELD", "CANARY-ROLE", "CANARY-KNOWLEDGE"]) assert.ok(!JSON.stringify(tasks11).includes(secret), `11: ${secret} is not in the answer`);
+    /* The same rule as the card and the plan, for every task there is. */
+    const standingOf11 = { "needs-you": "draft", failed: "started", started: "started", "not-started": "not-started", stopped: "not-started", done: "done", closed: "closed" } as const;
+    for (const task of tasks11) assert.equal(standingOf11[task.state], await workStandingOf(acme, task.workItemId, packageDeps), `11: ${task.state} ${task.workItemId}`);
+    assert.ok(new Set(tasks11.map((task) => task.state)).size >= 6, `11: the states are really there: ${[...new Set(tasks11.map((task) => task.state))]}`);
+
+    const at11 = (id: string) => tasks11.find((task) => task.workItemId === id)!;
+    const failedRow = at11(failed11.id);
+    assert.deepEqual([failedRow.state, failedRow.error?.kind, failedRow.error?.codes, failedRow.draft, failedRow.agent], ["failed", "check-unanswered", ["check-unanswered"], null, { agentId: engineer, name: "Engineering Agent" }]);
+    assert.deepEqual([failedRow.permission?.standing, failedRow.permission?.calls, failedRow.permission?.maxCalls, failedRow.permission?.reservedMicroUsd], ["in-force", 2, 6, as(await reads(failed11.id), "started").run.reservedMicroUsd]);
+    assert.deepEqual([at11(stopped11.id).state, at11(stopped11.id).permission?.standing], ["stopped", "withdrawn"]);
+    assert.deepEqual([at11(fresh11).state, at11(fresh11).permission, at11(fresh11).error, at11(fresh11).agent, at11(fresh11).step], ["not-started", null, null, null, null]);
+    const openRow = at11(open11.id);
+    assert.deepEqual([openRow.state, openRow.draft?.review, openRow.draft?.delivers, openRow.draft?.author, openRow.draft?.revisionNo, openRow.error], ["needs-you", "awaiting-review", "partly", "agent", 1, null]);
+    /* Ordered and filtered by the server. */
+    const ranks = tasks11.map((task) => TASK_STATES.indexOf(task.state));
+    assert.deepEqual(ranks, [...ranks].sort((a, b) => a - b), "11: what needs the person comes first");
+    for (const states of [["failed"], ["failed", "stopped"]] as const) {
+      const some = await list({ states });
+      assert.deepEqual([some.total, some.tasks.every((task) => (states as readonly string[]).includes(task.state))], [tasks11.filter((task) => (states as readonly string[]).includes(task.state)).length, true]);
+      assert.deepEqual(some.counts, (await list()).counts, "11: the counts of the other states stay on the screen");
+    }
+    const mine11 = await everyPage({ agentId: writer });
+    assert.ok(mine11.length > 0 && mine11.length < tasks11.length && mine11.every((task) => task.agent?.agentId === writer || task.permission?.agentId === writer || task.draft), "11: one agent's tasks");
+    assert.deepEqual([(await list({ agentId: foreignAgent11 })).total, (await list({ planId: randomUUID() })).total], [0, 0], "11: an id of another organization answers nothing");
+    const newest11 = (await everyPage({ sort: "newest" })).map((task) => task.recordedAt);
+    assert.deepEqual(newest11, [...newest11].sort().reverse());
+
+    /* Who may, and what is refused instead of guessed. */
+    assert.deepEqual(await readTasks(null, {}, db), { status: "refused", reason: "unauthenticated" });
+    assert.deepEqual(await readTasks(member, {}, db), { status: "refused", reason: "not-authorized" });
+    for (const bad of [{ states: ["everything"] }, { states: "failed" }, { agentId: "1' or true" }, { planId: 7 }, { sort: "title; drop" }, { page: 0 }, { page: 1.5 }, { page: "2" }, { page: 1e9 }]) assert.deepEqual(await readTasks(acme, bad, db), { status: "refused", reason: "invalid-request" }, JSON.stringify(bad));
+    assert.deepEqual(await readTasks(acme, {}, { getDb: () => null }), { status: "unavailable" }, "11: unreadable is not empty");
+    assert.deepEqual((await everyPage({}, globex)).map((task) => task.title), ["GLOBEX-SECRET-TASK"], "11: the other organization sees its own");
+
+    /* 2,000 tasks. */
+    await setup.query(`insert into work_items (tenant_id, title, created_at) select $1, 'Task ' || i, now() - i * interval '1 minute' from generate_series(1, 1999) i`, [globex.tenantId]);
+    /* Each with a draft waiting: placing a task must not search every draft for every task. */
+    await setup.query(
+      `with f as (insert into work_artifacts (tenant_id, title, artifact_type, owner_workspace) select tenant_id, id::text, 'operational-plan', 'operations' from work_items where tenant_id = $1 and title like 'Task %' returning id, title),
+            r as (insert into work_artifact_revisions (tenant_id, artifact_id, revision_no, content, content_digest, authored_by_actor_type, authored_by_actor_id) select $1, id, 1, 'x', encode(sha256('x'), 'hex'), 'human', $2 from f)
+       insert into work_evidence_references (tenant_id, work_item_id, work_artifact_id, declared_by, declared_by_type) select $1, title::uuid, id, $2, 'human' from f`,
+      [globex.tenantId, globex.userId],
+    );
+    const began = performance.now();
+    const big = await list({}, globex);
+    const took = Math.round(performance.now() - began);
+    assert.deepEqual([big.total, big.pages, big.tasks.length, big.counts["needs-you"]], [2000, 40, 50, 1999]);
+    assert.ok(took < 2000, `11: a page of 2,000 tasks took ${took} ms`);
+    assert.equal((await everyPage({ sort: "newest" }, globex)).length, 2000);
+    assert.equal((await list({ page: 41 }, globex)).tasks.length, 0);
+    console.log(`11: one page of 2,000 tasks: ${took} ms; of ${tasks11.length} tasks with their records: states ${JSON.stringify((await list()).counts)}`);
 
     /* ═══ WHICH RECORDS — a pure rule ════════════════════════════════════════════════════════════ */
     const k = (i: number, title: string) => ({ ref: `k${i}`, kind: "knowledge" as const, title });
@@ -657,6 +919,10 @@ async function main(): Promise<void> {
     assert.equal(networkCalls, 0);
     finished = true;
     console.log("agent-work-package-1/package-postgres: OK");
+  } catch (error) {
+    /* A run may still be waiting for its held check, and closing would wait for it: say what failed and stop. */
+    console.error(error);
+    process.exit(1);
   } finally {
     await setup.end().catch(() => {});
     await (handle as { dispose?: () => Promise<void> }).dispose?.().catch?.(() => {});

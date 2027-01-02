@@ -486,7 +486,7 @@ function main(): void {
       /* V1-STAGE-2: 'instagram' as a scheduled destination in content_publication_intents' CHECK — an intent, not a provider table. */
       "20261109131304_v1_content_publication_intent.sql",
       /* HEBY-COORDINATOR-1: 'instagram' as where a planned content task goes, in coordination_plan_steps' CHECK. */
-      "20261228110834_heby_coordinator_1.sql",
+      "20261228110834_heby_coordinator_1.sql", /* T2A-RESUME-1 — one table of sealed, temporary drafts. A declared later phase. */ "20270102105742_t2a_resume_1.sql",
     ],
     "only CGO-1's content-destination enum names Instagram — this provider owns no table",
   );

@@ -37,6 +37,7 @@
  */
 import { timingSafeEqual } from "node:crypto";
 import { scanDueObservations } from "@/features/observation-trigger/scan-due-observations.server";
+import { eraseExpiredDrafts } from "@/features/agent-draft-check/held-draft.server";
 import { warnUnsuccessfulScan } from "@/features/cron-scan-warning/warn-unsuccessful-scan";
 
 /** Node runtime: the scan reaches the control-plane database through the released `pg` client. */
@@ -70,6 +71,12 @@ export async function GET(request: Request): Promise<Response> {
      * interactive client to challenge. */
     return new Response("Unauthorized", { status: 401 });
   }
+
+  /*
+   * T2A-RESUME-1 — the deployment's hourly trigger also removes kept drafts whose 24 hours are over. Nothing reads one
+   * past its time, so a failure changes no answer here: the eraser says so in the log, and the next hour tries again.
+   */
+  await eraseExpiredDrafts();
 
   const result = await scanDueObservations();
 

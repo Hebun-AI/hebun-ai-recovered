@@ -32,6 +32,7 @@ import {
 } from "@/features/heby-integration";
 import type { AskUnderSameGrant } from "@/features/agent-draft-check/check-draft.server";
 import type { DraftSafety } from "@/features/agent-draft-check/contracts";
+import type { HeldDraft } from "@/features/agent-draft-check/held-draft.server";
 import type { TaskGrantRef } from "@/features/agent-task-grant/contracts";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import {
@@ -389,9 +390,14 @@ export interface HebyModelAnswerOptions {
    * TASK-OUTPUT-1 — asks what an internal draft MEANS, once, before it is served or stored. Set by the work-artifact
    * preparation seam alone, for a draft written under a task permission; honoured only together with `actionClaimMode`.
    * `ask` sends one request, chosen and gated exactly as this turn's own, under this turn's own permission. The seam returns what the
-   * check said about acts; the response validator decides what follows from it.
+   * check said about acts; the response validator decides what follows from it. "unanswered": the check was due and gave no answer.
    */
-  readonly reviewDraft?: (draft: string, ask: AskUnderSameGrant) => Promise<DraftSafety>;
+  readonly reviewDraft?: (draft: string, ask: AskUnderSameGrant, paid: ModelGenerationResult) => Promise<DraftSafety | "unanswered">;
+  /*
+   * T2A-RESUME-1 — a draft this same request already paid for, kept while its check was open. Honoured only beside `reviewDraft`:
+   * it is asked before the model is, and what it returns is checked exactly like a new draft.
+   */
+  readonly heldDraft?: Pick<HeldDraft, "take">;
   /*
    * RA-PREP-1 — THE DATA-USE PURPOSE, when it is not assistance. Set by a server seam from its
    * capability's declaration (`AGENT_WORK_CAPABILITIES[...].dataUse.purpose`), never by a client: no
@@ -1628,6 +1634,7 @@ export async function answerHebyModelRequest(
       deterministic,
       actionClaims: HEBY_INTENT_DESCRIPTORS[intent].prepares ? options.actionClaimMode : undefined,
       reviewDraft: options.granted ? options.reviewDraft : undefined,
+      heldDraft: options.granted && options.reviewDraft ? options.heldDraft : undefined,
       reviewDisclosure: options.granted
         ? { tenantId: tenant.tenantId, actorUserId: tenant.userId, purpose: disclosure?.purpose ?? "assistance", dataClasses: ["conversation", "work-artifact"], taskGrant: options.granted.ref, ...(options.actingAgent ? { actingAgent: options.actingAgent } : {}) }
         : undefined,
@@ -1736,9 +1743,10 @@ async function produceAnswer(args: {
   readonly deterministic: HebyRuntimeResponse;
   readonly actionClaims: ActionClaimMode | undefined;
   readonly reviewDraft: HebyModelAnswerOptions["reviewDraft"];
+  readonly heldDraft: HebyModelAnswerOptions["heldDraft"];
   readonly reviewDisclosure: ExternalAiDisclosureDeclaration | undefined;
 }): Promise<ProducedAnswer> {
-  const { generate, env, modelRequest, disclosure, projectAuthorizedEvidence, selection, selectAgain, context, authority, resolutions, assembled, deterministic, actionClaims, reviewDraft, reviewDisclosure } = args;
+  const { generate, env, modelRequest, disclosure, projectAuthorizedEvidence, selection, selectAgain, context, authority, resolutions, assembled, deterministic, actionClaims, reviewDraft, heldDraft, reviewDisclosure } = args;
 
   /* P5 BYOK B4 — no transport exists for this turn: nothing is generated, nothing is sent, no fallback. */
   if (selection.byokRefusal) {
@@ -1751,9 +1759,18 @@ async function produceAnswer(args: {
   }
   const credential = anthropicCredentialOf(selection.transport);
 
+  /* T2A-RESUME-1 — the same request may have paid for its draft already. What cannot be read, or not be checked afterwards, is not paid for. */
+  const held = heldDraft && disclosure
+    ? await heldDraft.take({ request: modelRequest, disclosure, ...(credential?.source === "tenant" ? { accountRef: credential.accountRef } : {}) })
+    : null;
+  if (held?.status === "check-not-affordable" || held?.status === "unavailable") {
+    const state = held.status === "unavailable" ? "TRANSPORT_UNAVAILABLE" : "TASK_GRANT_EXHAUSTED";
+    return { response: { ...withNote(deterministic, `Model generation is unavailable (${state}); this answer is deterministic.`), modelFallback: { kind: "unavailable", state } } };
+  }
+
   let outcome;
   try {
-    outcome = await generate(modelRequest, {
+    outcome = held?.status === "held" ? { status: "generated" as const, result: held.result } : await generate(modelRequest, {
       env,
       transport: selection.transport,
       disclosure,
@@ -1795,7 +1812,7 @@ async function produceAnswer(args: {
       const reviewed = await generate(request, { env, transport, disclosure: reviewDisclosure });
       return reviewed.status === "generated" && reviewed.result.stopReason !== "max_tokens" ? reviewed.result.text : null;
     };
-    const draftSafety = mayAskAboutMeaning(validation, candidate) ? await reviewDraft(candidate.body.join("\n"), ask).catch(() => "unknown" as const) : "unknown";
+    const draftSafety = mayAskAboutMeaning(validation, candidate) ? await reviewDraft(candidate.body.join("\n"), ask, outcome.result).catch(() => "unanswered" as const) : "unknown";
     validation = validateResponse(candidate, assembled, authority, { actionClaims, draftSafety });
   }
   if (!validation.valid) {

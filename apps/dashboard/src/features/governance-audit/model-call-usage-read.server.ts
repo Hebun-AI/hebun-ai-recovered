@@ -42,11 +42,13 @@ function allRecordedCalls(tenantId: string | null): SQL {
     from ${auditLog} u
     where u."action" = ${MODEL_CALL_USAGE_RECORDED} and ${scoped("u", tenantId)}
     union all
-    select m."tenant_id", m."correlation_id", m."created_at", m."provider", m."model",
+    /* T2A-RESUME-1 — a kept draft that is checked again answers twice with the one call it cost. */
+    (select distinct on (m."tenant_id", coalesce(m."correlation_id", m."id"::text)) m."tenant_id", m."correlation_id", m."created_at", m."provider", m."model",
       'assistance', 'answered', m."input_tokens"::bigint, m."output_tokens"::bigint, null::bigint, null::bigint, null::bigint
     from "messages" m
     where m."transport" = ${REAL_PROVIDER_TRANSPORT} and ${scoped("m", tenantId)}
       and ${noUsageRow("m", sql`m."correlation_id"`)}
+    order by m."tenant_id", coalesce(m."correlation_id", m."id"::text), m."created_at")
     union all
     select o."tenant_id", o."id"::text, o."created_at", o."provider", o."model",
       'agent-origination', 'answered', o."input_tokens"::bigint, o."output_tokens"::bigint, null::bigint, null::bigint, null::bigint

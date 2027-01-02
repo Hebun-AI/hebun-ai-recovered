@@ -69,6 +69,7 @@
 import { randomUUID } from "node:crypto";
 import { UNCHECKED, type DraftVerdict } from "@/features/agent-draft-check/contracts";
 import { checkDraft, type AskUnderSameGrant } from "@/features/agent-draft-check/check-draft.server";
+import { heldDraftFor, type HeldDraft } from "@/features/agent-draft-check/held-draft.server";
 import { recordDraftCheck } from "@/features/governance-audit/draft-check-audit.server";
 import {
   answerHebyModelRequest,
@@ -76,7 +77,7 @@ import {
   type HebyModelAnswerOptions,
   type HebyModelAnswerResult,
 } from "@/features/heby-answer/model-answer.server";
-import type { AgentIdentityReadDeps } from "@/features/agent-identity/read-durable-agent-identity.server";
+import { readDurableAgentLivenessForShareWithin, type AgentIdentityReadDeps } from "@/features/agent-identity/read-durable-agent-identity.server";
 import { preparationDiagnosisLine } from "./preparation-diagnosis";
 import {
   readEffectiveAgentMandate,
@@ -295,6 +296,8 @@ export type PreparationRefusal =
   | "task-grant-draft-origin"
   /** AGENT-TASK-GRANT-1: the draft's origin could not be read. Never reported as unverified. */
   | "task-grant-unavailable"
+  /** T2A-RESUME-1: the permission has no call left for the check a draft must pass, so no draft was paid for. */
+  | "task-grant-check-not-covered"
   /** CGO-9 preflight. The Director's Claude provider control is off, so no model was invoked. */
   | "model-connectivity-disabled"
   /** CGO-9 preflight. The released validator refused the classification or title; see `problems`. */
@@ -564,6 +567,23 @@ export async function prepareWorkArtifact(
     if (!checks) return;
     await recordDraftCheck({ tenantId: tenant.tenantId, actorUserId: tenant.userId, checkCorrelationId, answered, taskGrant: checks.ref, verdict, outcome, codes, artifact }, { getDb: deps.write?.getDb });
   };
+  /*
+   * T2A-RESUME-1 — from right before the check until the draft is filed or refused, the paid draft is kept sealed. Asking again
+   * for exactly the same thing then checks it instead of paying for another. `facts` is what the request itself does not say.
+   */
+  const held: HeldDraft | null = checks
+    ? heldDraftFor(
+        {
+          tenantId: tenant.tenantId,
+          grant: checks.ref,
+          artifactId: input.artifactId ?? null,
+          facts: [briefInput.artifactType, briefInput.intendedDestination ?? null, input.expectedRevisionNo ?? null, input.reviewBasisDecisionId ?? null, workScope, mandate?.mandateId ?? null, checks.roleMandateId, checks.inputRefs],
+          callsLeft: checks.callsLeft,
+        },
+        { getDb: deps.write?.getDb, env: deps.env },
+      )
+    : null;
+  let checkNotCovered = false;
 
   /* ── INVOCATION: from here on, a refusal may follow a real model call ── */
   const answerFn = deps.answer ?? answerHebyModelRequest;
@@ -615,16 +635,27 @@ export async function prepareWorkArtifact(
       ...(publicContent ? {} : { actionClaimMode: "internal-draft" as const }),
       ...(checks
         ? {
-            reviewDraft: async (draft: string, ask: AskUnderSameGrant) => {
+            heldDraft: {
+              take: async (basis: Parameters<HeldDraft["take"]>[0]) => {
+                const read = await held!.take(basis);
+                checkNotCovered = read.status === "check-not-affordable";
+                return read;
+              },
+            },
+            reviewDraft: async (draft: string, ask: AskUnderSameGrant, paid: Parameters<HeldDraft["keep"]>[0]) => {
               const correlationId = randomUUID();
               const task = typeof input.prompt === "string" ? input.prompt : "";
+              let due = false;
               verdict = await checkDraft({ tenantId: tenant.tenantId, correlationId, task, draft }, async (request) => {
+                due = true;
+                /* Another run of the same work holds the slot, or the permission just ended: this one asks and files nothing. */
+                if ((await held!.keep(paid)) === "refused") return null;
                 checkCorrelationId = correlationId;
                 const reply = await ask(request);
                 answered = reply !== null;
                 return reply;
               });
-              return verdict.safety;
+              return due && verdict.safety === "unknown" ? "unanswered" : verdict.safety;
             },
           }
         : {}),
@@ -638,8 +669,51 @@ export async function prepareWorkArtifact(
   const diagnosis = preparationDiagnosisLine(answer);
   if (diagnosis) (deps.log ?? ((line: string) => console.info(line)))(diagnosis);
 
+  /*
+   * AGENT-REVOCATION-1 — WHAT THIS DRAFT WAS WRITTEN UNDER, asked again inside the filing transaction: the
+   * author's mandate is still the same one and admits the work, and the task's data permission is still the one that let the call
+   * out. The writer itself asks whether the author is still in service. Anything withdrawn while the model was
+   * writing files nothing; the message record of the call stays.
+   */
+  let withdrawn: "agent-mandate-changed-while-preparing" | "task-grant-changed-while-preparing" | "changed-while-preparing" | null = null;
+  const askWithdrawn = async (tx: Parameters<FilingCondition>[0]) => {
+    const now = await readEffectiveAgentMandate(tenant, authorship.authorship.agentId, { ...mandateDeps, getDb: () => tx });
+    if (now.status !== "known" || now.mandate?.mandateId !== mandate?.mandateId || refuseOutsideAgentWorkCapability(PREPARATION_CAPABILITY, now, workScope)) withdrawn = "agent-mandate-changed-while-preparing";
+    else if (grantedTask && !(await grantStillStandsWithin(tx, tenant.tenantId, grantedTask.ref))) withdrawn = "task-grant-changed-while-preparing";
+  };
+  const stillPermitted: FilingCondition = async (tx) => {
+    await askWithdrawn(tx);
+    /* T2A-RESUME-1 — the kept draft is used up by the transaction that files it: one paid draft is filed once. */
+    if (!withdrawn && held && !(await held.useWithin(tx))) withdrawn = "changed-while-preparing";
+    return withdrawn === null;
+  };
+
   const fallback = answer.outcome.response.modelFallback;
-  if (fallback?.kind === "withheld") await recordCheck("withheld", fallback.issueCodes ?? [], null);
+  if (fallback?.kind === "withheld") {
+    await recordCheck("withheld", fallback.issueCodes ?? [], null);
+    /* Kept only while the check is open and the draft may still be used. A draft that failed is gone. */
+    const open = fallback.issueCodes?.includes("check-unanswered") === true;
+    let ended: PreparationRefusal | null = null;
+    if (open) {
+      /* The check is refused when what the draft was written under ended meanwhile: say that, not that a check failed. */
+      try {
+        await (deps.write?.getDb ?? getControlPlaneDb)()?.transaction(async (rawTx) => {
+          const tx = rawTx as unknown as Parameters<FilingCondition>[0];
+          const { agentId, serviceVersion } = authorship.authorship;
+          if ((await readDurableAgentLivenessForShareWithin(tx, tenant.tenantId, agentId, serviceVersion)) !== "in-service") ended = "agent-not-in-service";
+          else {
+            await askWithdrawn(tx);
+            ended = withdrawn;
+          }
+        });
+      } catch {
+        /* Unknown is not ended. What the draft was written from is asked again before it is used. */
+      }
+    }
+    if (!open || ended) await held?.erase();
+    if (ended) return { status: "refused", reason: ended, answer };
+  }
+  if (checkNotCovered) return { status: "refused", reason: "task-grant-check-not-covered", answer };
   /*
    * ONLY MODEL-ORIGIN TEXT BECOMES PREPARED WORK. `origin` is set by the answer flow from what
    * actually happened, never by this module, so this cannot be talked into storing a fallback.
@@ -665,20 +739,6 @@ export async function prepareWorkArtifact(
     await recordCheck("refused", ["model-refused"], null);
     return { status: "refused", reason: "model-refused", answer };
   }
-
-  /*
-   * AGENT-REVOCATION-1 — WHAT THIS DRAFT WAS WRITTEN UNDER, asked again inside the filing transaction: the
-   * author's mandate is still the same one and admits the work, and the task's data permission is still the one that let the call
-   * out. The writer itself asks whether the author is still in service. Anything withdrawn while the model was
-   * writing files nothing; the message record of the call stays.
-   */
-  let withdrawn: "agent-mandate-changed-while-preparing" | "task-grant-changed-while-preparing" | null = null;
-  const stillPermitted: FilingCondition = async (tx) => {
-    const now = await readEffectiveAgentMandate(tenant, authorship.authorship.agentId, { ...mandateDeps, getDb: () => tx });
-    if (now.status !== "known" || now.mandate?.mandateId !== mandate?.mandateId || refuseOutsideAgentWorkCapability(PREPARATION_CAPABILITY, now, workScope)) withdrawn = "agent-mandate-changed-while-preparing";
-    else if (grantedTask && !(await grantStillStandsWithin(tx, tenant.tenantId, grantedTask.ref))) withdrawn = "task-grant-changed-while-preparing";
-    return withdrawn === null;
-  };
 
   const content = answer.outcome.response.body.join("\n");
   const sourceMessageId = answer.persistence.assistantMessageId;
@@ -727,6 +787,8 @@ export async function prepareWorkArtifact(
       );
 
   if (written.status !== "created" && written.status !== "revised") await recordCheck("refused", [withdrawn ?? "not-filed"], null);
+  /* A store that failed leaves the draft for the next attempt; every other refusal ends it. */
+  if (written.status === "invalid" || (written.status === "refused" && written.reason !== "persistence-unavailable")) await held?.erase();
   if (written.status === "refused" && written.reason === "agent-not-in-service") {
     return { status: "refused", reason: "agent-not-in-service", answer };
   }

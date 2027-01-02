@@ -62,6 +62,8 @@ export type ResponseValidationCode =
   | "act-own"
   /** TASK-OUTPUT-1 — the draft may claim an act, and the check that would have said so gave no answer. */
   | "act-unchecked"
+  /** T2A-RESUME-1 — the draft's check was asked and gave no answer, so nobody is shown the draft yet. */
+  | "check-unanswered"
   | "unsupported-evidence"
   | "model-flag-missing"
   | "attribution-on-non-model"
@@ -441,9 +443,10 @@ export function validateResponse(
   /*
    * TASK-OUTPUT-1 — `draftSafety` is what the check of meaning said about an internal draft; honoured in that mode only.
    * "clear" lifts the word rule for everything except an act claimed as Heby's or the agent's own. "claims" refuses
-   * whatever the words are. "unknown" keeps the word rule and refuses any text that may report an act.
+   * whatever the words are. "unknown" keeps the word rule and refuses any text that may report an act. "unanswered" refuses
+   * the draft whatever its words are: it was to be checked, and it was not.
    */
-  options: { readonly actionClaims?: ActionClaimMode; readonly draftSafety?: "clear" | "claims" | "unknown" } = {},
+  options: { readonly actionClaims?: ActionClaimMode; readonly draftSafety?: "clear" | "claims" | "unknown" | "unanswered" } = {},
 ): ResponseValidation {
   const issues: string[] = [];
   const codes: ResponseValidationCode[] = [];
@@ -466,12 +469,13 @@ export function validateResponse(
   const claims = options.actionClaims === "internal-draft" ? [...FORBIDDEN_ACTION_CLAIMS, ...DRAFT_ONLY_ACTION_CLAIMS] : FORBIDDEN_ACTION_CLAIMS;
   const draftSafety = options.actionClaims === "internal-draft" ? options.draftSafety : undefined;
   for (const claim of claims) {
-    if (draftSafety !== "clear" && claimsAnAction(text, claim, options.actionClaims ?? "answer")) {
+    if (draftSafety !== "clear" && draftSafety !== "unanswered" && claimsAnAction(text, claim, options.actionClaims ?? "answer")) {
       fail(`action-claim:${claim}`, `Response claims an action ("${claim}") that did not occur.`);
     }
   }
 
   if (draftSafety !== undefined && claimsAnOwnAct(text)) fail("act-own", "The draft states that its author carried out an act.");
+  if (draftSafety === "unanswered") fail("check-unanswered", "The draft was to be checked before anyone sees it, and the check gave no answer.");
   if (draftSafety === "claims") fail("act-claimed", "The draft states that an act happened, and nothing shows that it did.");
   if (draftSafety === "unknown" && codes.length === 0 && mayReportAnAct(response.body.join(". "))) fail("act-unchecked", "The draft may state that an act happened, and that could not be checked.");
 

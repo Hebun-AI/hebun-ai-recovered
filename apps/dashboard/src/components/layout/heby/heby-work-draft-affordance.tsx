@@ -126,6 +126,10 @@ export function describeRecommendation(read: Extract<WorkDraftChoices, { status:
 export const WITHHELD_WORDING =
   "No draft was written. The model answered, but Hebun's response checks withheld the answer, so nothing was filed. Which check withheld it is not recorded; rewording the instruction may help.";
 
+/** T2A-RESUME-1 — the draft exists, sealed, and nobody has read it. */
+export const UNCHECKED_WORDING =
+  "The agent wrote a draft, but Hebun's check of it gave no answer, so nobody is shown it and nothing was filed. Hebun keeps it encrypted for at most 24 hours when it can. Ask again with the same words: if nothing it was written from has changed, only the check is paid for, not a new draft.";
+
 /**
  * AOR-1a — which check withheld the answer, by class. Built only from the validator's closed codes: an
  * action verb is a literal from its fixed list, never a word from the reply, and the reply is never shown.
@@ -133,6 +137,7 @@ export const WITHHELD_WORDING =
 export function describeWithheld(fallback: Extract<HebyModelFallback, { kind: "withheld" }>): string {
   const codes = fallback.issueCodes ?? [];
   if (codes.length === 0) return WITHHELD_WORDING;
+  if (codes.includes("check-unanswered")) return UNCHECKED_WORDING;
   const verbs = codes.flatMap((code) => (code.startsWith("action-claim:") ? [code.slice("action-claim:".length)] : []));
   const reasons = [
     ...(verbs.length > 0 ? [`it described an act as having happened (${verbs.map((v) => `“${v}”`).join(", ")})`] : []),

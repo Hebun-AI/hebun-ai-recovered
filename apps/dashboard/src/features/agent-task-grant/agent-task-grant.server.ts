@@ -62,6 +62,7 @@ import {
   type TaskGrantWithdrawResult,
   type TaskGrantWriteResult,
 } from "./contracts";
+import { eraseDraftsOfPermissionWithin } from "@/features/agent-draft-check/held-draft.server";
 import { readDraftOrigin } from "./draft-origin.server";
 import { readLatestTaskGrant, readLatestTaskGrantsOfWork } from "./read-task-grant.server";
 
@@ -201,6 +202,8 @@ export interface GrantedTask {
   readonly roleMandateId: string | null;
   /** What the grant names; a draft under revision may rest on nothing else. */
   readonly inputRefs: readonly string[];
+  /** As read before this run. The gate counts again, under its lock, before each call. */
+  readonly callsLeft: number;
   readonly resolutions: readonly SourceResolution[];
   /** The granted Knowledge as it is recorded with the draft, so its reviewer sees what the agent was given. */
   readonly knowledgeEvidence?: RetrievalEvidenceSet;
@@ -236,7 +239,7 @@ export async function resolveGrantedTask(
     if (!inputs) return refuse("task-grant-input-not-sendable");
     return {
       status: "granted",
-      task: { ref: { grantId: grant.grantId, workItemId, agentId }, roleMandateId: grant.roleMandateId, inputRefs: grant.inputRefs, ...inputs },
+      task: { ref: { grantId: grant.grantId, workItemId, agentId }, roleMandateId: grant.roleMandateId, inputRefs: grant.inputRefs, callsLeft: grant.maxCalls - used.calls, ...inputs },
     };
   } catch {
     return refuse("task-grant-unavailable");
@@ -562,6 +565,8 @@ async function writeRevision(
         updatedBy: person.userId,
         updatedByType: "human",
       });
+      /* T2A-RESUME-1 — a draft kept for its check was written under the permission that just ended. */
+      await eraseDraftsOfPermissionWithin(tx, person.tenantId, workItemId, agentId);
 
       await recordGovernanceEventWithin(
         tx,
