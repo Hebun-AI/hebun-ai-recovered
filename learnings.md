@@ -4689,3 +4689,5 @@ birincil ağaç artık bilgi kaybı riski olmadan Phase B2'de uzlaştırılabili
 - 2027-01-02 · EXPERIENCE-2-T1A: Test dosyası yeşil olabilir ama CI onu hiç toplamamış olabilir. Yeni test eklenince toplam sayının beklendiği kadar arttığına bakılır; `.tsx` uzantısı koşucunun dışında kalmıştı.
 - 2027-01-02 · EXPERIENCE-2-T2A: Sıraya girmeden önce okunan izin geçmişin iznidir. İzin, çağrıyı kabul eden işlemin içinde son soru olarak yeniden okunmalı ve kilit beklemesinin sınırı olmalı.
 - 2027-01-02 · EXPERIENCE-2-T2A: Eşzamanlılık testi yeşil olsa da kaybedenin neden kaybettiğini söylemeli. Burada ikinci isteği günlük sınır değil, test düzeneğinin tükettiği bağlantı havuzu reddediyordu.
+- 2027-01-02 · EXPERIENCE-2-T2A: Geçici saklanan veri, neyden üretildiyse ona kilitlenmeli. Koşulların özeti şifrenin parçası olunca "değişti mi?" kontrolünü unutmak mümkün olmuyor; değişen kayıt açılmıyor.
+- 2027-01-02 · EXPERIENCE-2-T2A: Geri dönüş planı yazılmaz, denenir. Canlıdaki kod yeni tablolu veritabanında koşturuldu; prova, eski kodun süresi dolan kayıtları silmeyeceğini de gösterdi.

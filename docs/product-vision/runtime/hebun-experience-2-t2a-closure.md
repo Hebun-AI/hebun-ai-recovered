@@ -1,7 +1,7 @@
-# EXPERIENCE-2-T2A (first part): a stuck plan step, and permissions read at the last moment
+# EXPERIENCE-2-T2A: a stuck plan step, last-moment permissions, a paid draft that waits for its check, one read for Tasks
 
-Base: `15a24640` (production). Branch: `feat/experience-2-t2a`, local, not released. Server work only: no screen, no
-schema and no new permission.
+Base: `15a24640` (production). Branch: `feat/experience-2-t2a`, local, not released. Server work: no new screen and no
+new permission. One new table; its release and rollback are in `hebun-experience-2-t2a-release-plan.md`.
 
 ## What changed
 
@@ -9,11 +9,33 @@ schema and no new permission.
 |---|---|---|
 | AR1-PLAN-STEP-1 | A plan step whose approval could no longer be used stayed taken for good | It may be proposed again once that approval is dead; the old approval stays dead and one step is never done twice |
 | AR1-LAST-MOMENT-1 | The schedule's authorization and the organization's data-use authorization were read before the call queued for admission | Both are read again as the last question inside the transaction that admits the call. Withdrawn or replaced meanwhile: nothing is sent, nothing is charged |
+| T2A-RESUME-1 | A paid draft lived in memory until its check answered. A stop in between lost it and asking again paid for a new one | It is kept sealed, at most 24 hours, from right before the check until it is filed or refused. Asking again for exactly the same thing checks it and pays only for the check |
+| T2A-RESUME-1 | A draft whose check gave no answer was shown with the note "not checked" | It is shown to nobody and not filed |
+| T2A-RESUME-1 | A permission of one call wrote a draft that could not be checked | It is refused before anything is paid; the form starts at two calls |
+| Tasks read | The screen's parts would have come from several reads | One statement returns task, plan step, permission, draft and last failure, filtered, ordered and paged by 50 in the database |
 | AR1-LAST-MOMENT-1 | An admission could wait for its lock without end | It waits at most five seconds for a lock, then refuses |
 
 The data-use check sits in the one function every Claude call passes through, so questions, drafts, research and weekly
 tasks all have it. A replaced authorization also stops the call, even when it allows the same: the record of the call
 would name the old one.
+
+## The kept draft
+
+- **Who reads it.** One function, to check it. No screen, source, memory, publication or other agent names the table.
+- **Sealed per organization.** AES-256-GCM with a key derived for the organization. The organization, the row and a digest
+  of everything the draft was written from are part of the seal. Changed task, words, record, role, permission, data-use
+  decision, model or setting: it does not open, is deleted, and a new draft is paid for.
+- **Once.** It is deleted in the transaction that files it. A run that was cut off and answers late finds nothing and files nothing.
+- **Deleted** when its check finds a claimed act, when the permission changes or ends (same transaction), when it does not
+  fit any more, and when 24 hours are over. Trying again does not extend the time.
+- The hourly observation trigger deletes what expired. No new schedule and no new secret.
+
+## The Tasks read
+
+Seven states, in the order a person needs them: needs you, failed, started, not started, stopped, done, closed. For all 46
+tasks of the package suite the state agrees with the released rule of the card and the plan. Refused for a person who may
+not decide about agents' work, as the card and the plan are. `started` says that a permission is in force, not that a
+call is running. No screen uses it yet; that is T2b.
 
 ## Found on the way
 
@@ -24,24 +46,28 @@ daily limit. The doubles now use the held connection, as production does, and th
 ## Limits
 
 - T2A-SWITCH-1: the organization-independent Claude on/off control is still read once, before the admission.
-- T2A-RESUME-1: an agent's draft is stored only after its check call ends. If the server stops in between, a paid draft is
-  lost and continuing pays again. This is the next item of T2a.
-- The single read of a task for the new Tasks screen is not started.
-- AR1-PLAN-STEP-1 and AR1-LAST-MOMENT-1 stay DEFERRED in the risk index until this branch is released.
+- Deletion at 24 hours is up to an hour late, and a database backup taken meanwhile holds the sealed text as long as the
+  backup lives. It is not readable from the database alone.
+- A draft with contact details or a secret may not be sent to the check. As before, it follows the word rule and is shown
+  with the note "not checked".
+- A permission that runs out between the draft and its check loses the draft: it is deleted, unseen.
+- Right after an interrupted run the same request can be made again only when the database has ended the old session.
+- The Tasks read places every task of the organization before it cuts a page: about 0.1 s for 2,000 tasks with drafts.
+- T2A-RESUME-1, AR1-PLAN-STEP-1 and AR1-LAST-MOMENT-1 stay DEFERRED in the risk index until this branch is released.
 
 ## Closure Contract (v1)
 
 - Phase: EXPERIENCE-2-T2A
 - Owner: `apps/dashboard/src/features/heby-model/heby-model-generation.server.ts`
-- Reached state: IMPLEMENTED
-- Implementation commit: a462cbd3, THIS COMMIT
-- Verification level: V3 — permission and execution boundary; the full suite is PENDING and is required before release
-- Verification evidence: AR1-PLAN-STEP-1: 67 affected suites and 9 mutation suites pass. AR1-LAST-MOMENT-1: the 123 suites that name a changed module or its callers pass, tsc 0, eslint 0 errors; each new guarantee was removed in an isolated copy and its test failed for the stated reason (R39 to R42), and the mutation suites that change the same files pass. Full suite not run
-- Test environment: local macOS, Node 24, a throwaway PostgreSQL 18 cluster; no provider call and no production access
+- Reached state: VERIFIED
+- Implementation commit: a462cbd3, d0f48453, 38bcaa7b, 78fb6c67, 442656e7, 3c3a6a4c, 4d706cbf
+- Verification level: V3 — schema, permission and execution boundary. The full suite was run because the change adds a table, a second reader of sealed data and a new refusal on the path of every agent draft
+- Verification evidence: full suite on 3c3a6a4c, each source-changing suite in a clone of its own: 1,218 of 1,223 files passed. The five others: one race proof stopped at an earlier assertion than it named, and one list held a surplus entry, both corrected in 4d706cbf; two backup suites found pg_dump 14 on the path and passed with 18; one needs a database on a fixed port, is excluded in CI, and passed against an empty migrated one. Each of the five passed when run again. An earlier partial run had shown lists of readers, decryptors and callers that did not name the new files; each entry was added with its reason. 12 new guarantees were removed one at a time and each test failed for its own reason. Rollback rehearsal: the live code passes its package, permission and plan suites on a database that has the new table. tsc 0, eslint 0 errors, production build 0 with a 4 GB heap (the 2.2 GB default of an 8 GB machine is too small for the type check; the live code needs the same)
+- Test environment: local macOS, Node 24, throwaway PostgreSQL 18 clusters, the full run with the locale CI uses; no provider call and no production access
 - Deployment evidence: N/A — not deployed
 - Production acceptance evidence: N/A — not released
 - Deferred risks: T2A-SWITCH-1 (DEFERRED); T2A-RESUME-1 (DEFERRED)
-- Director approvals: 2027-01-02, development on a separate branch; no release approval
+- Director approvals: 2027-01-02, development on a separate branch; 2027-01-02, temporary retention of a paid, unchecked draft for 24 hours under the stated conditions; no approval of the production migration or of a release
 
 ## Weekly three questions
 
