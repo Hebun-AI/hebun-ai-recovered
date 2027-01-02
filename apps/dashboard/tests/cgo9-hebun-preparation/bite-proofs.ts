@@ -87,8 +87,8 @@ const MUTATIONS: readonly Mutation[] = [
         replace: "  const authorMandate = authorship.status === \"resolved\" ? await readEffectiveAgentMandate(tenant, authorship.authorship.agentId, mandateDeps) : ({ status: \"known\", mandate: null } as const);\n  const ceilingRefusal = authorship.status === \"resolved\" ? refuseOutsideAgentWorkCapability(PREPARATION_CAPABILITY, authorMandate, workScope) : null;",
       },
       {
-        find: "  let withdrawn: \"agent-mandate-changed-while-preparing\" | \"task-grant-changed-while-preparing\" | null = null;",
-        replace: "  if (authorship.status === \"refused\") {\n    return { status: \"refused\", reason: authorship.reason, answer };\n  }\n  let withdrawn: \"agent-mandate-changed-while-preparing\" | \"task-grant-changed-while-preparing\" | null = null;",
+        find: "  let withdrawn: \"agent-mandate-changed-while-preparing\" | \"task-grant-changed-while-preparing\" | \"changed-while-preparing\" | null = null;",
+        replace: "  if (authorship.status === \"refused\") {\n    return { status: \"refused\", reason: authorship.reason, answer };\n  }\n  let withdrawn: \"agent-mandate-changed-while-preparing\" | \"task-grant-changed-while-preparing\" | \"changed-while-preparing\" | null = null;",
       },
     ],
     because: "PREFLIGHT REFUSAL CARRIES NO ANSWER \u2014 no durable agent",
@@ -109,8 +109,8 @@ const MUTATIONS: readonly Mutation[] = [
         replace: "  const authorMandate = authorship.status === \"resolved\" ? await readEffectiveAgentMandate(tenant, authorship.authorship.agentId, mandateDeps) : ({ status: \"known\", mandate: null } as const);\n  const ceilingRefusal = authorship.status === \"resolved\" ? refuseOutsideAgentWorkCapability(PREPARATION_CAPABILITY, authorMandate, workScope) : null;",
       },
       {
-        find: "  let withdrawn: \"agent-mandate-changed-while-preparing\" | \"task-grant-changed-while-preparing\" | null = null;",
-        replace: "  if (authorship.status === \"refused\") {\n    return { status: \"refused\", reason: authorship.reason, answer };\n  }\n  let withdrawn: \"agent-mandate-changed-while-preparing\" | \"task-grant-changed-while-preparing\" | null = null;",
+        find: "  let withdrawn: \"agent-mandate-changed-while-preparing\" | \"task-grant-changed-while-preparing\" | \"changed-while-preparing\" | null = null;",
+        replace: "  if (authorship.status === \"refused\") {\n    return { status: \"refused\", reason: authorship.reason, answer };\n  }\n  let withdrawn: \"agent-mandate-changed-while-preparing\" | \"task-grant-changed-while-preparing\" | \"changed-while-preparing\" | null = null;",
       },
     ],
     because: "NO DURABLE AGENT, NO MODEL INVOCATION",

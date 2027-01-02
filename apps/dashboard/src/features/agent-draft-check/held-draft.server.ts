@@ -85,9 +85,12 @@ export async function eraseExpiredDrafts(deps: { readonly getDb?: () => ControlP
     const db = (deps.getDb ?? getControlPlaneDb)()!;
     return (await db.delete(uncheckedAgentDrafts).where(lte(uncheckedAgentDrafts.expiresAt, sql`now()`)).returning({ id: uncheckedAgentDrafts.id })).length;
   } catch {
-    console.warn(JSON.stringify({ event: "expired-drafts-not-erased" }));
     return null;
   }
+}
+
+export function warnDraftsNotErased(): void {
+  console.warn(JSON.stringify({ event: "expired-drafts-not-erased" }));
 }
 
 /** A permission that changed takes every draft written under it along, in the transaction that records the change. */

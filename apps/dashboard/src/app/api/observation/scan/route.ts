@@ -37,7 +37,7 @@
  */
 import { timingSafeEqual } from "node:crypto";
 import { scanDueObservations } from "@/features/observation-trigger/scan-due-observations.server";
-import { eraseExpiredDrafts } from "@/features/agent-draft-check/held-draft.server";
+import { eraseExpiredDrafts, warnDraftsNotErased } from "@/features/agent-draft-check/held-draft.server";
 import { warnUnsuccessfulScan } from "@/features/cron-scan-warning/warn-unsuccessful-scan";
 
 /** Node runtime: the scan reaches the control-plane database through the released `pg` client. */
@@ -74,9 +74,9 @@ export async function GET(request: Request): Promise<Response> {
 
   /*
    * T2A-RESUME-1 — the deployment's hourly trigger also removes kept drafts whose 24 hours are over. Nothing reads one
-   * past its time, so a failure changes no answer here: the eraser says so in the log, and the next hour tries again.
+   * past its time, so a failure changes no answer here: the next hour tries again. When the database itself is away, the scan's own line says so.
    */
-  await eraseExpiredDrafts();
+  const erased = await eraseExpiredDrafts();
 
   const result = await scanDueObservations();
 
@@ -91,6 +91,7 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   const { considered, outcomes } = result;
+  if (erased === null) warnDraftsNotErased();
   warnUnsuccessfulScan("observation", { status: "scanned", considered, outcomes });
 
   /*

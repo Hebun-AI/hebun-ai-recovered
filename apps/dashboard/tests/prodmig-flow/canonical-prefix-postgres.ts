@@ -355,7 +355,9 @@ async function aTargetOneBehindAppliesOnlyTheLast(): Promise<void> {
              exist before migrating, so the probe follows `agent_task_data_grants`, the table only THIS release adds. */
           /* HEBY-COORDINATOR-1 is the pending migration now and CREATES TABLES: `agent_task_data_grants` would already exist
              before migrating, so the probe follows `coordination_plans`, the table only THIS release adds. */
-          `select count(*)::text as n from information_schema.tables where table_name = 'coordination_plans'`,
+          /* T2A-RESUME-1 is the pending migration now and CREATES A TABLE: `coordination_plans` would already exist before
+             migrating, so the probe follows `unchecked_agent_drafts`, the table only THIS release adds. */
+          `select count(*)::text as n from information_schema.tables where table_name = 'unchecked_agent_drafts'`,
         );
         return r.rows[0]!.n;
       };

@@ -14,6 +14,8 @@ const ROOT = process.cwd();
 const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
 const F = "src/features";
 const GRANT = "tests/agent-task-grant-1/grant-egress-postgres.ts";
+/* T2A-RESUME-1: a withdrawal while the draft is written is now refused before the check, so the last question is measured where it also uses up the kept draft. */
+const PACKAGE = "tests/agent-work-package-1/package-postgres.ts";
 const WEEKLY = "tests/p5-5-scheduled-agent-task/scheduled-agent-task-postgres.ts";
 const DAILY = "tests/p6-4-scheduled-research/scheduled-research-postgres.ts";
 const RESEARCH = "tests/ra-prep-1/research-preparation-postgres.ts";
@@ -136,8 +138,8 @@ proof(
   "R12 the condition is not asked where the draft is written",
   WRITER,
   [[`filingCondition && ((tx) => filingCondition(tx))`, `undefined`]],
-  "13: what was already sent is answered, and files nothing",
-  GRANT,
+  "10: filed once",
+  PACKAGE,
 );
 proof(
   "R13 a research call forgets its agent",

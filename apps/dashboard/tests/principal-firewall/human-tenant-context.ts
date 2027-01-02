@@ -350,6 +350,7 @@ function main(): void {
       "src/db/schema/standing-research-authorization.ts",
       /* P5-4 — the plan's agent limit counts this tenant's agents not retired. A scoping predicate in a count, not a grant. */
       "src/features/tenant-entitlements/agent-limit.server.ts",
+      "src/db/schema/unchecked-agent-draft.ts", /* T2A-RESUME-1 — composite FK to agents (tenant_id, id). A table definition, not a reader. */
     ].sort(),
     "`agents.tenant_id` is a tenant SCOPE in nine readers (AP-2 adds the placement read and write, L-2b the suspension writer) and a composite-key target in five table definitions, and the P4 admin count key — a grant in none of them",
   );
