@@ -49,7 +49,7 @@ function collectTests(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) return collectTests(path);
-    if (!entry.isFile() || !entry.name.endsWith(".ts")) return [];
+    if (!entry.isFile() || !/\.tsx?$/.test(entry.name)) return [];
     if (path.includes(`${join("tests", "helpers")}${process.platform === "win32" ? "\\" : "/"}`)) return [];
     return [path];
   });

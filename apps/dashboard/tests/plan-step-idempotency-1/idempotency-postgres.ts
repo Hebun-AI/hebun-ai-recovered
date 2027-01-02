@@ -25,6 +25,7 @@ import { resolveAgentProposer } from "../../src/features/action-authorization/ag
 import { originateAgentAction } from "../../src/features/agent-origination/originate-action.server";
 import { proposeAgentOriginatedRecordWorkAction } from "../../src/features/heby-action-inlet/record-work-proposal.server";
 import { approveActionRequest, rejectActionRequest } from "../../src/features/action-authorization/decide-action-request.server";
+import { revokeActionPermit } from "../../src/features/action-authorization/revoke-action-permit.server";
 import { recordWork } from "../../src/features/organizational-work/write-work.server";
 import { allFollowUpSourcesInService } from "../../src/features/organizational-work/follow-up-source-work.server";
 import { readOpenPlanStepRequest } from "../../src/features/action-authorization/record-action-request.server";
@@ -97,7 +98,7 @@ async function main(): Promise<void> {
       assert.equal(r.status, "recorded", JSON.stringify(r));
       return r.status === "recorded" ? r.workItem.workItemId : "";
     };
-    return { org, ctx, work };
+    return { org, ctx, work, agentId };
   };
 
   /* The fake model: one record-work selection per call; calls are counted. */
@@ -255,6 +256,62 @@ async function main(): Promise<void> {
     const digestLoser = digestRace.find((r) => r.status !== "proposed");
     assert.equal(digestLoser?.status === "refused" ? digestLoser.reason : "", "already-pending", `I13 ${JSON.stringify(digestLoser)}`);
 
+    /* ═══ I14. AR1-PLAN-STEP-1: an approval whose permission can never be used again frees its step; a used or
+     * just-expired one does not. The old request stays approved and only lets go of the step. ═══ */
+    const approvedStep = async (n: number) => {
+      const again = () => originate(acme, bind(acme.ctx, ref(n), 1, [S1, S2]));
+      const filed = await again();
+      assert.equal(filed.status, "proposed", `I14 ${JSON.stringify(filed)}`);
+      const requestId = requestIdOf(filed);
+      assert.equal((await approveActionRequest(acme.ctx, { requestId, justification: DECIDE }, deps)).status, "authorized");
+      const permitId = (await setup.query<{ id: string }>(`select id from action_permits where action_request_id = $1`, [requestId])).rows[0]!.id;
+      return { again, requestId, permitId };
+    };
+    const held = async (s: { again: () => ReturnType<typeof originate> }, why: string) => {
+      const [c, r] = [calls, await requests()];
+      const result = await s.again();
+      assert.equal(result.status === "refused" ? result.reason : result.status, "plan-step-already-proposed", why);
+      assert.equal(calls, c, `${why}: no model call`);
+      assert.equal(await requests(), r, `${why}: nothing written`);
+    };
+    const freed = async (s: { again: () => ReturnType<typeof originate>; requestId: string }, n: number, why: string) => {
+      const race = await Promise.all([s.again(), s.again()]);
+      assert.equal(race.filter((r) => r.status === "proposed").length, 1, `${why}: one new proposal, also in a race ${JSON.stringify(race)}`);
+      assert.equal(await stepRefOf(s.requestId), null, `${why}: the old request let go of the step`);
+      assert.equal(await stepRefOf(requestIdOf(race.find((r) => r.status === "proposed")!)), `${ref(n)}#1`, `${why}: the new one holds it`);
+      const old = (await setup.query<{ status: string }>(`select status from heby_action_requests where id = $1`, [s.requestId])).rows[0]!;
+      assert.equal(old.status, "approved", `${why}: the recorded decision is unchanged`);
+      await held(s, `${why}: the new proposal holds the step`);
+    };
+    const age = (permitId: string, expired: string) =>
+      setup.query(`update action_permits set issued_at = now() - interval '1 hour', expires_at = now() - $2::interval where id = $1`, [permitId, expired]);
+
+    /* So that a permit dated back below is still younger than the mandate it was given under. */
+    await setup.query(`update agent_mandates set created_at = created_at - interval '2 hours'`);
+
+    const revokedStep = await approvedStep(0x20);
+    await held(revokedStep, "I14 a live permit");
+    assert.equal(
+      (await revokeActionPermit(acme.ctx, { permitId: revokedStep.permitId, justification: DECIDE, revocationReason: "No longer wanted." }, deps)).status,
+      "revoked",
+    );
+    await freed(revokedStep, 0x20, "I14 revoked");
+
+    const expiredStep = await approvedStep(0x21);
+    await age(expiredStep.permitId, "1 minute");
+    await held(expiredStep, "I14 expired a minute ago: a spend that began in time may still be finishing");
+    await age(expiredStep.permitId, "6 minutes");
+    await freed(expiredStep, 0x21, "I14 expired");
+
+    const usedStep = await approvedStep(0x22);
+    await age(usedStep.permitId, "6 minutes");
+    await setup.query(`update action_permits set status = 'consumed', consumed_at = now() - interval '10 minutes', handoff_id = gen_random_uuid() where id = $1`, [usedStep.permitId]);
+    await held(usedStep, "I14 a used permit");
+
+    const outlivedStep = await approvedStep(0x23);
+    await seedAgentMandate(setup, acme.org, acme.agentId, deps, { tag: "psi1-acme2", proposalScope: ["record-work"], observedMandateRevision: 1 });
+    await freed(outlivedStep, 0x23, "I14 approved under an earlier mandate");
+
     /* ═══ I12. Without the column (code ahead of migration 80): refused, no model call, nothing written. ═══ */
     await setup.query(`alter table heby_action_requests drop column plan_step_ref`);
     const [c12, r12] = [calls, await requests()];
@@ -266,7 +323,7 @@ async function main(): Promise<void> {
     assert.notEqual(unlinkedOld.status, "proposed", "I12 any proposal fails closed on an old schema");
     assert.equal(await requests(), r12, "I12 still nothing written");
 
-    console.log("PASS plan-step-idempotency-1: I1–I13");
+    console.log("PASS plan-step-idempotency-1: I1–I14");
   } finally {
     await setup.end().catch(() => {});
     await (handle as { dispose?: () => Promise<void> }).dispose?.().catch?.(() => {});

@@ -188,8 +188,14 @@ function main(): void {
       .filter((f) => codeOf(read(`src/features/action-authorization/${f}`)).includes("update(hebyActionRequests)"));
     assert.deepEqual(
       mutators.sort(),
-      ["decide-action-request.server.ts", "declare-action-purpose.server.ts"],
-      "the set of UPDATE writers on the proposal table is unchanged by this phase",
+      ["decide-action-request.server.ts", "declare-action-purpose.server.ts", "record-action-request.server.ts"],
+      "the UPDATE writers on the proposal table are exactly these",
+    );
+    /* AR1-PLAN-STEP-1: the request writer updates one column, the plan step of an approval nobody can use. */
+    assert.deepEqual(
+      codeOf(read("src/features/action-authorization/record-action-request.server.ts")).match(/update\(hebyActionRequests\)\.set\([^)]*\)/g),
+      ["update(hebyActionRequests).set({ planStepRef: null })"],
+      "the request writer only ever clears the plan step",
     );
     for (const file of [DECIDE, DECLARE_PURPOSE]) {
       assert.ok(

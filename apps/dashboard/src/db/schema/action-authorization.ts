@@ -204,8 +204,8 @@ export const hebyActionRequests = pgTable(
      *
      * ── WRITTEN ONCE, AT FILING ────────────────────────────────────────────
      *
-     * It states the rationale AS FILED. The two UPDATE writers on this table set decision columns
-     * and purpose columns and touch nothing else, so this value is immutable by construction rather
+     * It states the rationale AS FILED. The UPDATE writers on this table set decision columns,
+     * purpose columns or the plan step and touch nothing else, so this value is immutable by construction rather
      * than by policy. No later-rationale seam exists, and a firewall asserts the absence.
      */
     proposalRationale: text("proposal_rationale"),
@@ -213,7 +213,8 @@ export const hebyActionRequests = pgTable(
     /*
      * PLAN-STEP-IDEMPOTENCY-1 — WHICH AI PLAN STEP THIS PROPOSAL FOLLOWS UP, as `<planRef>#<step>`.
      *
-     * Written once, at filing, by the request writer and only from a plan binding the server
+     * Written at filing, and cleared only when the approval can no longer be used and the same step is
+     * proposed again (AR1-PLAN-STEP-1). Always by the request writer and only from a plan binding the server
      * verified (signature, tenant, user, session, expiry). Never from the client and never from the
      * model. Only the agent entry point can supply it: the human writer has no such parameter, and no
      * CHECK names the proposer column (A1a keeps that column open). It is outside the canonical
@@ -321,7 +322,8 @@ export const hebyActionRequests = pgTable(
      * PLAN-STEP-IDEMPOTENCY-1 — ONE OPEN PROPOSAL PER AI PLAN STEP PER TENANT. The digest invariant
      * above cannot see a repeat of the same step, because the agent writes the title and the title
      * is in the digest. `pending` and `approved` hold the slot; a rejected or withdrawn proposal
-     * frees it. Request status only — it says nothing about whether a permit is live or spent.
+     * frees it. The index sees status only; the request writer clears the step of an approval whose
+     * permit died unspent before it files the next one.
      */
     uniqueIndex("heby_action_requests_open_plan_step_uq")
       .on(t.tenantId, t.planStepRef)

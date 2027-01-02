@@ -25,13 +25,14 @@
  *
  * Server-only.
  */
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, not, sql } from "drizzle-orm";
 import { type ControlPlaneDatabase } from "@/db/client.server";
-import { hebyActionRequests } from "@/db/schema/action-authorization";
+import { actionPermits, hebyActionRequests } from "@/db/schema/action-authorization";
 import { hebyActionRequestSourceWorkItems } from "@/db/schema/follow-up-source-work";
 import { allFollowUpSourcesInService } from "@/features/organizational-work/follow-up-source-work.server";
 import { AGENT_ORIGINABLE_REGISTRY_KIND } from "@/features/agent-origination/contracts";
 import { readDurableAgentLivenessForShareWithin } from "@/features/agent-identity/read-durable-agent-identity.server";
+import { permitOutlivedAgent } from "@/features/agent-identity/agent-prior-authority.server";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import { resolveGovernanceDbOrNull } from "@/features/governance-decision/persistence.server";
 import type { HebyActionKind, HebyPreparedAction } from "@/features/heby-actions/contracts";
@@ -344,6 +345,7 @@ async function insertActionRequest(
       )
       .limit(1);
     if (existing.length > 0) return refused("already-pending");
+    if (planStepRef !== undefined) await releaseDeadPlanStepWithin(handle as ControlPlaneDatabase, tenantId, planStepRef);
     /* A pre-check again; `heby_action_requests_open_plan_step_uq` is the invariant, caught below. */
     if (planStepRef !== undefined && (await openPlanStepRequestIn(handle, tenantId, planStepRef))) {
       return refused("plan-step-already-proposed");
@@ -614,7 +616,39 @@ function violatedConstraint(error: unknown): string | null {
   return null;
 }
 
-/** Whether an OPEN (pending or approved) request of this tenant already follows up this plan step. */
+/**
+ * AR1-PLAN-STEP-1 — an approval nobody can use any more: its one permit was never spent, and was withdrawn, ran
+ * out, or was given before its agent was stopped or given another mandate. A spent permit is never dead here: the
+ * act may have happened. Five minutes past expiry, not zero: a spend reads the clock when its transaction begins,
+ * so one that began in time may still be committing.
+ */
+const DEAD_APPROVAL = sql<boolean>`(${hebyActionRequests.status} = 'approved' and exists (
+  select 1 from action_permits p
+  where p.tenant_id = ${hebyActionRequests.tenantId} and p.action_request_id = ${hebyActionRequests.id} and p.consumed_at is null
+    and (p.status = 'revoked' or p.expires_at < now() - interval '5 minutes'
+      or (${hebyActionRequests.proposedByActorType} = 'agent'
+        and ${permitOutlivedAgent(hebyActionRequests.tenantId, hebyActionRequests.proposedByActorId, sql`p.issued_at`)}))))`;
+
+/**
+ * Let a dead approval go of its plan step, inside the transaction that files the next proposal for it. The permit
+ * is locked first, so a spend in flight is waited for and then seen. The decision, the permit and the request's
+ * status stay as recorded; only the slot this column exists for is given up.
+ */
+async function releaseDeadPlanStepWithin(tx: ControlPlaneDatabase, tenantId: string, planStepRef: string): Promise<void> {
+  const holder = and(
+    eq(hebyActionRequests.tenantId, tenantId),
+    eq(hebyActionRequests.planStepRef, planStepRef),
+    eq(hebyActionRequests.status, "approved"),
+  );
+  await tx
+    .select({ id: actionPermits.id })
+    .from(actionPermits)
+    .where(and(eq(actionPermits.tenantId, tenantId), inArray(actionPermits.actionRequestId, tx.select({ id: hebyActionRequests.id }).from(hebyActionRequests).where(holder))))
+    .for("update");
+  await tx.update(hebyActionRequests).set({ planStepRef: null }).where(and(holder, DEAD_APPROVAL));
+}
+
+/** Whether an OPEN request of this tenant — pending, or approved and not dead — already follows up this plan step. */
 async function openPlanStepRequestIn(
   handle: Pick<ControlPlaneDatabase, "select">,
   tenantId: string,
@@ -628,6 +662,7 @@ async function openPlanStepRequestIn(
         eq(hebyActionRequests.tenantId, tenantId),
         eq(hebyActionRequests.planStepRef, planStepRef),
         inArray(hebyActionRequests.status, ["pending", "approved"]),
+        not(DEAD_APPROVAL),
       ),
     )
     .limit(1);

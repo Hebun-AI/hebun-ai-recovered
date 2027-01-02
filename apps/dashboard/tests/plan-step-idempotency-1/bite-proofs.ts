@@ -87,7 +87,10 @@ function main(): void {
     "",
     "I12",
   );
-  console.log("PASS plan-step-idempotency-1 bite-proofs: B1–B5");
+  proof("B6 a dead approval keeps its step", WRITER, "await tx.update(hebyActionRequests).set({ planStepRef: null }).where(and(holder, DEAD_APPROVAL));", "", "I14 revoked");
+  proof("B7 a used permit frees the step", WRITER, " and p.consumed_at is null", "", "I14 a used permit");
+  proof("B8 no wait after expiry", WRITER, "now() - interval '5 minutes'", "now()", "I14 expired a minute ago");
+  console.log("PASS plan-step-idempotency-1 bite-proofs: B1–B8");
 }
 
 main();

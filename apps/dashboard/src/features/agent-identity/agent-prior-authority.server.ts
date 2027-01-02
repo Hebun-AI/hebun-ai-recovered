@@ -30,6 +30,10 @@ export const agentMandateChangedSince = (tenantId: SQLWrapper | string, agentId:
   sql`exists (select 1 from agent_mandates later
         where later.tenant_id = ${tenantId} and later.agent_id = ${agentId} and later.created_at > ${since})`;
 
+/** Was the agent stopped, or given another mandate, after a permit issued to it at `issuedAt`? */
+export const permitOutlivedAgent = (tenantId: SQLWrapper, agentId: SQLWrapper, issuedAt: SQLWrapper) =>
+  sql`(${agentStoppedSince(tenantId, agentId, issuedAt)} or ${agentMandateChangedSince(tenantId, agentId, issuedAt)})`;
+
 /**
  * Was the agent behind this request stopped, or given another mandate, after its permit was issued? The permit was
  * given for the agent as it stood then, and nothing revives it: the act needs a new proposal and a new decision.
@@ -39,8 +43,7 @@ export function permitOutlivedItsAgentWithin(tx: ControlPlaneDatabase, tenantId:
     tx,
     sql`select 1 from action_permits p join heby_action_requests r on r.tenant_id = p.tenant_id and r.id = p.action_request_id
           where r.tenant_id = ${tenantId} and r.id = ${actionRequestId} and r.proposed_by_actor_type = 'agent'
-            and (${agentStoppedSince(sql`r.tenant_id`, sql`r.proposed_by_actor_id`, sql`p.issued_at`)}
-              or ${agentMandateChangedSince(sql`r.tenant_id`, sql`r.proposed_by_actor_id`, sql`p.issued_at`)})`,
+            and ${permitOutlivedAgent(sql`r.tenant_id`, sql`r.proposed_by_actor_id`, sql`p.issued_at`)}`,
   );
 }
 
