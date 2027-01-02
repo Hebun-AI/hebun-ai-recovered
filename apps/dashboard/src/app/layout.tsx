@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { Geist, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
 /*
@@ -44,6 +44,14 @@ const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
   fallback: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
 });
+
+/*
+ * EXPERIENCE-2-T1B — the "hebun-2" shell's typeface, self-hosted like the two above. Its class is not
+ * used: a class on <html> would change every page, so `styles/theme-hebun-2.css` names the family
+ * inside that shell's scope. `preload: false` and no other use mean no other page downloads the file.
+ */
+const geist = Geist({ subsets: ["latin", "latin-ext"], display: "swap", preload: false });
+void geist;
 
 export const metadata: Metadata = {
   title: "Hebun AI — Dashboard",

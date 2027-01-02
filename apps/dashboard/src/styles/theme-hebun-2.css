@@ -1,0 +1,146 @@
+/*
+ * EXPERIENCE-2-T1B — the "hebun-2" shell's tokens.
+ *
+ * Same token NAMES as `tokens.css`, new values, and only while an element says
+ * `data-shell-experience="hebun-2"`. Components keep their class names. Without that element no rule
+ * here matches, so the Director and Customer shells keep their own palette, type and sizes.
+ *
+ * The design's own values are the `--x2-*` block; everything after it points at them. The contrast of
+ * every pair is measured from these values in `tests/experience-2-t1b/shell.ts`.
+ */
+:root:has([data-shell-experience="hebun-2"]) {
+  --x2-ground:    oklch(0.973 0.003 285);
+  --x2-sheet:     oklch(0.995 0.001 285);
+  --x2-raised:    oklch(0.995 0.001 285);
+  --x2-hover:     oklch(0.938 0.005 285);
+  --x2-fill:      oklch(0.938 0.005 285);
+  --x2-line:      oklch(0.895 0.006 285);
+  --x2-text:      oklch(0.23 0.012 280);
+  --x2-quiet:     oklch(0.47 0.014 280);
+  --x2-accent:    oklch(0.505 0.205 277);
+  --x2-on-accent: oklch(0.995 0.001 285);
+  --x2-wash:      oklch(0.944 0.021 284);
+  --x2-danger:    oklch(0.5 0.18 27);
+  --x2-edge:      0 0 0 1px oklch(0.23 0.012 280 / 0.075), 0 1px 2px oklch(0.23 0.012 280 / 0.06);
+  --x2-float:     0 0 0 1px oklch(0.23 0.012 280 / 0.09), 0 16px 40px -12px oklch(0.23 0.012 280 / 0.25);
+
+  --shell-hover:      var(--x2-hover);
+  --shell-row-h:      34px;
+  --topbar-h:         52px;
+
+  --color-bg:             var(--x2-ground);
+  --color-surface:        var(--x2-sheet);
+  --color-surface-raised: var(--x2-raised);
+  --color-surface-sunken: var(--x2-fill);
+  --color-border:         var(--x2-line);
+  --color-border-strong:  color-mix(in oklab, var(--x2-line) 70%, var(--x2-quiet));
+  --color-border-control: color-mix(in oklab, var(--x2-line) 25%, var(--x2-quiet));
+  --color-text-primary:   var(--x2-text);
+  --color-text-secondary: var(--x2-quiet);
+  --color-text-muted:     var(--x2-quiet);
+  --color-primary:        var(--x2-accent);
+  --color-primary-hover:  color-mix(in oklab, var(--x2-accent) 90%, var(--x2-text));
+  --color-primary-press:  color-mix(in oklab, var(--x2-accent) 90%, var(--x2-text));
+  --color-primary-subtle: var(--x2-wash);
+  --color-primary-ring:   var(--x2-accent);
+  --color-on-primary:     var(--x2-on-accent);
+  --color-secondary:      var(--x2-accent);
+  --color-accent:         var(--x2-accent);
+  --color-highlight:      var(--x2-accent);
+  --color-info:           var(--x2-accent);
+  --color-info-subtle:    var(--x2-wash);
+  --color-error:          var(--x2-danger);
+  --color-error-subtle:   color-mix(in oklab, var(--x2-danger) 8%, transparent);
+  --color-on-error:       var(--x2-on-accent);
+  --gradient-primary:     linear-gradient(var(--x2-accent), var(--x2-accent));
+  --shadow-xs:            var(--x2-edge);
+  --shadow-lg:            var(--x2-float);
+
+  --radius-sm:  6px;
+  --radius-md:  9px;
+  --radius-lg:  9px;
+  --radius-xl:  14px;
+  --radius-2xl: 14px;
+
+  /*
+   * The five semantic type steps stay as `tokens.css` declares them: the typography contract allows one
+   * scale. Only Tailwind's 12px step is raised, because 13px is this shell's smallest page text.
+   */
+  --text-xs:    0.8125rem;
+}
+
+:root:has([data-shell-experience="hebun-2"]):has([data-hebun-theme="dark"]) {
+  --x2-ground:    oklch(0.226 0.005 275);
+  --x2-sheet:     oklch(0.264 0.006 275);
+  --x2-raised:    oklch(0.342 0.009 275);
+  --x2-hover:     oklch(0.285 0.007 275);
+  --x2-fill:      oklch(0.318 0.008 275);
+  --x2-line:      oklch(0.38 0.009 275);
+  --x2-text:      oklch(0.95 0.004 280);
+  --x2-quiet:     oklch(0.735 0.011 275);
+  --x2-accent:    oklch(0.775 0.11 281);
+  --x2-on-accent: oklch(0.226 0.005 275);
+  --x2-wash:      oklch(0.29 0.034 284);
+  --x2-danger:    oklch(0.77 0.13 25);
+  --x2-edge:      0 0 0 1px oklch(1 0 0 / 0.055), 0 1px 2px oklch(0.1 0.005 270 / 0.35);
+  --x2-float:     0 0 0 1px oklch(1 0 0 / 0.09), 0 16px 40px -12px oklch(0.08 0.005 270 / 0.7);
+}
+
+/* Every component asks for `--font-jakarta`; inside this shell that name answers with Geist. */
+[data-shell-experience="hebun-2"] {
+  --font-jakarta: "Geist", "Geist Fallback", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-jakarta);
+  font-feature-settings: normal;
+}
+
+/* Heby sits on the same sheet and uses the same accent here; its gold belongs to the older shells. */
+:root:has([data-shell-experience="hebun-2"]) [data-shell-experience="hebun-2"] .heby-surface {
+  --color-bg:             var(--x2-sheet);
+  --color-surface:        var(--x2-ground);
+  --color-surface-raised: var(--x2-raised);
+  --color-surface-sunken: var(--x2-fill);
+  --color-border:         var(--x2-line);
+  --color-border-strong:  color-mix(in oklab, var(--x2-line) 70%, var(--x2-quiet));
+  --color-text-primary:   var(--x2-text);
+  --color-text-secondary: var(--x2-quiet);
+  --color-text-muted:     var(--x2-quiet);
+  --color-highlight:      var(--x2-accent);
+  --color-primary:        var(--x2-accent);
+  --color-primary-hover:  color-mix(in oklab, var(--x2-accent) 90%, var(--x2-text));
+  --color-primary-press:  color-mix(in oklab, var(--x2-accent) 90%, var(--x2-text));
+  --color-primary-subtle: var(--x2-wash);
+  --color-primary-ring:   var(--x2-accent);
+  --color-on-primary:     var(--x2-on-accent);
+  --color-info:           var(--x2-accent);
+  --color-error:          var(--x2-danger);
+  --heby-presence:        var(--x2-accent);
+}
+
+/* The chat fills the sheet: the screen less the top bar and the 8px inset above and below it. */
+[data-shell-experience="hebun-2"] .heby-workspace {
+  height: calc(100dvh - var(--topbar-h) - 1rem);
+  border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+}
+
+@media (width <= 820px) {
+  :root:has([data-shell-experience="hebun-2"]) {
+    --shell-row-h: 44px;
+    /* The bottom bar: 50px places, 4px above and below, 1px line. */
+    --shell-bar-h: calc(59px + env(safe-area-inset-bottom));
+  }
+  [data-shell-experience="hebun-2"] [data-shell-sheet] {
+    min-height: 100dvh;
+    padding-bottom: var(--shell-bar-h);
+  }
+  [data-shell-experience="hebun-2"] .heby-workspace {
+    height: calc(100dvh - var(--topbar-h) - var(--shell-bar-h));
+    border-radius: 0;
+  }
+  /* Buttons and fields keep a 44px touch height; 16px field text stops iOS from zooming the page. */
+  [data-shell-experience="hebun-2"] main :is(button:not([role="switch"]), select, textarea, input:not([type="checkbox"], [type="radio"], [type="hidden"])) {
+    min-height: 44px;
+  }
+  [data-shell-experience="hebun-2"] main :is(select, textarea, input) {
+    font-size: 1rem;
+  }
+}

@@ -9,9 +9,15 @@
  */
 
 import {
+  Bell,
+  BookOpen,
   Bot,
   Briefcase,
+  ChartColumn,
+  FileCheck,
   House,
+  LayoutDashboard,
+  ListTodo,
   Network,
   Plug,
   Settings,
@@ -22,6 +28,7 @@ import {
   SquarePen,
   type LucideIcon,
 } from "lucide-react";
+import type { ShellMessageKey } from "@/features/shell-language/tr";
 
 export interface ShellNavItem {
   readonly label: string;
@@ -72,6 +79,52 @@ export const CUSTOMER_NAV: readonly ShellNavGroup[] = [
     items: [{ label: "Settings", href: "/account", icon: Settings }],
   },
 ];
+
+/*
+ * EXPERIENCE-2-T1B — the "hebun-2" shell's menu. Labels are message keys, not words. The approved
+ * design also lists Projects, Automations and Memory; they have no screen yet, so they have no row.
+ */
+export interface Hebun2NavItem extends ShellNavItem {
+  readonly label: ShellMessageKey;
+}
+export interface Hebun2NavGroup extends ShellNavGroup {
+  /** Empty for the first group, which has no heading. */
+  readonly label: ShellMessageKey | "";
+  readonly items: readonly Hebun2NavItem[];
+}
+
+export const HEBUN_2_NAV: readonly Hebun2NavGroup[] = [
+  {
+    label: "",
+    items: [
+      { label: "overview", href: "/home", icon: LayoutDashboard },
+      { label: "approvals", href: "/approvals", icon: FileCheck },
+      { label: "tasks", href: "/director/work", icon: ListTodo },
+      { label: "content", href: "/operations", icon: SquarePen },
+    ],
+  },
+  {
+    label: "ai",
+    items: [
+      { label: "agents", href: "/agents", icon: Bot },
+      { label: "knowledge", href: "/knowledge", icon: BookOpen },
+    ],
+  },
+  {
+    label: "management",
+    items: [
+      { label: "analytics", href: "/intelligence/social", icon: ChartColumn },
+      { label: "connections", href: "/integrations", icon: Plug },
+    ],
+  },
+];
+
+/** Drawn apart from the list: Heby at the top, Settings at the foot, Notifications in the top bar. */
+export const HEBUN_2_FIXED = {
+  heby: { label: "heby", href: "/heby", icon: Sparkles },
+  settings: { label: "settings", href: "/account", icon: Settings },
+  notifications: { label: "notifications", href: "/notifications", icon: Bell },
+} as const satisfies Record<string, Hebun2NavItem>;
 
 /*
  * Areas the customer product will have but that have no runtime today. They are NEVER rendered:
@@ -125,10 +178,10 @@ export function resolveActiveNavHref(
  * Which shell the authenticated workspace renders. A deployment setting read on the server, never
  * a client value, and NOT an authority: both shells sit behind the same layout gate and every
  * route keeps its own checks. ACTIVATION-1: the Customer shell is the default; only the exact word
- * `director` keeps the Director shell.
+ * `director` keeps the Director shell, and only the exact word `hebun-2` opens the Experience 2.0 shell.
  */
-export type ShellExperience = "director" | "customer";
+export type ShellExperience = "director" | "customer" | "hebun-2";
 
 export function resolveShellExperience(value: string | undefined): ShellExperience {
-  return value === "director" ? "director" : "customer";
+  return value === "director" || value === "hebun-2" ? value : "customer";
 }
