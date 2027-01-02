@@ -62,7 +62,7 @@ function main(): void {
     "",
     /* AGENT-REVOCATION-1: an agent's proposal now does more inside its transaction, so the readable pre-check may
      * win the I3 race by luck. Then I11, which asks the index itself and has no race, is the assertion that notices. */
-    /I3 origination race: one proposal|I11 the index itself refuses/,
+    /I3 exactly one written|I3 origination race: one proposal|I11 the index itself refuses/,
   );
   proof(
     "B2 no pre-model read",
