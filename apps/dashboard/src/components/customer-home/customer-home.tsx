@@ -71,7 +71,7 @@ const MODULE_DETAIL: Readonly<Record<string, string>> = {
   "/approvals": "Requests that need a human decision",
   "/director/governance/security": "Recorded governed acts and security evidence",
   "/integrations": "Connected services and what they enable",
-  "/account": "Profile, plan and preferences",
+  "/account": "Your profile and plan",
 };
 
 /** A short, honest elapsed label. `null` for an unusable or future instant. */
@@ -185,7 +185,7 @@ export function workspaceStatus(input: {
 }): { stats: readonly WorkspaceStat[]; unavailable: readonly string[] } {
   const all = [
     { label: "Decisions waiting", value: waitingCount(input.waiting), href: "/approvals" },
-    { label: "Work in progress", value: workCount(input.work), href: "/operations" },
+    { label: "Work in progress", value: workCount(input.work), href: "/director/work" },
     { label: "AI agents", value: agentCount(input.organization), href: "/agents" },
   ];
   return {
@@ -308,7 +308,7 @@ export function CustomerHome({ name, organization, waiting, work, activity, rese
           )}
         </Panel>
 
-        <Panel title="Active work" icon={ListChecks} href="/operations" hrefLabel="Content Studio">
+        <Panel title="Active work" icon={ListChecks} href="/director/work" hrefLabel="Work register">
           {work.status === "unavailable" ? (
             <Quiet tone="unavailable" title={UNAVAILABLE_MESSAGE} />
           ) : work.status === "empty" ? (

@@ -72,7 +72,7 @@ export default async function GitHubIntegrationPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  const outcomeParam = typeof params.outcome === "string" ? params.outcome : null;
+  const outcomeInAddress = typeof params.outcome === "string" ? params.outcome : null;
 
   const tenant = await resolveTenantContext();
   /* What to offer. The routes ask again; hiding a link protects nothing. */
@@ -82,6 +82,8 @@ export default async function GitHubIntegrationPage({
   const listing = tenant ? await listConnections(tenant) : null;
   const connections = listing?.status === "read" ? listing.connections : [];
   const model = buildGitHubConnectionModel(connections, configured);
+  /* The address can be kept or shared. Success is repeated only while the stored connection still says so. */
+  const outcomeParam = outcomeInAddress === "connected" && model.state !== "connected" ? null : outcomeInAddress;
 
   /*
    * ── THE FIRST REAL GITHUB DATA READ ON A HEBUN SCREEN ──────────────────────

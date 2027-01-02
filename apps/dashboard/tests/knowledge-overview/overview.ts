@@ -117,8 +117,8 @@ function availabilityIsHonestOnly(): void {
     const sources = byArea("Sources")!;
     assert.match(
       sources.detail,
-      /no file upload, url, connector or stored-document source exists/i,
-      "external source kinds are still stated as unconnected",
+      /uploads a file, or adds a document selected in Google Drive[\s\S]*no web address or automatic import exists/i,
+      "EXPERIENCE-2-T1A: the released intakes are named, and what is absent is still stated",
     );
 
     const provenance = byArea("Provenance & evidence")!;

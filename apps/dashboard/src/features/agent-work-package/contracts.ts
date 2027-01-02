@@ -102,6 +102,8 @@ export interface WorkPackageRun {
   readonly workTitle: string;
   readonly agentId: string;
   readonly agentName: string;
+  /** False when the agent cannot take this work now: suspended, retired, or no longer responsible for it. */
+  readonly mayAsk: boolean;
   readonly grantId: string;
   readonly includeRole: boolean;
   readonly inputTitles: readonly string[];

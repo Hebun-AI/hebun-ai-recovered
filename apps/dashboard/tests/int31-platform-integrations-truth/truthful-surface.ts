@@ -158,8 +158,10 @@ function descriptorsAreNeverConnected(model: IntegrationsModel): void {
 
 function descriptorSectionDoesNotImplyConnection(): void {
   const html = render(EMPTY);
-  assert.ok(/Available \/ offline descriptors/.test(html), "descriptors have their own heading");
-  assert.ok(/A descriptor is not a connection/.test(html), "the page says what a descriptor is not");
+  /* EXPERIENCE-2-T1A: the simulation catalog is not drawn; the services that can be connected are linked. */
+  assert.ok(!/descriptor|simulation/i.test(html), "no simulated provider is listed");
+  for (const service of ["google", "instagram", "github", "anthropic"])
+    assert.ok(html.includes(`href="/integrations/${service}"`), `${service} can be reached from this page`);
 }
 
 /* ── 3 · "None connected" may never coexist with a connection ───────────────── */
@@ -523,13 +525,14 @@ function aSecondProviderIsNotDescribedAsTheFirst(model: IntegrationsModel): void
      */
     if (capability.available) {
       assert.ok(
-        /reads no repository/i.test(capability.statement),
+        /no permission to change anything/i.test(capability.statement),
         "an available-but-unimplemented capability says what it does not do",
       );
     }
   }
 
-  const html = render(model);
+  /* EXPERIENCE-2-T1A: the links to the other services name them; the claims about THIS one may not. */
+  const html = render(model).replace(/Connect or manage a service[\s\S]*?<\/section>/, "");
   for (const word of [/google/i, /workspace domain/i, /\bDrive\b/]) {
     assert.ok(!word.test(html), `the rendered GitHub page contains no Google vocabulary (${word})`);
   }

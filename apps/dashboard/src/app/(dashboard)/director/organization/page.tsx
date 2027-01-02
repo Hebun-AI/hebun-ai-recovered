@@ -8,6 +8,7 @@ import { DepartmentStructurePanel } from "@/components/organization-domain/depar
 import { DepartmentalPlacementPanel } from "@/components/organization-domain/departmental-placement";
 import { PeopleRegisterPanel } from "@/components/organization-domain/people-register";
 import { DepartmentCompositionPanel } from "@/components/organization-domain/department-composition";
+import { organizationalDemoDataPermitted } from "@/features/mock-surface-gating/gate.server";
 import { getOrganizationProjection } from "@/features/enterprise-projection-providers";
 import { readOrganizationAuthority } from "@/features/organization-authority/read-organization.server";
 import { resolveTenantContext } from "@/features/auth-runtime/request-session.server";
@@ -60,7 +61,8 @@ import { readWorkRegister, type WorkRegister } from "@/features/organizational-w
 
 export default async function OrganizationDomainPage() {
   const tenant = await resolveTenantContext();
-  const organization = await getOrganizationProjection();
+  /* EXPERIENCE-2-T1A: the invented projection is read and drawn only in the demo shell. */
+  const organization = organizationalDemoDataPermitted() ? await getOrganizationProjection() : null;
   const authoritative = await readOrganizationAuthority(tenant);
 
   /*
@@ -144,10 +146,10 @@ export default async function OrganizationDomainPage() {
   return (
     <>
       <PageHeader
-        title="Organization Domain"
-        context="The enterprise digital twin — structure, ownership, responsibility, and relationships understood as one organization."
+        title="Organization"
+        context="Your departments, who leads them, who works in them, and the people in this organization."
         action={
-          <><Badge variant="primary">Domain foundation</Badge><Badge variant="success">Mock projection</Badge></>
+          organization ? <Badge variant="neutral">Mock projection</Badge> : undefined
         }
       />
       <div className="space-y-6">
@@ -196,6 +198,8 @@ export default async function OrganizationDomainPage() {
             labels={compositionLabels}
           />
         ) : null}
+        {organization ? (
+          <>
         <p className="text-xs leading-5 text-fg-secondary">
           Everything below this line is an illustrative mock projection. It is not connected to any
           live system and Hebun does not vouch for it.
@@ -205,6 +209,8 @@ export default async function OrganizationDomainPage() {
         <ReportingAndBusinessUnits reporting={organization.reportingRelationships} units={organization.businessUnits} />
         <RolesAndResponsibilities roles={organization.roles} overlaps={organization.responsibilities} />
         <EnterpriseRelationshipsPanel items={organization.relationships} />
+          </>
+        ) : null}
       </div>
     </>
   );

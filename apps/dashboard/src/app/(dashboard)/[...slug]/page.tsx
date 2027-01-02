@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { ModulePlaceholder } from "@/components/layout/module-placeholder";
+import { organizationalDemoDataPermitted } from "@/features/mock-surface-gating/gate.server";
 import { resolveModulePath, placeholderPaths } from "@/config/sidebar.config";
 
 /*
@@ -32,6 +33,9 @@ export default async function ModulePage({
 
   // Phase 25D: retire the fabricated Workforce agent-detail shadow tree.
   if (/^\/workforce\/[^/]+\/[^/]+/.test(path)) redirect("/agents");
+
+  /* EXPERIENCE-2-T1A: an unbuilt module is not a page a real organization can open. */
+  if (!organizationalDemoDataPermitted()) notFound();
 
   const module_ = resolveModulePath(path);
   if (!module_) notFound();

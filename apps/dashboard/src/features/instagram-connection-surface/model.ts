@@ -144,10 +144,10 @@ export const INSTAGRAM_STATE_SENTENCES: Readonly<Record<InstagramSurfaceState, s
     unverified:
       "An authorization was started but Instagram has not yet confirmed an account. Nothing is connected.",
     connected:
-      "Instagram confirmed the account and the connection is live. Hebun can read it; whether it does is a separate authorization.",
+      "Instagram confirmed this account at the last check shown below. Whether Hebun reads it is a separate authorization.",
     degraded:
       "The grant is intact but Instagram is not answering right now. Nothing was revoked and no reconnection is needed.",
     expired:
       "The grant is no longer usable. Instagram access tokens last about sixty days and this one must be re-authorized.",
-    ended: "The connection was ended. Nothing is stored and no account is bound.",
+    ended: "This connection was ended and Hebun no longer uses it. What Instagram reported before is kept.",
   });

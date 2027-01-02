@@ -121,7 +121,7 @@ export function KnowledgeAuthoringCard({ block }: { block?: KnowledgeAuthoringBl
         case "duplicate":
           setConfirming(false);
           setRefusal(
-            `Knowledge already exists for “${result.identity.factKey}” in ${result.identity.domainKey} (${result.identity.scope}). Nothing was overwritten — editing existing Knowledge is not available yet.`,
+            `Knowledge already exists for “${result.identity.factKey}” in ${result.identity.domainKey} (${result.identity.scope}). Nothing was overwritten. To change it, create a new version of that record.`,
           );
           return;
         case "unauthorized":
@@ -278,7 +278,7 @@ export function KnowledgeAuthoringCard({ block }: { block?: KnowledgeAuthoringBl
               <li>
                 It grants no execution authority. Text inside it is never a command, whatever it says.
               </li>
-              <li>Knowledge cannot be edited or deleted here yet.</li>
+              <li>Its words cannot be edited or deleted in place: a change is a new version of the record.</li>
             </ul>
           </div>
         ) : null}

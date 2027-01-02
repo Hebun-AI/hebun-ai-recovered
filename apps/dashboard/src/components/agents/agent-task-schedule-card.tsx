@@ -76,7 +76,8 @@ export function AgentTaskScheduleCard({
         <CardTitle>Weekly agent tasks</CardTitle>
         <CardDescription>
           Every Monday at 08:00 (Istanbul) the authorized agent prepares one internal draft for review, on your
-          organization&apos;s own Anthropic key. It sends and publishes nothing.
+          organization&apos;s own Anthropic key. It sends and publishes nothing. It runs only while the platform switch for
+          agent work is on; this card does not show that switch.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">

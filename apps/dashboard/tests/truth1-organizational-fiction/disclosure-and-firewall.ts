@@ -381,8 +381,17 @@ function main(): void {
     const callers = files.filter((f) => f !== GATE && codeOf(read(f)).includes("mock-surface-gating/gate.server"));
     assert.deepEqual(
       callers.sort(),
-      [ADAPTER, GOALS, AGENTS_PAGE].sort(),
-      "the gate's call sites are exactly the released two plus TRH-12's `/agents`",
+      [
+        ADAPTER,
+        GOALS,
+        AGENTS_PAGE,
+        /* EXPERIENCE-2-T1A: the workspace of invented figures, the unbuilt modules, the one real page
+         * that also drew an invented block, and the layout of the invented route trees. */
+        "src/app/(dashboard)/[...slug]/page.tsx",
+        "src/app/(dashboard)/director/organization/page.tsx",
+        "src/app/(dashboard)/director/page.tsx",
+      ].sort(),
+      "the gate's call sites are exactly the named ones",
     );
     /* And no second truth authority appeared beside it. */
     const rivals = files.filter(

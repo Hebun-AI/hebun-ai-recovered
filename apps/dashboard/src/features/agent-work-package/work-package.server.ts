@@ -398,7 +398,7 @@ export async function readWorkPackage(tenant: TenantContext | null, input: ReadW
       readPlanOfWork(dbOf(deps), tenant.tenantId, target.workItemId),
     ]);
     const planned = plannedOf(plan, target.workItemId);
-    const nameOf = (agentId: string) => agents.find((agent) => agent.agentId === agentId)?.name ?? "An agent no longer responsible for this work";
+    const nameOf = (agentId: string) => agents.find((agent) => agent.agentId === agentId)?.name ?? "An agent that cannot take this work now";
     const mine = (agentId: string | null) => wanted === null || agentId === wanted;
 
     const drafts = standing.drafts.filter((draft) => mine(authorOf(draft)));
@@ -414,6 +414,7 @@ export async function readWorkPackage(tenant: TenantContext | null, input: ReadW
           workTitle: target.title,
           agentId: running.agentId,
           agentName: nameOf(running.agentId),
+          mayAsk: agents.some((agent) => agent.agentId === running.agentId),
           grantId: running.grantId,
           includeRole: running.includeRole,
           inputTitles: running.inputRefs.map((ref) => panel.candidates.find((candidate) => candidate.ref === ref)?.title ?? `${ref} (may no longer be sent)`),

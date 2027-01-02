@@ -102,8 +102,8 @@ export function DecisionHandoffAndBoundary() {
       <DecisionRegion
         variant="plain"
         eyebrow="Boundary"
-        title="This Surface Records Human Authority — It Does Not Advise, Govern, or Execute"
-        action={<StructuralMarker label="No mutation here" />}
+        title="This Surface Records Human Authority — It Does Not Advise or Set Policy"
+        action={<StructuralMarker label="Boundary" />}
       >
         <ul className="flex flex-col divide-y divide-border/60 rounded-lg border border-border bg-surface">
           {LINKS.map((link) => (

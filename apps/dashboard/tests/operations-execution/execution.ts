@@ -16,7 +16,8 @@ function activityAndReceiptsHonestlyEmpty(): void {
   const model = getExecutionSurfaceModel();
   assert.equal(model.activity.present, false, "no execution activity is fabricated");
   assert.equal(model.receipts.present, false, "no receipt is fabricated");
-  assert.ok(/no execution/i.test(model.state.headline + model.state.detail), "execution state is honestly not-connected");
+  assert.match(model.state.headline, /not connected/i, "execution state is honestly not-connected");
+  assert.match(model.state.detail, /recorded with their request in Approvals/, "EXPERIENCE-2-T1A: what did run is not denied");
 }
 
 function capabilitiesFromRealContracts(): void {

@@ -18,7 +18,7 @@ import Link from "next/link";
  *   - workspace access can be suspended             (tenant lifecycle)
  *   - a provider connection carries only the scopes Google actually granted
  *     (`coversRequiredScopes`, `getCapabilityAvailability`)
- *   - Drive is metadata-only                        (`GOOGLE_DRIVE_METADATA_SCOPE`)
+ *   - Drive is the files a person selects           (`GOOGLE_DRIVE_FILE_SCOPE`)
  * No uptime, support, certification or jurisdiction claim appears, because nothing in the
  * repository establishes one.
  *
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
   description: "The terms that apply to use of Hebun AI.",
 };
 
-const LAST_UPDATED = "24 November 2026";
+const LAST_UPDATED = "2 January 2027";
 const CONTACT_EMAIL = "hebuntech@gmail.com";
 
 function Section({
@@ -65,8 +65,7 @@ function Section({
  *   3. Colours moved from raw greyscale utilities to the product's own text tokens, so the legal
  *      pages read in the same ink as the rest of the public site.
  *
- * NOT ONE SENTENCE OF THE LEGAL TEXT WAS EDITED — no clause added, removed, softened or reordered,
- * and the last-updated date is untouched because nothing was updated.
+ * EXPERIENCE-2-T1A corrected the Google Drive paragraph on 2 January 2027; it said contents were never read.
  */
 export default function TermsOfServicePage() {
   return (
@@ -128,12 +127,11 @@ export default function TermsOfServicePage() {
           cover a capability results in a refusal rather than an attempt.
         </p>
         <p>
-          For Google Drive, Hebun&rsquo;s integration is limited to read-only file{" "}
-          <em>metadata</em> — file identifier, name, MIME type, last-modified time, size where Drive
-          reports one, and whether the file is in the trash. Under this integration{" "}
+          For Google Drive, Hebun&rsquo;s integration is limited to the files you hand to it in
+          Google&rsquo;s file picker.{" "}
           <span className="font-medium">
-            Hebun does not read the contents of your Drive files, and cannot create, modify, share
-            or delete anything in your Drive.
+            Hebun reads the contents of the files you select and can keep a copy in your organization. Unless your organization gave it a wider read-only
+            permission earlier, it does not reach the rest of your Drive. It does not create, modify, share or delete files there.
           </span>
         </p>
         <p>

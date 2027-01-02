@@ -191,7 +191,7 @@ function RequestSummary({ item }: { item: Extract<QueueItem, { kind: "request" }
   const request = item.request;
   const agent = request.proposedByActorType === "agent";
   return <div className="space-y-3 text-sm">
-    <p className="text-xs text-fg-muted">Proposed by {request.proposedByAgentName ?? request.proposedByActorType}{request.proposedByAgentName !== null && request.proposedByAgentInService === false ? " · agent retired since" : ""}</p>
+    <p className="text-xs text-fg-muted">Proposed by {request.proposedByAgentName ?? request.proposedByActorType}{request.proposedByAgentName !== null && request.proposedByAgentInService === false ? " · agent no longer in service" : ""}</p>
     <p>{request.expectedEffect}</p><p>{request.actionKind} · {request.toolId} · {request.sideEffect} · {request.reversibility}</p>
     {/* Only an agent has a rationale to state; a human proposal shows no rationale slot at all. */}
     {agent && <div className="rounded-lg border border-border p-3"><h4 className="text-xs text-fg-muted">{request.proposedByAgentName !== null ? <>{request.proposedByAgentName}&rsquo;s proposal rationale</> : "Agent proposal rationale"}</h4><p className="whitespace-pre-wrap">{request.proposalRationale ?? "Proposal rationale unavailable"}</p><p className="text-xs text-fg-muted">{request.proposalRationale === null ? "This proposal was filed before Hebun recorded proposal rationales. That is what the record says — not that the agent gave no reason." : "The agent's own stated reason, recorded when it was filed. It authorizes nothing, and it is not your justification for deciding."}</p></div>}

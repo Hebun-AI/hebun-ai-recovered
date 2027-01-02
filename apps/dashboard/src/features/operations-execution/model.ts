@@ -95,13 +95,13 @@ const AUTHORITY_CHAIN: readonly AuthorityStageView[] = [
 export function getExecutionSurfaceModel(): ExecutionSurfaceModel {
   return {
     state: {
-      headline: "No live execution substrate is connected",
+      headline: "The in-memory action runtime is not connected",
       detail:
-        "There is no execution dispatcher, and the runtime is in-memory (ACTIVE_PROVIDER = memory). No execution has occurred, so no run, status, or receipt is shown — the surface reports execution truth rather than a simulated live state.",
+        "This page covers only the in-memory action runtime, which has no dispatcher and keeps no runs. E-mails and posts that were approved and executed are recorded with their request in Approvals, not here.",
     },
     activity: {
       present: false,
-      note: "No execution records available. No execution dispatcher is connected, so no run has occurred. No seeded or mock execution is substituted.",
+      note: "No execution records available from this runtime. Approved and executed requests are recorded in Approvals.",
     },
     capabilities: buildCapabilities(),
     deviceCapabilities: buildDeviceCapabilities(),
@@ -113,7 +113,7 @@ export function getExecutionSurfaceModel(): ExecutionSurfaceModel {
     authorityChain: AUTHORITY_CHAIN,
     receipts: {
       present: false,
-      note: "No execution receipt exists because no live execution has occurred. Receipts are produced only when a READ_ONLY action actually runs.",
+      note: "This runtime has produced no receipt. What a provider answered to an approved request is recorded with that request in Approvals.",
     },
   };
 }

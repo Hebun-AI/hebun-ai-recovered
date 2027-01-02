@@ -5906,8 +5906,10 @@ re-graded here.
 | AGENT-WORK-PACKAGE-1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-agent-work-package-1-closure.md` |
 | HEBY-COORDINATOR-1 | PRODUCTION-ACCEPTED | `docs/product-vision/runtime/hebun-heby-coordinator-1-closure.md` |
 | TASK-OUTPUT-1 | IMPLEMENTED | `docs/product-vision/runtime/hebun-task-output-1-closure.md` |
-| AGENT-REVOCATION-1 | VERIFIED | `docs/product-vision/runtime/hebun-agent-revocation-1-closure.md` |
-| CONNECTION-AUTHORITY-1 | VERIFIED | `docs/product-vision/runtime/hebun-connection-authority-1-closure.md` |
+| AGENT-REVOCATION-1 | DEPLOYED | `docs/product-vision/runtime/hebun-agent-revocation-1-closure.md` |
+| CONNECTION-AUTHORITY-1 | DEPLOYED | `docs/product-vision/runtime/hebun-connection-authority-1-closure.md` |
+| NEXT-SECURITY-UPGRADE-1 | DEPLOYED | `docs/product-vision/runtime/hebun-next-security-upgrade-1-closure.md` |
+| EXPERIENCE-2-T1A | VERIFIED | `docs/product-vision/runtime/hebun-experience-2-t1a-closure.md` |
 
 ---
 
@@ -6219,3 +6221,7 @@ before §16.1 are not yet indexed (Phase B).
 | CA1-DRAFT-1 | CONNECTION-AUTHORITY-1 | `docs/product-vision/runtime/hebun-connection-authority-1-closure.md` | Product usefulness | DEFERRED | Technical debt: an abandoned switch draft no longer blocks publishing |
 | CA1-ERROR-PAGE-1 | CONNECTION-AUTHORITY-1 | `docs/product-vision/runtime/hebun-connection-authority-1-closure.md` | UX failure legibility | DEFERRED | Technical debt: a database failure in the last step of a return shows a sentence |
 | CA1-NO-DELEGATE-1 | CONNECTION-AUTHORITY-1 | `docs/product-vision/runtime/hebun-connection-authority-1-closure.md` | Governance continuity | DEFERRED | Technical debt: a governed organization keeps someone who can manage its connections |
+| T1A-DISCONNECT-1 | EXPERIENCE-2-T1A | `docs/product-vision/runtime/hebun-experience-2-t1a-closure.md` | Provider security | DEFERRED | Technical debt: Google, YouTube and GitHub connections can be ended inside Hebun |
+| T1A-WIDE-DRIVE-1 | EXPERIENCE-2-T1A | `docs/product-vision/runtime/hebun-experience-2-t1a-closure.md` | Provider security | DEFERRED | Technical debt: the earlier wider read-only Drive permissions are no longer supported in code |
+| CA1-LIVE-CHECK-1 | EXPERIENCE-2-T1A | `docs/product-vision/runtime/hebun-experience-2-t1a-closure.md` | Provider security | DEFERRED | Open control: a signed-in person checks the connection pages with and without authority |
+| CI-CHILD-STALL-1 | NEXT-SECURITY-UPGRADE-1 | `docs/product-vision/runtime/hebun-next-security-upgrade-1-closure.md` | Operational gap | DEFERRED | Technical debt: the cause of a child test process that stalls in CI is found, or the runner reports a stall separately |
