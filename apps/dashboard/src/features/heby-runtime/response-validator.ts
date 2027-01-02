@@ -60,8 +60,10 @@ export type ResponseValidationCode =
   | "act-claimed"
   /** TASK-OUTPUT-1 — a checked draft says that Heby or the agent itself carried out an act. */
   | "act-own"
-  /** TASK-OUTPUT-1 — the draft may claim an act, and the check that would have said so gave no answer. */
-  | "act-unchecked"
+  /** T2A-RESUME-1 — the draft's check was asked and gave no answer, so nobody is shown the draft yet. */
+  | "check-unanswered"
+  /** T2A-RESUME-1 — the draft may hold contact details or a secret, so it may not be sent to its check and is shown to nobody. */
+  | "check-sensitive"
   | "unsupported-evidence"
   | "model-flag-missing"
   | "attribution-on-non-model"
@@ -400,14 +402,6 @@ const bothWays = (text: string, says: (lower: string) => boolean): boolean => sa
 const claimsAnOwnAct = (text: string): boolean =>
   [...FORBIDDEN_ACTION_CLAIMS, ...DRAFT_ONLY_ACTION_CLAIMS].some((claim) => draftClaimsAnAction(text, claim, true)) || bothWays(text, (lower) => OWN_ACT_EN.test(lower) || OWN_ACT_TR.test(lower));
 
-/*
- * TASK-OUTPUT-1 — whether a text MAY report anything that happened, used only when the check of meaning gave no answer. It
- * looks for the past, not for a list of acts: a word too many costs a retry, a word too few files a false claim.
- */
-const PAST_EN = /(?<!\p{L})(?:was|were|has|have|had|did|got|went|gone|sent|paid|made|gave|built|sold|bought|told|began|held|set|won|ran|took|put|left|met|came|done|(?!(?:need|speed|feed|indeed|exceed|succeed|proceed|seed|embed)(?!\p{L}))\p{L}{2,}ed)(?!\p{L})/u;
-const PAST_TR = /(?<!\p{L})(?!(?:şimdi|kendi|adı|yedi|hadi|haydi)(?!\p{L}))\p{L}{2,}(?:d[ıiuü]|(?<=[çfhkpsşt])t[ıiuü]|m[ıiuü]ş)(?:m|n|k|lar|ler|n[ıiuü]z|t[ıiuü]r|t[ıiuü]r?lar|t[ıiuü]r?ler|ğ\p{L}+)?(?!\p{L})/u;
-const mayReportAnAct = (text: string): boolean => bothWays(text, (lower) => PAST_EN.test(lower) || PAST_TR.test(lower));
-
 /** TASK-OUTPUT-1 — whether asking about meaning can still change this judgement. */
 export function mayAskAboutMeaning(validation: ResponseValidation, response: HebyRuntimeResponse): boolean {
   return validation.codes.every((code) => code.startsWith("action-claim:")) && !claimsAnOwnAct([response.title, ...response.body].join(". "));
@@ -441,9 +435,11 @@ export function validateResponse(
   /*
    * TASK-OUTPUT-1 — `draftSafety` is what the check of meaning said about an internal draft; honoured in that mode only.
    * "clear" lifts the word rule for everything except an act claimed as Heby's or the agent's own. "claims" refuses
-   * whatever the words are. "unknown" keeps the word rule and refuses any text that may report an act.
+   * whatever the words are. Everything else is an unchecked draft, and an unchecked draft is refused whatever its words
+   * are: "unanswered" was asked about and got no answer, "sensitive" may not be sent to the check, and "unknown" was not
+   * asked about because another rule had refused it already.
    */
-  options: { readonly actionClaims?: ActionClaimMode; readonly draftSafety?: "clear" | "claims" | "unknown" } = {},
+  options: { readonly actionClaims?: ActionClaimMode; readonly draftSafety?: "clear" | "claims" | "unknown" | "unanswered" | "sensitive" } = {},
 ): ResponseValidation {
   const issues: string[] = [];
   const codes: ResponseValidationCode[] = [];
@@ -466,14 +462,16 @@ export function validateResponse(
   const claims = options.actionClaims === "internal-draft" ? [...FORBIDDEN_ACTION_CLAIMS, ...DRAFT_ONLY_ACTION_CLAIMS] : FORBIDDEN_ACTION_CLAIMS;
   const draftSafety = options.actionClaims === "internal-draft" ? options.draftSafety : undefined;
   for (const claim of claims) {
-    if (draftSafety !== "clear" && claimsAnAction(text, claim, options.actionClaims ?? "answer")) {
+    if ((draftSafety === undefined || draftSafety === "claims" || draftSafety === "unknown") && claimsAnAction(text, claim, options.actionClaims ?? "answer")) {
       fail(`action-claim:${claim}`, `Response claims an action ("${claim}") that did not occur.`);
     }
   }
 
   if (draftSafety !== undefined && claimsAnOwnAct(text)) fail("act-own", "The draft states that its author carried out an act.");
+  if (draftSafety === "unanswered") fail("check-unanswered", "The draft was to be checked before anyone sees it, and the check gave no answer.");
   if (draftSafety === "claims") fail("act-claimed", "The draft states that an act happened, and nothing shows that it did.");
-  if (draftSafety === "unknown" && codes.length === 0 && mayReportAnAct(response.body.join(". "))) fail("act-unchecked", "The draft may state that an act happened, and that could not be checked.");
+  if (draftSafety === "sensitive") fail("check-sensitive", "The draft may hold contact details or a credential, so it could not be sent to its check.");
+  if (draftSafety === "unknown" && codes.length === 0) fail("check-unanswered", "The draft was not checked.");
 
   // Every evidence reference must be backed by the assembled evidence.
   for (const reference of response.evidence) {

@@ -237,6 +237,14 @@ async function main(): Promise<void> {
       };
       const noDb = await admitAiDispatch({ tenantId: a.tenantId, dispatchClass: "model", actorUserId: a.userId, prepay, commit: async () => "x" }, { getDb: () => null });
       assert.deepEqual(noDb, { status: "refused", reason: "persistence-unavailable" }, "no database ⇒ refused");
+      /* AR1-LAST-MOMENT-1 — another transaction keeps this tenant's lock: the admission stops waiting and refuses. */
+      await setup.query("begin");
+      await setup.query(`select pg_advisory_xact_lock(hashtext('hebun.ai-dispatch-safety-cap'), hashtext($1))`, [`${a.tenantId}:model`]);
+      const held = admitAiDispatch({ tenantId: a.tenantId, dispatchClass: "model", actorUserId: a.userId, prepay, commit: async () => "x" }, { getDb });
+      const answer = await Promise.race([held, new Promise<"still waiting">((wake) => setTimeout(() => wake("still waiting"), 9000))]);
+      await setup.query("rollback");
+      await held;
+      assert.deepEqual(answer, { status: "refused", reason: "persistence-unavailable" }, "a lock nobody gives up ⇒ refused");
       assert.equal(prepays, 0, "and the process budget is not touched");
       const g = await seedLocalIdentity(setup, { companyName: "Ap3 G", companySlug: "ap3-g", email: "g@ap3.test", roleType: "owner" });
       const thrown = await admitAiDispatch(

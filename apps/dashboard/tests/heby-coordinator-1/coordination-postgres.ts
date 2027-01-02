@@ -12,6 +12,7 @@
  *   8  work no plan opened is prepared as before
  */
 import assert from "node:assert/strict";
+import { readTasks } from "../../src/features/task-list/read-tasks.server";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
@@ -290,7 +291,8 @@ async function main(): Promise<void> {
     /* Exactly what the card sends when the person changes nothing. */
     const untouched = (pkg: WorkPackage): StartWorkPackageInput => ({
       workItemId: pkg.workItemId, agentId: pkg.agentId, roleMandateId: pkg.role?.mandateId ?? null, inputRefs: pkg.inputRefs, hours: PACKAGE_DEFAULTS.hours,
-      maxCalls: PACKAGE_DEFAULTS.maxCalls, maxCostMicroUsd: PACKAGE_DEFAULTS.maxCostMicroUsd, justification: PACKAGE_REASONS.start,
+      /* One step below fails once and is revised later: three drafts asked for, two checked. */
+      maxCalls: PACKAGE_DEFAULTS.maxCalls + 2, maxCostMicroUsd: PACKAGE_DEFAULTS.maxCostMicroUsd, justification: PACKAGE_REASONS.start,
       observedGrantRevision: pkg.observedGrantRevision, emptyScopeConfirmed: false, draftTitle: pkg.draftTitle, artifactType: pkg.task?.artifactType ?? PACKAGE_DEFAULTS.artifactType,
       ...(pkg.task?.intendedDestination ? { intendedDestination: pkg.task.intendedDestination } : {}), words: "",
     });
@@ -503,6 +505,13 @@ async function main(): Promise<void> {
     assert.ok(changes.status === "reviewed", JSON.stringify(changes));
     const revised = await reviseWorkDraft({ workItemId: own.workItemId, artifactId: own.draft.artifactId, agentId: engineer, prompt: "OWN-WORDS shorter.", expectedRevisionNo: own.draft.revisionNo, reviewBasisDecisionId: changes.decisionId }, depsFor(acme));
     assert.equal(revised.status, "prepared", JSON.stringify(revised));
+    /* T2a — the Tasks screen's one read knows the plan: its words, the place of each step, and who was chosen. */
+    const planTasks = await readTasks(acme, { planId: resumed.planId }, { getDb: () => handle.db });
+    assert.ok(planTasks.status === "read", JSON.stringify(planTasks));
+    assert.deepEqual(
+      planTasks.tasks.map((task) => [task.step!.stepNo, task.workItemId, task.step!.steps, task.step!.planId, task.agent!.name]).sort((a, b) => Number(a[0]) - Number(b[0])),
+      resumed.steps.map((step) => [step.stepNo, step.workItemId, resumed.steps.length, resumed.planId, step.agentName]),
+    );
     const revisedFrom = sent.at(-1)!;
     assert.ok(["PLAN-ORDER-ONE", "OWN-WORDS", "FINISHED RESULT of one task"].every((words) => revisedFrom.includes(words)) && !revisedFrom.includes("GOVERNANCE-REASON"), "5: the task, the person's words, and never the recorded reason");
     /* A later task was started out of order: it is shown as started, not offered a second time. */

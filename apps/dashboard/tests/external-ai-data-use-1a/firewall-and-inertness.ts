@@ -89,6 +89,8 @@ assert.deepEqual(
     "src/app/(dashboard)/home/page.tsx",
     /* ORGANIZATION-READINESS-2 — the decision card imports two TYPES only (pinned below). */
     "src/components/governance-authority/ai-assistance-decision-card.tsx",
+    /* T2A-RESUME-1 — a kept draft asks the released gate again and is used only under the same decision; it writes nothing here. */
+    "src/features/agent-draft-check/held-draft.server.ts",
     /* RA-PREP-1 — the research seam asks the released gate before the model; it writes nothing here. */
     "src/features/agent-work/assign-research-report.server.ts",
     "src/features/governance-audit/external-ai-disclosure-audit.server.ts",

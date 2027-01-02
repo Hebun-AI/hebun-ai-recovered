@@ -62,7 +62,7 @@ function main(): void {
     "",
     /* AGENT-REVOCATION-1: an agent's proposal now does more inside its transaction, so the readable pre-check may
      * win the I3 race by luck. Then I11, which asks the index itself and has no race, is the assertion that notices. */
-    /I3 origination race: one proposal|I11 the index itself refuses/,
+    /I3 exactly one written|I3 origination race: one proposal|I11 the index itself refuses/,
   );
   proof(
     "B2 no pre-model read",
@@ -87,7 +87,10 @@ function main(): void {
     "",
     "I12",
   );
-  console.log("PASS plan-step-idempotency-1 bite-proofs: B1–B5");
+  proof("B6 a dead approval keeps its step", WRITER, "await tx.update(hebyActionRequests).set({ planStepRef: null }).where(and(holder, DEAD_APPROVAL));", "", "I14 revoked");
+  proof("B7 a used permit frees the step", WRITER, " and p.consumed_at is null", "", "I14 a used permit");
+  proof("B8 no wait after expiry", WRITER, "now() - interval '5 minutes'", "now()", "I14 expired a minute ago");
+  console.log("PASS plan-step-idempotency-1 bite-proofs: B1–B8");
 }
 
 main();

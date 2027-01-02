@@ -153,9 +153,12 @@ function main(): void {
        * P4 adds exactly one decryptor: the operator MFA verifier opens the TOTP secret of the
        * credential it is checking, inside one function, and returns only a step number — never the
        * secret (MFA design gate, O2: its own key set, AAD-bound to the credential row).
+       *
+       * T2A-RESUME-1 adds one: the kept agent draft. It opens no credential — its key is derived per organization from the
+       * registry's, so a credential does not open with it, nor a draft with the registry key — and hands the text to its check.
        */
-      [PRIMITIVE, ROTATION, REPOSITORY, "src/features/operator-mfa/mfa-verification.server.ts"].sort(),
-      "only the primitive, the scoped-access seam, the rotation ceremony and the MFA verifier may decrypt",
+      [PRIMITIVE, ROTATION, REPOSITORY, "src/features/operator-mfa/mfa-verification.server.ts", "src/features/agent-draft-check/held-draft.server.ts"].sort(),
+      "only the primitive, the scoped-access seam, the rotation ceremony, the MFA verifier and the kept draft's check may decrypt",
     );
 
     /*

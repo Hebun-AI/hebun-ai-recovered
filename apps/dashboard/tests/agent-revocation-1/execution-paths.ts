@@ -54,7 +54,8 @@ const ASKS = F(`
   standing-mutation-authority/authorize-standing-mutation.server.ts
   standing-mutation-authority/issue-permit-under-standing-authorization.server.ts
   standing-research-authority/standing-research.server.ts
-  work-artifacts/write-work-artifacts.server.ts`);
+  work-artifacts/prepare-work-artifact.server.ts
+  work-artifacts/write-work-artifacts.server.ts`); /* T2A-RESUME-1: an unanswered check asks too, so a draft of an agent that left is deleted and the person is told why. */
 assert.deepEqual(
   having(/\breadDurableAgentLivenessForShareWithin\(/).filter((f) => f !== "agent-identity/read-durable-agent-identity.server.ts"),
   [...ASKS, "agent-identity/agent-prior-authority.server.ts"].sort(),

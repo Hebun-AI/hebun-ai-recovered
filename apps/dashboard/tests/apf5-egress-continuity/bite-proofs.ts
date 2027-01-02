@@ -45,9 +45,9 @@ const MUTATIONS: readonly Mutation[] = [
     label: "B2 the gate checks a model other than the one sent",
     file: GENERATOR,
     suite: PG,
-    /* P5 BYOK: the gate now also takes the sending account, so the anchor is the model argument before it. */
-    find: "          modelId,\n          accountRef,\n        );",
-    replace: '          "claude-haiku-4-5-20251001",\n          accountRef,\n        );',
+    /* AR1-LAST-MOMENT-1: the gate is asked twice with this one value, so the value is what is changed. */
+    find: "const modelId = config.modelId!;",
+    replace: 'const modelId = "claude-haiku-4-5-20251001";',
     because: "a non-attested model is refused before the network",
   },
   {

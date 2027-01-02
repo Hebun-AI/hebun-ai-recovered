@@ -381,11 +381,17 @@ function Started({
         </Link>
         . {run.calls === 0 ? "No call was made yet." : "The last call brought no draft, its draft was retired or rewritten by a person, or the agent is still writing."} If it may still be writing, wait and read again. Hebun does not ask again by itself.
       </p>
+      {run.paidDraftWaits ? (
+        <p className="break-words text-fg-secondary">
+          A draft is already paid for and is not shown, because it is not checked or not filed yet. Asked again with the same words, Hebun finishes it instead of paying for a new one.
+          {left <= 0 ? " No call is left: it can be finished only if its check has already answered." : ""}
+        </p>
+      ) : null}
       {!run.mayAsk ? (
         <p className="font-medium text-warning">
           This agent cannot be asked now: it is suspended, retired, or no longer responsible for this work. Stop this permission to choose another agent.
         </p>
-      ) : left > 0 ? (
+      ) : left > 0 || run.paidDraftWaits ? (
         <details className="rounded border border-border bg-bg">
           <summary className="cursor-pointer px-2 py-1.5 text-fg-secondary">What it is asked and writes</summary>
           <div className="space-y-2 border-t border-border p-2">
@@ -399,7 +405,7 @@ function Started({
         <p className="font-medium text-warning">No call is left. Stop this permission to get a new package.</p>
       )}
       <div className="flex flex-wrap gap-2">
-        {run.mayAsk && left > 0 ? (
+        {run.mayAsk && (left > 0 || run.paidDraftWaits) ? (
           <Button
             type="button"
             size="sm"
@@ -407,7 +413,7 @@ function Started({
             disabled={pending || !runReady(fields)}
             onClick={() => onContinue({ workItemId: run.workItemId, agentId: run.agentId, grantId: run.grantId, observedCalls: run.calls, ...runFields(fields, instruction) })}
           >
-            {pending ? "Working…" : `Ask ${run.agentName} ${run.calls === 0 ? "now" : "again"} (${left === 1 ? "1 call" : `${left} calls`} left)`}
+            {pending ? "Working…" : left <= 0 ? "Finish the paid draft (no new call)" : `Ask ${run.agentName} ${run.calls === 0 ? "now" : "again"} (${left === 1 ? "1 call" : `${left} calls`} left)`}
           </Button>
         ) : null}
         <Button type="button" size="sm" variant="outline" className="h-auto min-h-9" onClick={onReread}>

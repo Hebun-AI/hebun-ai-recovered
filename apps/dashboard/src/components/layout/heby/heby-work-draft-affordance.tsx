@@ -126,6 +126,14 @@ export function describeRecommendation(read: Extract<WorkDraftChoices, { status:
 export const WITHHELD_WORDING =
   "No draft was written. The model answered, but Hebun's response checks withheld the answer, so nothing was filed. Which check withheld it is not recorded; rewording the instruction may help.";
 
+/** T2A-RESUME-1 — the draft exists, sealed, and nobody has read it. */
+export const UNCHECKED_WORDING =
+  "The agent wrote a draft, but Hebun's check of it gave no answer, so nobody is shown it and nothing was filed. Hebun keeps it encrypted for at most 24 hours when it can. Ask again with the same words: if nothing it was written from has changed, only the check is paid for, not a new draft.";
+
+/** T2A-RESUME-1 — the draft may hold contact details or a secret: it goes to no other model, and nobody is shown it. */
+export const SENSITIVE_DRAFT_WORDING =
+  "The agent wrote a draft, but it may hold contact details or a credential. Hebun does not send such text to another model, so the draft could not be checked. Nobody is shown it, nothing was filed and it was not kept. Ask for a draft without e-mail addresses, phone or account numbers and passwords; that is a new model call.";
+
 /**
  * AOR-1a — which check withheld the answer, by class. Built only from the validator's closed codes: an
  * action verb is a literal from its fixed list, never a word from the reply, and the reply is never shown.
@@ -133,14 +141,15 @@ export const WITHHELD_WORDING =
 export function describeWithheld(fallback: Extract<HebyModelFallback, { kind: "withheld" }>): string {
   const codes = fallback.issueCodes ?? [];
   if (codes.length === 0) return WITHHELD_WORDING;
+  if (codes.includes("check-sensitive")) return SENSITIVE_DRAFT_WORDING;
+  if (codes.includes("check-unanswered")) return UNCHECKED_WORDING;
   const verbs = codes.flatMap((code) => (code.startsWith("action-claim:") ? [code.slice("action-claim:".length)] : []));
   const reasons = [
     ...(verbs.length > 0 ? [`it described an act as having happened (${verbs.map((v) => `“${v}”`).join(", ")})`] : []),
     ...(codes.includes("act-claimed") ? ["Hebun's check read it as saying that something was done which nobody has done"] : []),
     ...(codes.includes("act-own") ? ["it says that Heby or the agent itself did something, and neither of them did"] : []),
-    ...(codes.includes("act-unchecked") ? ["it may say that something was done, and Hebun's check of that gave no answer"] : []),
     ...(codes.includes("unsupported-evidence") ? ["it cited a source Hebun did not give it"] : []),
-    ...(codes.some((code) => !code.startsWith("action-claim:") && !["unsupported-evidence", "act-claimed", "act-own", "act-unchecked"].includes(code)) ? ["it failed Hebun's format checks"] : []),
+    ...(codes.some((code) => !code.startsWith("action-claim:") && !["unsupported-evidence", "act-claimed", "act-own"].includes(code)) ? ["it failed Hebun's format checks"] : []),
   ];
   return `No draft was written. The model answered, but Hebun's response checks withheld the answer because ${reasons.join(" and ")}, so nothing was filed. Rewording the instruction may help.`;
 }

@@ -35,6 +35,7 @@ import { isHebunInstruction } from "@/features/heby-runtime/instruction-channel"
 import { resolveClaudeDirectorEnabled } from "@/features/heby-provider-ops/provider-connectivity-control.server";
 import {
   authorizeExternalAiDisclosure,
+  sameDisclosureDecision,
   externalAiDisclosureEvidence,
   type AuthorizeExternalAiDisclosure,
   type ExternalAiDisclosureDeclaration,
@@ -87,6 +88,11 @@ export interface HebyModelGenerationDeps {
   readonly recordUsage?: RecordModelCallUsage;
   /** AP-3. Injectable for tests only; defaults to the persistent tenant AI dispatch safety cap. */
   readonly admitDispatch?: AdmitAiDispatch;
+  /**
+   * AR1-LAST-MOMENT-1. The caller's own standing authority for this call, asked inside the transaction that
+   * admits it: a schedule withdrawn while the call waited its turn sends nothing. Absent: a person asked.
+   */
+  readonly stillAuthorized?: (db: ControlPlaneDatabase) => Promise<boolean>;
   /*
    * HEBY-GROUNDED-CONVERSATION-1 — the caller's MODEL-FACING PROJECTION, re-run for the classes the
    * decision actually authorized. Consulted only when the declaration names optional classes and the
@@ -261,14 +267,9 @@ export async function generateHebyModelAnswer(
      */
     const credential = anthropicCredentialOf(deps.transport);
     const accountRef = credential?.source === "tenant" ? credential.accountRef : undefined;
-    const decision = tenantMismatch
-      ? null
-      : await (deps.authorizeDisclosure ?? ((d, o, m, a) => authorizeExternalAiDisclosure(d, o, m, {}, a)))(
-          declaration,
-          await (deps.resolveOperatorEnabled ?? resolveClaudeDirectorEnabled)().catch(() => null),
-          modelId,
-          accountRef,
-        );
+    const authorize: AuthorizeExternalAiDisclosure = deps.authorizeDisclosure ?? ((d, o, m, a, r) => authorizeExternalAiDisclosure(d, o, m, r ?? {}, a));
+    const operatorEnabled = tenantMismatch ? null : await (deps.resolveOperatorEnabled ?? resolveClaudeDirectorEnabled)().catch(() => null);
+    const decision = tenantMismatch ? null : await authorize(declaration, operatorEnabled, modelId, accountRef);
     /*
      * APF-5 — DECISION → EVIDENCE → TRANSPORT. The decision is recorded as the authority made it. An
      * authorized decision that cannot be recorded is not sent. A refusal stays a refusal whether or
@@ -358,6 +359,13 @@ export async function generateHebyModelAnswer(
         if (taskGrant && !(await taskGrantAdmits(db, evidence.tenantId, taskGrant, reservedCostMicroUsd!))) {
           grantRefused = true;
           throw new Error("The task data grant does not admit this call.");
+        }
+        /* AR1-LAST-MOMENT-1 — this transaction may have queued, so what allowed the call is asked once more, last. */
+        if (deps.stillAuthorized && !(await deps.stillAuthorized(db))) {
+          throw new Error("The standing authority for this call is no longer in force.");
+        }
+        if (!sameDisclosureDecision(decision, await authorize(declaration, operatorEnabled, modelId, accountRef, { getDb: () => db }))) {
+          throw new Error("The data-use decision this call was prepared under is no longer in force.");
         }
         if (actingAgentId && !prepayLiveDispatch(deps.transport)) {
           budgetRefused = true;

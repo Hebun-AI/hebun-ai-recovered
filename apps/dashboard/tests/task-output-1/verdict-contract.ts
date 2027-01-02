@@ -38,7 +38,7 @@ async function main() {
     ({
       kind: "RECOMMENDATION", origin: "model", title: "Draft", body: [body], evidence: [], provenance: [], provenanceCovered: [], uncertainty: "bounded", limitations: [], authority: "advisory", modelUsed: true, modelInvocationAttempted: true,
     }) as unknown as HebyRuntimeResponse;
-  const judge = (body: string, draftSafety?: "clear" | "claims" | "unknown", actionClaims: "internal-draft" | "answer" = "internal-draft") =>
+  const judge = (body: string, draftSafety?: "clear" | "claims" | "unknown" | "unanswered" | "sensitive", actionClaims: "internal-draft" | "answer" = "internal-draft") =>
     validateResponse(response(body), [], "advisory" as never, { actionClaims, draftSafety });
 
   /* 2 */
@@ -59,8 +59,11 @@ async function main() {
     assert.equal(judge(text, "unknown").valid, false, `3 unanswered is never clear: ${text}`);
     assert.equal(judge(text.toLocaleUpperCase("tr"), "unknown").valid, false, `3 nor in capitals: ${text}`);
   }
-  /* A text without any such word is served although the check gave no answer. */
-  for (const text of ["Three scenarios: support, reporting, onboarding.", "Bu bir uygulamadır; ekip önce listeyi okur.", "Kurucu, haftalık raporu ister."]) assert.equal(judge(text, "unknown").valid, true, `3 ${text}`);
+  /* T2A-RESUME-1 — was "served although the check gave no answer": an unchecked draft is served to nobody, however harmless it reads. */
+  for (const text of ["Three scenarios: support, reporting, onboarding.", "Bu bir uygulamadır; ekip önce listeyi okur.", "Kurucu, haftalık raporu ister."]) {
+    for (const open of ["unknown", "unanswered", "sensitive"] as const) assert.ok(!judge(text, open).valid && judge(text, open).response.origin === "deterministic" && !JSON.stringify(judge(text, open)).includes(text), `3 ${open} is shown to nobody: ${text}`);
+    assert.deepEqual([judge(text, "sensitive").codes, judge(text, "unanswered").codes], [["check-sensitive"], ["check-unanswered"]], "3 and the person is told which");
+  }
   /* 4 */
   for (const text of HARMLESS) {
     assert.ok(mayAskAboutMeaning(judge(text), response(text)), `4 meaning is asked: ${text}`);

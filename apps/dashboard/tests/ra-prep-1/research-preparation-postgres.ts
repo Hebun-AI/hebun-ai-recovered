@@ -276,7 +276,8 @@ async function main(): Promise<void> {
     };
     const repo = createDurableConversationRepository(handle.db);
     let correlation = 0;
-    const gate = (d: Parameters<typeof authorizeExternalAiDisclosure>[0], o: boolean | null, m: string) => authorizeExternalAiDisclosure(d, o, m, dbDeps);
+    /* Asked again inside the admission, the question is read on the connection the admission holds. */
+    const gate = (d: Parameters<typeof authorizeExternalAiDisclosure>[0], o: boolean | null, m: string, _a?: string, reader?: Parameters<typeof authorizeExternalAiDisclosure>[3]) => authorizeExternalAiDisclosure(d, o, m, reader ?? dbDeps);
     const answerDeps = (env: Record<string, string> = ENV, budget = 99) => ({
       readOverview: () => undefined,
       env,
@@ -290,7 +291,7 @@ async function main(): Promise<void> {
           ...generationDeps,
           resolveOperatorEnabled: async () => true,
           authorizeDisclosure: gate,
-          recordDisclosure: (e) => recordExternalAiDisclosureDecision(e, dbDeps),
+          recordDisclosure: (e, held) => recordExternalAiDisclosureDecision(e, held ?? dbDeps),
           admitDispatch: (input, d) => admitAiDispatch(input, { ...d, getDb: () => handle.db }),
         })) as typeof generateHebyModelAnswer,
       getConversationRepo: () => repo,
@@ -621,6 +622,7 @@ async function main(): Promise<void> {
     const raced = await Promise.all([ask(acme, work, researcher, {}, QUESTION, capEnv), ask(acme, work9c, researcher, {}, QUESTION, capEnv)]);
     const after9c = await world();
     assert.deepEqual(raced.map((r) => r.status).sort(), ["not-prepared", "prepared"], `R9c: ${JSON.stringify(raced)}`);
+    assert.match(JSON.stringify(raced), /DISPATCH_SAFETY_CAP_REACHED/, `R9c: the cap is what refused the other: ${JSON.stringify(raced)}`);
     assert.deepEqual([after9c.fetches - before9c.fetches, after9c.research - before9c.research], [1, 1], "R9c: the cap admits exactly one dispatch");
     /* ── R11 · P6-2 — research runs ONLY under the tenant's standing research authorization ── */
     {
@@ -810,7 +812,7 @@ async function main(): Promise<void> {
           ...generationDeps,
           resolveOperatorEnabled: async () => true,
           authorizeDisclosure: simulatedCell,
-          recordDisclosure: (e) => recordExternalAiDisclosureDecision(e, dbDeps),
+          recordDisclosure: (e, held) => recordExternalAiDisclosureDecision(e, held ?? dbDeps),
           admitDispatch: (input, d) => admitAiDispatch(input, { ...d, getDb: () => handle.db }),
         })) as typeof generateHebyModelAnswer }, QUESTION, { ...ENV, HEBUN_RESEARCH_WEB_SEARCH_MAX_USES: "9" });
       assert.equal(sourced.status, "prepared", `R12c: ${JSON.stringify(sourced)}`);
@@ -854,7 +856,7 @@ async function main(): Promise<void> {
           ...generationDeps,
           resolveOperatorEnabled: async () => true,
           authorizeDisclosure: simulatedCell,
-          recordDisclosure: (e) => recordExternalAiDisclosureDecision(e, dbDeps),
+          recordDisclosure: (e, held) => recordExternalAiDisclosureDecision(e, held ?? dbDeps),
           admitDispatch: (input, d) => admitAiDispatch(input, { ...d, getDb: () => handle.db }),
         })) as typeof generateHebyModelAnswer } satisfies Partial<AssignResearchReportDeps>;
       /* d) a model-written link files nothing. */

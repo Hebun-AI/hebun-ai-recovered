@@ -50,13 +50,13 @@ red if a provider gains a disconnect while the page still says it has none.
 
 - Phase: EXPERIENCE-2-T1A
 - Owner: `apps/dashboard/src/features/mock-surface-gating/invented-page-layout.tsx`
-- Reached state: VERIFIED
-- Implementation commit: THIS COMMIT
+- Reached state: DEPLOYED
+- Implementation commit: 15a24640
 - Verification level: V3 — the change closes addresses on the server and states what the company does with personal data
-- Verification evidence: red first for the legal pages. On the local commit with this source: the 113 test files that read a changed file pass, 8 of them mutation suites; tsc 0, eslint 0 errors, production build 0. With Next.js 16.5.3 under the change, the 105 of them that do not edit source, tsc and the build passed again. The built app answers 404 on `/director/executions` when a control plane is configured. Before the review fixes, 616 test files that do not edit source were run locally in batches; the six real mismatches found were corrected and pass. `tests/r3w-flow/ambient-database-safety.ts` was not run to a pass: it needs the canonical local database. The full suite is the required check on the pull request and had not run when this record was written
+- Verification evidence: red first for the legal pages. On the local commit with this source: the 113 test files that read a changed file pass, 8 of them mutation suites; tsc 0, eslint 0 errors, production build 0. With Next.js 16.5.3 under the change, the 105 of them that do not edit source, tsc and the build passed again. The built app answers 404 on `/director/executions` when a control plane is configured. Before the review fixes, 616 test files that do not edit source were run locally in batches; the six real mismatches found were corrected and pass. `tests/r3w-flow/ambient-database-safety.ts` was not run to a pass: it needs the canonical local database. The required full suite passed on the pull request: 1217 passed, 0 failed, 2 excluded. It did not include the two `.tsx` tests of this phase, because the runner collected only `.ts` files; they pass locally, and the runner is corrected on the next branch
 - Test environment: local macOS, Node 24, a throwaway PostgreSQL 18 cluster; no provider call and no production access
-- Deployment evidence: N/A — not deployed when this record was written
-- Production acceptance evidence: N/A — not released when this record was written
+- Deployment evidence: pull request 60 was squashed to `15a24640`; its tree equals the tested commit. The GitHub Production deployment record reads success at 2027-01-02T09:28:46Z; Vercel shows the deployment Ready with the public domains on it; the live style check passed. Seventeen signed-out addresses answer as before; the live privacy page states that Google, YouTube and GitHub have no disconnect control
+- Production acceptance evidence: N/A — not claimed; no signed-in page was observed after the release
 - Deferred risks: T1A-DISCONNECT-1 (DEFERRED); T1A-WIDE-DRIVE-1 (DEFERRED); CA1-LIVE-CHECK-1 (DEFERRED)
 - Director approvals: 2027-01-02, development on a separate branch; 2027-01-02, release to production after the Next.js release, once every required check passes
 

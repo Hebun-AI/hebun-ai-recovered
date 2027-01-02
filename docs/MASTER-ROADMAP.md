@@ -5909,7 +5909,8 @@ re-graded here.
 | AGENT-REVOCATION-1 | DEPLOYED | `docs/product-vision/runtime/hebun-agent-revocation-1-closure.md` |
 | CONNECTION-AUTHORITY-1 | DEPLOYED | `docs/product-vision/runtime/hebun-connection-authority-1-closure.md` |
 | NEXT-SECURITY-UPGRADE-1 | DEPLOYED | `docs/product-vision/runtime/hebun-next-security-upgrade-1-closure.md` |
-| EXPERIENCE-2-T1A | VERIFIED | `docs/product-vision/runtime/hebun-experience-2-t1a-closure.md` |
+| EXPERIENCE-2-T1A | DEPLOYED | `docs/product-vision/runtime/hebun-experience-2-t1a-closure.md` |
+| EXPERIENCE-2-T2A | VERIFIED | `docs/product-vision/runtime/hebun-experience-2-t2a-closure.md` |
 
 ---
 
@@ -6225,3 +6226,5 @@ before §16.1 are not yet indexed (Phase B).
 | T1A-WIDE-DRIVE-1 | EXPERIENCE-2-T1A | `docs/product-vision/runtime/hebun-experience-2-t1a-closure.md` | Provider security | DEFERRED | Technical debt: the earlier wider read-only Drive permissions are no longer supported in code |
 | CA1-LIVE-CHECK-1 | EXPERIENCE-2-T1A | `docs/product-vision/runtime/hebun-experience-2-t1a-closure.md` | Provider security | DEFERRED | Open control: a signed-in person checks the connection pages with and without authority |
 | CI-CHILD-STALL-1 | NEXT-SECURITY-UPGRADE-1 | `docs/product-vision/runtime/hebun-next-security-upgrade-1-closure.md` | Operational gap | DEFERRED | Technical debt: the cause of a child test process that stalls in CI is found, or the runner reports a stall separately |
+| T2A-SWITCH-1 | EXPERIENCE-2-T2A | `docs/product-vision/runtime/hebun-experience-2-t2a-closure.md` | Agent authority | DEFERRED | Technical debt: the Claude on/off control is read in the transaction that admits the call |
+| T2A-RESUME-1 | EXPERIENCE-2-T2A | `docs/product-vision/runtime/hebun-experience-2-t2a-closure.md` | Product usefulness | DEFERRED | Built on `feat/experience-2-t2a`: the sealed draft table and its plan. Closes with the Director's approval of migration 97 and the release |

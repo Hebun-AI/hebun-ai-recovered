@@ -14,6 +14,8 @@ const ROOT = process.cwd();
 const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
 const F = "src/features";
 const GRANT = "tests/agent-task-grant-1/grant-egress-postgres.ts";
+/* T2A-RESUME-1: a withdrawal while the draft is written is now refused before the check, so the last question is measured where it also uses up the kept draft. */
+const PACKAGE = "tests/agent-work-package-1/package-postgres.ts";
 const WEEKLY = "tests/p5-5-scheduled-agent-task/scheduled-agent-task-postgres.ts";
 const DAILY = "tests/p6-4-scheduled-research/scheduled-research-postgres.ts";
 const RESEARCH = "tests/ra-prep-1/research-preparation-postgres.ts";
@@ -136,8 +138,8 @@ proof(
   "R12 the condition is not asked where the draft is written",
   WRITER,
   [[`filingCondition && ((tx) => filingCondition(tx))`, `undefined`]],
-  "13: what was already sent is answered, and files nothing",
-  GRANT,
+  "4b: a filed draft is kept nowhere any more",
+  PACKAGE,
 );
 proof(
   "R13 a research call forgets its agent",
@@ -314,6 +316,35 @@ proof(
   [[`not(agentMandateChangedSince(actionPermits.tenantId, hebyActionRequests.proposedByActorId, actionPermits.issuedAt)),`, ``]],
   "the delivery scan does not offer a permit that outlived its mandate",
   "tests/wf4-continuing-authority/continuing-authority-postgres.ts",
+);
+
+proof(
+  "R39 a data-use change while the call waits is missed",
+  GENERATION,
+  [[`if (!sameDisclosureDecision(decision, await authorize(declaration, operatorEnabled, modelId, accountRef, { getDb: () => db })))`, `if (false)`]],
+  "withdrawn while the call waited",
+  "tests/external-ai-data-use-b2/egress-postgres.ts",
+);
+proof(
+  "R40 a weekly task withdrawn while its call waits is missed",
+  GENERATION,
+  [[`if (deps.stillAuthorized && !(await deps.stillAuthorized(db)))`, `if (false)`]],
+  "W10: a schedule withdrawn while its call waited sends nothing",
+  WEEKLY,
+);
+proof(
+  "R41 daily research does not say when it is withdrawn",
+  `${F}/standing-research-authority/scheduled-research.server.ts`,
+  [[`withdrawn = !(await inForceWithin(tx));`, ``]],
+  "S11: research withdrawn while its call waited sends nothing",
+  DAILY,
+);
+proof(
+  "R42 an admission waits for its lock without end",
+  `${F}/ai-dispatch-cap/ai-dispatch-safety-cap.server.ts`,
+  [["await handle.execute(sql.raw(`set local lock_timeout = ${ADMISSION_LOCK_WAIT_MS}`));", ``]],
+  "a lock nobody gives up",
+  "tests/ap3-dispatch-safety-cap/cap-postgres.ts",
 );
 
 console.log("agent-revocation-1/bite-proofs: PASS");

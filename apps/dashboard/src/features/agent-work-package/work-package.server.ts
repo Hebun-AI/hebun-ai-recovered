@@ -29,6 +29,7 @@ import {
   type GrantTaskDataInput,
   type TaskGrantDeps,
 } from "@/features/agent-task-grant/agent-task-grant.server";
+import { paidDraftWaits } from "@/features/agent-draft-check/held-draft.server";
 import { MAX_TASK_GRANT_INPUTS, taskGrantStanding, type TaskGrantRecord } from "@/features/agent-task-grant/contracts";
 import { readLatestTaskGrantsOfWork } from "@/features/agent-task-grant/read-task-grant.server";
 import {
@@ -423,6 +424,7 @@ export async function readWorkPackage(tenant: TenantContext | null, input: ReadW
           reservedMicroUsd: panel.usage.reservedMicroUsd,
           maxCostMicroUsd: running.maxCostMicroUsd,
           notAfter: running.notAfter,
+          paidDraftWaits: await paidDraftWaits(dbOf(deps), tenant.tenantId, target.workItemId, running.agentId, null),
           draftTitle: planned?.step.title ?? draftTitleAt(now(deps)),
           task: planned ? taskOf(planned, []) : null,
         },
@@ -439,11 +441,13 @@ export async function readWorkPackage(tenant: TenantContext | null, input: ReadW
       const held = isInsufficient(delivery) && planned ? standing.inForce.find((grant) => grant.agentId === authorOf(draft)) : undefined;
       const panel = held ? await readTaskGrantPanel(tenant, { workItemId: target.workItemId, agentId: held.agentId }, grantDeps(deps)) : null;
       const callsLeft = held && panel?.status === "read" && panel.grant?.grantId === held.grantId && panel.usage ? held.maxCalls - panel.usage.calls : 0;
+      /* A new revision needs a draft and its check. One that is already paid for needs at most its check. */
+      const mayAskAgain = callsLeft >= 2 || (held !== undefined && (await paidDraftWaits(dbOf(deps), tenant.tenantId, target.workItemId, held.agentId, draft.artifactId)));
       return {
         status: "draft",
         workItemId: target.workItemId,
         workTitle: target.title,
-        draft: { ...draft, revisionId: revision.id, content: revision.content, delivery, mayAskAgain: callsLeft >= 2 },
+        draft: { ...draft, revisionId: revision.id, content: revision.content, delivery, mayAskAgain },
         agents,
         openPermissions: standing.inForce.map((grant) => ({ agentId: grant.agentId, name: nameOf(grant.agentId) })),
         next: decidable ? await prepareNext(tenant, target, draft, { workItemId: idOrNull(input?.nextWorkItemId), agentId: idOrNull(input?.nextAgentId) }, links, deps) : null,

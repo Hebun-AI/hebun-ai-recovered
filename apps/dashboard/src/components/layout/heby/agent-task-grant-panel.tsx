@@ -325,7 +325,8 @@ export const NOTHING_CHOSEN: TaskGrantChoice = Object.freeze({
   includeRole: false,
   refs: Object.freeze([]),
   hours: TASK_GRANT_HOURS[0],
-  maxCalls: 1,
+  /* Writing a draft is one call and checking it is another. */
+  maxCalls: 2,
   maxCostMicroUsd: COSTS_MICRO_USD[0],
   emptyConfirmed: false,
 });

@@ -183,7 +183,8 @@ async function main(): Promise<void> {
       }
       return { ok: true, status: 200, json: async () => ({ id: `msg_p64_${fetches}`, model: ENV.HEBUN_MODEL_ID, content: [{ type: "text", text: REPORT }], stop_reason: "end_turn", usage: { input_tokens: 30, output_tokens: 12 } }) };
     };
-    const gate = (d: Parameters<typeof authorizeExternalAiDisclosure>[0], o: boolean | null, m: string) => authorizeExternalAiDisclosure(d, o, m, dbDeps);
+    /* Asked again inside the admission, the question is read on the connection the admission holds. */
+    const gate = (d: Parameters<typeof authorizeExternalAiDisclosure>[0], o: boolean | null, m: string, _a?: string, reader?: Parameters<typeof authorizeExternalAiDisclosure>[3]) => authorizeExternalAiDisclosure(d, o, m, reader ?? dbDeps);
     let switchState = false;
     let now = new Date("2026-11-16T05:00:00Z");
     const deps = (over: Partial<ScheduledResearchDeps> = {}): ScheduledResearchDeps => ({
@@ -197,7 +198,7 @@ async function main(): Promise<void> {
       generationDeps: {
         resolveOperatorEnabled: async () => true,
         authorizeDisclosure: gate,
-        recordDisclosure: (e) => recordExternalAiDisclosureDecision(e, dbDeps),
+        recordDisclosure: (e, held) => recordExternalAiDisclosureDecision(e, held ?? dbDeps),
         admitDispatch: (input, d) => admitAiDispatch(input, { ...d, getDb: () => handle.db }),
       },
       ...over,
@@ -423,11 +424,27 @@ async function main(): Promise<void> {
         },
       });
       assert.deepEqual(late, { result: "model-unavailable:AGENT_NOT_IN_SERVICE", fetches: 0, reports: 0 }, "S10: suspended just before the call, nothing is sent");
+
+      /* ── S11 · AR1-LAST-MOMENT-1: withdrawn after the run was checked, while its call waits to be admitted ── */
+      await withdraw(5);
+      assert.equal(await reactivate(), "reactivated");
+      assert.equal((await authorize(6)).status, "authorized");
+      const base = deps().generationDeps!;
+      const queued = await outcome({
+        generationDeps: {
+          ...base,
+          admitDispatch: async (input, d) => {
+            await withdraw(7);
+            return base.admitDispatch!(input, d);
+          },
+        },
+      });
+      assert.deepEqual(queued, { result: "authorization-changed", fetches: 0, reports: 0 }, "S11: research withdrawn while its call waited sends nothing");
     }
 
     assert.equal(networkCalls, 0, "the real network was never reached");
     finished = true;
-    console.log("p6-4-scheduled-research/scheduled-research-postgres: S1–S10 PASS");
+    console.log("p6-4-scheduled-research/scheduled-research-postgres: S1–S11 PASS");
   } finally {
     await setup.end().catch(() => {});
     await (handle as { dispose?: () => Promise<void> }).dispose?.().catch?.(() => {});
