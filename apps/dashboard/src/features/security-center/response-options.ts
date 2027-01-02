@@ -38,19 +38,19 @@ const OPTIONS: readonly SecurityResponseOption[] = [
     kind: "RESTRICT_SESSION", label: "Restrict session",
     sideEffect: "CONSEQUENTIAL_MUTATION", deviceBacked: false, disposition: "requires-human-review",
     authorityRequirement: "human-review-required",
-    describes: "Would restrict an authenticated session. Consequential; requires human review.",
+    describes: "Would restrict an authenticated session. Consequential: a person decides, and this page has no control for it.",
   },
   {
     kind: "REVOKE_CAPABILITY", label: "Revoke capability",
     sideEffect: "CONSEQUENTIAL_MUTATION", deviceBacked: true, disposition: "requires-human-review",
     authorityRequirement: "human-review-required",
-    describes: "Would revoke a granted capability. Consequential; requires human review.",
+    describes: "Would revoke a granted capability. Consequential: a person decides, and this page has no control for it.",
   },
   {
     kind: "BLOCK_CONNECTION", label: "Block connection",
     sideEffect: "CONSEQUENTIAL_MUTATION", deviceBacked: false, disposition: "requires-human-review",
     authorityRequirement: "human-review-required",
-    describes: "Would block an integration/connection. Consequential; requires human review.",
+    describes: "Would block an integration/connection. Consequential: a person decides, and this page has no control for it.",
   },
   {
     kind: "ISOLATE_DEVICE", label: "Isolate device",

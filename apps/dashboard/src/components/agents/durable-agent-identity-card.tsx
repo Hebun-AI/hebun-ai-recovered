@@ -198,6 +198,8 @@ export function DurableAgentIdentityCard({
   const [pendingAction, setPendingAction] = useState<{ readonly agentId: string; readonly kind: LifecycleAction } | null>(null);
   const [actionJustification, setActionJustification] = useState("");
   const [refusal, setRefusal] = useState<string | null>(null);
+  /** The agent the last answer is about, so it is shown on that agent. Null: the registration form. */
+  const [answerFor, setAnswerFor] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
 
   if (block) {
@@ -221,6 +223,7 @@ export function DurableAgentIdentityCard({
 
   function establish() {
     setRefusal(null);
+    setAnswerFor(null);
     startTransition(async () => {
       const result = await createDurableAgentIdentityAction({ name, justification });
       if (result.status === "established") {
@@ -245,6 +248,7 @@ export function DurableAgentIdentityCard({
   function act(agentId: string, kind: LifecycleAction) {
     setRefusal(null);
     setOutcome(null);
+    setAnswerFor(agentId);
     startTransition(async () => {
       if (kind === "retire") {
         const result = await retireDurableAgentIdentityAction({ agentId, justification: actionJustification });
@@ -267,6 +271,15 @@ export function DurableAgentIdentityCard({
     });
   }
 
+  const answer = (
+    <div className="flex flex-col gap-2">
+      {refusal ? <StateBlock tone="error" title="Refused" description={refusal} /> : null}
+      {outcome ? (
+        <p className="rounded-md border border-success bg-success-subtle p-3 text-xs leading-5 text-fg">{outcome}</p>
+      ) : null}
+    </div>
+  );
+
   const inService = identities.filter((identity) => identity.inService);
 
   return (
@@ -275,7 +288,7 @@ export function DurableAgentIdentityCard({
         <div className="min-w-0">
           <CardTitle>Durable agent identity</CardTitle>
           <CardDescription>
-            The only control on this page that writes to the canonical database. Each identity is
+            Each identity is
             registered by its own Governance decision and owned by a human.
           </CardDescription>
         </div>
@@ -330,6 +343,8 @@ export function DurableAgentIdentityCard({
                     {identity.suspendedAt && identity.serviceStatus === "suspended" ? ` · suspended ${identity.suspendedAt}` : ""}
                     {identity.retiredAt ? ` · retired ${identity.retiredAt}` : ""}
                   </p>
+
+                  <div aria-live="polite">{answerFor === identity.agentId ? answer : null}</div>
 
                   {identity.serviceStatus === "in-service" || identity.serviceStatus === "suspended" ? (
                     pendingAction?.agentId === identity.agentId ? (
@@ -577,14 +592,7 @@ export function DurableAgentIdentityCard({
           )}
         </div>
 
-        {refusal ? (
-          <StateBlock tone="error" title="Refused" description={refusal} />
-        ) : null}
-        {outcome ? (
-          <p className="rounded-md border border-success bg-success-subtle p-3 text-xs leading-5 text-fg">
-            {outcome}
-          </p>
-        ) : null}
+        <div aria-live="polite">{identities.some((identity) => identity.agentId === answerFor) ? null : answer}</div>
 
         {/* ── THE LADDER, ALWAYS VISIBLE ──────────────────────────────────── */}
         <div className="flex flex-col gap-2 border-t pt-4">
@@ -595,8 +603,8 @@ export function DurableAgentIdentityCard({
           {inService.length > 0 ? (
             <p className="text-xs leading-5 text-fg-muted">
               {inService.length === 1 ? "This identity holds" : "These identities hold"} no credential
-              and no session, so {inService.length === 1 ? "it" : "they"} cannot authenticate,
-              cannot be authorized, and cannot execute anything.
+              and no session. {inService.length === 1 ? "It works" : "They work"} only on tasks a person
+              permits, and only until that permission ends.
             </p>
           ) : null}
         </div>

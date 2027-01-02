@@ -265,11 +265,11 @@ function nothingWasPersisted(): void {
   );
 }
 
-/* ── 8 · THE GLOBAL SEARCH WAS REDUCED, NOT SILENTLY DELETED ──────────────── */
-function searchWasReducedNotRemoved(): void {
+/* ── 8 · EXPERIENCE-2-T1A: A SEARCH THAT SEARCHED NOTHING IS GONE ─────────── */
+function noControlThatCannotBeUsed(): void {
   const topbar = read("src/components/layout/topbar.tsx");
-  assert.match(topbar, /aria-label="Global search/, "the affordance is still announced by name");
-  assert.match(topbar, /disabled/, "and still honestly disabled — it indexes nothing");
+  assert.ok(!/Global search|single tenant/.test(codeOf(topbar)), "the unusable search and organization buttons are not drawn");
+  assert.ok(!/^\s*disabled\s*$/m.test(topbar), "no control in the bar is permanently disabled");
   /*
    * SCANNED AGAINST CODE, NOT PROSE. The header that explains the reduction NAMES the class it
    * removed, so a raw scan fails on the explanation of the very change it is checking — the same
@@ -331,7 +331,7 @@ function main(): void {
   theMapCannotAct();
   noFictionEnters();
   nothingWasPersisted();
-  searchWasReducedNotRemoved();
+  noControlThatCannotBeUsed();
   theOfficeRouteIsContained();
   theThemeSeesAPlacementOnly();
   console.log("live-map-experience — firewall checks passed");

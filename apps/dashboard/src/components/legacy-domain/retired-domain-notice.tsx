@@ -3,7 +3,7 @@ import { PageHeader } from "@/components/layout/page-header";
 /*
  * COMMERCIAL-ACTIVATION-1 — Finance and People are not Hebun features. Their legacy pages render
  * illustrative mock numbers, and a paying customer must never be shown invented finance or people
- * data as if it were theirs. The `finance/` and `hr/` route layouts render THIS instead of their
+ * data as if it were theirs. The `finance/`, `hr/` and `legal/` route layouts render THIS instead of their
  * children: the routes stay reachable (Phase 25C/25D keep them resolvable) but show no fiction.
  */
 export function RetiredDomainNotice({ domain }: { readonly domain: string }) {

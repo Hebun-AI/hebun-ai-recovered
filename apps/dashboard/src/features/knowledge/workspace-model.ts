@@ -259,7 +259,7 @@ export function getKnowledgeWorkspaceModel(): KnowledgeWorkspaceModel {
         question: "Where does knowledge come from?",
         state: "requires-authorized-context",
         detail:
-          "Knowledge enters through the governed intake on this page: a permitted human authors one fact, or ingests plain text that becomes many. Both write the canonical Knowledge authority and require an authorized organization context. No file upload, URL, connector or stored-document source exists — the origin taxonomy below stays at zero connected.",
+          "Knowledge enters through the governed intake on this page: a permitted human authors one fact, pastes text, uploads a file, or adds a document selected in Google Drive. All of them write the canonical Knowledge authority and require an authorized organization context. No web address or automatic import exists.",
       },
       {
         area: "Provenance & evidence",

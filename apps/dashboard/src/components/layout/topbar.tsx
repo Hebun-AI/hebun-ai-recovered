@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, Building2, ClipboardCheck, Search } from "lucide-react";
+import { Bell, ClipboardCheck } from "lucide-react";
 import { resolveShellSurface } from "@/config/workspace-nav";
 import { CUSTOMER_NAV, resolveActiveNavHref } from "@/config/customer-nav";
 import { MobileNav } from "./mobile-nav";
@@ -15,8 +15,8 @@ import { ThemeToggle } from "@/components/theme/theme-toggle";
 /*
  * Global chrome (Level-1). Kept deliberately lean:
  *   left    — mobile menu / tablet sections trigger / active workspace title
- *   centre  — global search (stubbed, disabled — becomes a real index later)
- *   right   — approvals attention · notifications · org selector · Heby · account
+ *   right   — approvals attention · notifications · Heby · account
+ * EXPERIENCE-2-T1A removed the search and organization buttons: neither could be used.
  * Internal architecture concepts never appear here.
  */
 
@@ -70,31 +70,7 @@ export function TopBar({ account = null }: { account?: ShellAccount | null }) {
         <p className="truncate text-sm font-semibold text-fg">{surface.label}</p>
       </div>
 
-      {/*
-        ── THE SEARCH FIELD SHRANK, AND NOTHING WAS TAKEN AWAY (LMX-1) ────────
-        It was a `max-w-sm` field spanning the centre of every authenticated page, and it was
-        DISABLED: measured across `src/`, the only two references to it were its own label and its
-        own input. No shortcut bound it, no route consumed it, no component reused it. It indexed
-        nothing and had never indexed anything.
-
-        So the widest element in the global chrome was a control that could not be used, occupying
-        the space a Director's eye lands on first. It is now a compact affordance of the same size
-        as its neighbours, still disabled, still announced, still carrying the same promise — and
-        the premium horizontal space it held is returned to the surface below, where Command's
-        awareness band now answers two questions instead of offering an empty box.
-
-        REDUCED, NOT REMOVED. A future real index has the same affordance waiting for it, and the
-        accessible name is unchanged so nothing that referenced it by name is broken.
-      */}
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
-        <button
-          type="button"
-          disabled
-          aria-label="Global search — coming soon"
-          className="hidden size-10 items-center justify-center rounded-lg text-fg-secondary transition-colors duration-(--dur-fast) hover:bg-surface-sunken hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ring disabled:cursor-not-allowed lg:flex"
-        >
-          <Search className="size-4" aria-hidden="true" />
-        </button>
         <Link
           href="/approvals"
           aria-label="Approvals — pending attention"
@@ -111,16 +87,6 @@ export function TopBar({ account = null }: { account?: ShellAccount | null }) {
         >
           <Bell className="size-4" />
         </Link>
-
-        <button
-          type="button"
-          disabled
-          aria-label="Organization — single tenant"
-          className="hidden shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-border bg-surface px-2.5 py-2 text-xs font-medium text-fg-secondary disabled:cursor-not-allowed xl:flex"
-        >
-          <Building2 className="size-4" />
-          <span>Hebun</span>
-        </button>
 
         <HebyLauncher variant="topbar" />
 

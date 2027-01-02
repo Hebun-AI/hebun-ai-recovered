@@ -39,7 +39,7 @@ export const dynamic = "force-dynamic";
 /** Outcomes the callback may hand back. Anything unrecognized is shown as a plain refusal. */
 const OUTCOMES: Readonly<Record<string, string>> = Object.freeze({
   ...CONNECTION_AUTHORITY_SENTENCES,
-  connected: "Google confirmed the account and the connection is live.",
+  connected: "Google confirmed the account.",
   declined: "The authorization was declined at Google. Nothing was stored.",
   "invalid-state": "That authorization could not be matched to this session, so it was refused.",
   "insufficient-scope":
@@ -54,7 +54,7 @@ export default async function GoogleIntegrationPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  const outcomeParam = typeof params.outcome === "string" ? params.outcome : null;
+  const outcomeInAddress = typeof params.outcome === "string" ? params.outcome : null;
 
   const tenant = await resolveTenantContext();
   /* What to offer. The routes ask again; hiding a link protects nothing. */
@@ -71,6 +71,9 @@ export default async function GoogleIntegrationPage({
    */
   const youtube = buildGoogleConnectionModel(connections, configured, GOOGLE_YOUTUBE_PROVIDER_KEY);
   const youtubeLive = youtube.state === "connected" || youtube.state === "degraded";
+  /* The address can be kept or shared. Success is repeated only while a stored connection still says so. */
+  const outcomeParam =
+    outcomeInAddress === "connected" && model.state !== "connected" && youtube.state !== "connected" ? null : outcomeInAddress;
 
   return (
     <>

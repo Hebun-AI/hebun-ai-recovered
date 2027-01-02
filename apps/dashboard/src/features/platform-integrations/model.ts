@@ -83,8 +83,21 @@ function providerLabelFor(connection: AuthorityConnection): string {
 /** Human-facing capability names. From this repository — a provider never names its own feature here. */
 const CAPABILITY_LABELS: Readonly<Record<string, string>> = Object.freeze({
   "google.drive.metadata.read": "Drive metadata access",
+  "google.drive.content.read": "Drive file contents",
+  "google.drive.file.content.read": "Drive files you select",
+  "google.youtube.channel.identity.read": "YouTube channel identity",
+  "google.youtube.video.upload": "YouTube video upload",
+  "google.youtube.video.metrics.read": "YouTube video counts",
+  "instagram.account.public.read": "Instagram account counts",
+  "instagram.media.public.read": "Instagram posts and their counts",
+  "instagram.media.publish": "Instagram publishing",
+  "youtube.channel.public.read": "Public YouTube channel data",
+  "anthropic.model.messages": "Anthropic model",
   "github.repository.activity.read": "Repository activity",
 });
+
+/** Capabilities that change something at the provider. */
+const WRITE_CAPABILITIES: ReadonlySet<string> = new Set(["google.youtube.video.upload", "instagram.media.publish"]);
 
 /**
  * WHAT AN AVAILABLE CAPABILITY ACTUALLY MEANS — one sentence per capability, keyed by capability.
@@ -111,15 +124,10 @@ const CAPABILITY_AVAILABLE_STATEMENTS: Readonly<Record<string, string>> = Object
     "Available. Read-only file discovery and metadata. Hebun reads no file content, and holds no permission to change anything in Drive.",
   /*
    * AVAILABLE IS NOT EXECUTABLE, AND THIS SENTENCE REFUSES TO COLLAPSE THEM.
-   *
-   * The grant covers this capability — GitHub's own granted permission list says so. No released
-   * seam reads a repository or a pull request: the GitHub transport knows exactly one address,
-   * `GET /app/installations/{id}`, and the acceptance reachability gate reports this capability
-   * `NOT-IMPLEMENTED (0 seam)`. Saying only "Available" here would let a tenant read execution
-   * into a permission.
+   * EXPERIENCE-2-T1A: the GitHub page lists the allowed repositories live, so the sentence says so.
    */
   "github.repository.activity.read":
-    "Available. GitHub granted the read permissions this capability declares. Read-only — this release reads no repository and no pull request, and holds no permission to change anything at GitHub.",
+    "Available. GitHub granted the read permissions this capability declares. Read-only — Hebun can list the repositories your organization allowed, and holds no permission to change anything at GitHub.",
 });
 
 /**
@@ -147,7 +155,9 @@ function capabilitiesFor(
     const source = entry.sources.find((s) => s.integrationId === connection.integrationId);
     if (!source) continue;
 
-    const available = entry.state === "available" && source.readAvailable;
+    /* For a write capability, `available` alone means only its read half was granted. */
+    const available =
+      entry.state === "available" && source.readAvailable && (!WRITE_CAPABILITIES.has(entry.capability) || source.writeCapable);
     const label = CAPABILITY_LABELS[entry.capability] ?? entry.capability;
     views.push({
       capability: entry.capability,
@@ -176,7 +186,11 @@ function capabilityStatementFor(capabilities: readonly ConnectedCapabilityView[]
   if (granted.length === 0) {
     return "Identity verification only. The capabilities this provider defines are listed below and none is granted to this organization yet.";
   }
-  return `Granted: ${granted.map((c) => c.label).join(", ")}. Read-only — no write capability exists for this provider in this release.`;
+  return `Granted: ${granted.map((c) => c.label).join(", ")}. ${
+    granted.some((c) => WRITE_CAPABILITIES.has(c.capability))
+      ? "Publishing also needs its own request and approval."
+      : "Read-only — Hebun changes nothing at this provider."
+  }`;
 }
 
 /**
@@ -289,7 +303,7 @@ function toRecordedView(connection: AuthorityConnection): RecordedNotConnectedVi
 }
 
 const DISTINCTIONS: readonly string[] = Object.freeze([
-  "A provider descriptor is not an authenticated integration.",
+  "A service you can connect is not connected until its provider confirms it.",
   "An adapter is not a connection.",
   "A stored credential is not a connection — only a verified provider response makes one.",
   "A connection is not an authorization to write; nothing on this page grants or implies one.",
@@ -311,7 +325,7 @@ function headlineFor(readiness: IntegrationsReadiness, connectedCount: number): 
   if (connectedCount === 0) {
     return {
       headline: "No integration connected",
-      note: "Read from the tenant's connection authority: this organization currently holds no connected integration. Offline provider descriptors below are simulation definitions, not connections.",
+      note: "Read from the tenant's connection authority: this organization currently holds no connected integration.",
     };
   }
   return {

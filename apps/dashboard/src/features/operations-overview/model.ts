@@ -45,8 +45,7 @@ const AVAILABILITY: readonly OperationalAreaView[] = [
     question: "Can Hebun execute, and is it recorded?",
     status: "connected",
     detail:
-      "A real execution path exists: one registered adapter, a durable attempt ledger, and a two-half arming authority (deployment + organization). The ledger may hold nothing; whether this organization may send is answered by the act boundary, not here.",
-    href: "/director/execution-center",
+      "A real execution path exists: registered channels for e-mail, Instagram and YouTube, a durable attempt ledger, and a two-half arming authority (deployment + organization). The ledger may hold nothing; whether this organization may send is answered by the act boundary, not here.",
   },
   /*
    * ADDED. Each of these is backed by a released schema and a released reader, named in the
@@ -57,42 +56,38 @@ const AVAILABILITY: readonly OperationalAreaView[] = [
     question: "Can Hebun observe an external account?",
     status: "connected",
     detail:
-      "Provider observations are recorded durably against a standing authorization, per capability and per subject. Real observations exist; the cadence is a human decision, not a scheduler.",
+      "Provider observations are recorded durably against a standing authorization, per capability and per subject. Real observations exist. A person authorizes them; Hebun then repeats them on a schedule.",
   },
   {
     area: "Media custody",
     question: "Can Hebun hold an image it made?",
     status: "connected",
     detail:
-      "Admitted images are durable assets with provenance, review state and retirement. Custody is real; publishing them anywhere is not, and no publishing path exists.",
+      "Admitted images are durable assets with provenance, review state and retirement. Publishing one is a separate act: it needs its own request, an approval and an armed channel.",
   },
   {
     area: "Workflow runtime",
     question: "What workflows exist?",
     status: "seeded",
     detail: "Workflow state is a seeded, non-authoritative projection — not live runs.",
-    href: "/workflows",
   },
   {
     area: "Orchestration",
     question: "How is work routed?",
     status: "simulated",
     detail: "Orchestration is backed by simulated agent data, not a connected runtime.",
-    href: "/director/orchestration",
   },
   {
     area: "Task dispatch",
     question: "What is queued?",
     status: "seeded",
     detail: "The task queue is seeded in-memory from a deterministic dispatch — not live work.",
-    href: "/director/task-planning",
   },
   {
     area: "Events",
     question: "What has happened?",
     status: "derived",
     detail: "Events are a derived projection with no connected source; the stream is empty.",
-    href: "/events",
   },
   {
     area: "Device runtime",
@@ -112,7 +107,7 @@ const AVAILABILITY: readonly OperationalAreaView[] = [
     area: "Persistence",
     question: "Is operational state durable?",
     status: "in-memory",
-    detail: "The operational runtime is in-memory (ACTIVE_PROVIDER = memory); nothing is persisted.",
+    detail: "The operational runtime itself is in-memory and keeps nothing. Work, drafts, approvals, observations and execution attempts are stored in their own records.",
   },
 ];
 
@@ -126,7 +121,7 @@ function buildExecutionBoundary(): ExecutionBoundaryView {
     summary: [
       "Prepared actions can be described, gated, and routed — never silently authorized or executed.",
       "Only READ_ONLY actions with a connected substrate are invokable.",
-      "Every mutation is non-executable here; its requirements are reported unmet / not-connected, never faked.",
+      "Every mutation is non-executable through this registry; its requirements are reported unmet / not-connected, never faked.",
       "Authorization is a separate human act — Heby prepares; it does not decide.",
       "Prepared ≠ authorized ≠ executed ≠ successful.",
     ],

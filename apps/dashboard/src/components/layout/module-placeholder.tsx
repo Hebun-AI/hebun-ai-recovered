@@ -43,11 +43,11 @@ export function ModulePlaceholder({ module }: { module: ResolvedModule }) {
               icon={<Construction className="size-5" />}
               action={
                 <Link
-                  href="/dashboard"
+                  href="/home"
                   className="inline-flex items-center gap-1.5 text-sm font-medium text-primary transition-colors duration-(--dur-fast) hover:text-primary-hover"
                 >
                   <ArrowLeft className="size-4" />
-                  Back to Director Dashboard
+                  Back to Home
                 </Link>
               }
             />

@@ -10,7 +10,8 @@
  * ── TWO SECTIONS THAT MUST NEVER BLUR ───────────────────────────────────────
  *
  *   Connected integrations        real rows from integration-authority.
- *   Available / offline descriptors   provider-matrix simulation definitions.
+ *   Connect or manage a service   links to the pages that own each connection (EXPERIENCE-2-T1A;
+ *                                 the simulation catalog is no longer drawn here).
  *
  * They are rendered by different markup with different vocabulary on purpose. A descriptor never
  * receives a connection badge, a health word, an account label, a scope list or a verified
@@ -25,8 +26,16 @@
  * Server component — no client state, no mutation affordance, no connect control.
  */
 
+import Link from "next/link";
 import { Plug, ShieldOff } from "lucide-react";
 import type { IntegrationsModel } from "@/features/platform-integrations";
+
+const SERVICES = [
+  { href: "/integrations/google", name: "Google and YouTube", detail: "Drive files you select, and your YouTube channel" },
+  { href: "/integrations/instagram", name: "Instagram", detail: "Your professional account, its posts and publishing" },
+  { href: "/integrations/github", name: "GitHub", detail: "Read-only access to the repositories you allow" },
+  { href: "/integrations/anthropic", name: "Anthropic", detail: "Your organization\u2019s own model account" },
+] as const;
 
 export function IntegrationsSurface({ model }: { model: IntegrationsModel }) {
   const hasConnected = model.connected.length > 0;
@@ -35,8 +44,7 @@ export function IntegrationsSurface({ model }: { model: IntegrationsModel }) {
     <div className="flex min-w-0 flex-col gap-5">
       <div className="flex items-center gap-2 text-sm text-fg-secondary">
         <Plug className="size-4 text-primary" aria-hidden="true" />
-        Connection state is read from this organization&rsquo;s integration authority. Offline provider
-        descriptors are listed separately and are not connections.
+        Connection state is read from this organization&rsquo;s integration authority.
       </div>
 
       <section
@@ -162,26 +170,17 @@ export function IntegrationsSurface({ model }: { model: IntegrationsModel }) {
       </section>
 
       <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface p-4">
-        <h2 className="text-sm font-semibold text-fg">Available / offline descriptors</h2>
-        <p className="text-[0.7rem] text-fg-muted">
-          Offline provider descriptors from the simulation catalog. A descriptor is not a connection,
-          holds no credential, and nothing below is authenticated.
-        </p>
+        <h2 className="text-sm font-semibold text-fg">Connect or manage a service</h2>
         <ul className="flex flex-col divide-y divide-border/60 rounded-lg border border-border bg-surface">
-          {model.candidates.map((c) => (
-            <li key={c.id} className="flex flex-col gap-1.5 p-3 sm:flex-row sm:items-start sm:gap-4">
-              <div className="flex min-w-0 items-center gap-2 sm:w-44 sm:shrink-0">
-                <span className="size-1.5 shrink-0 rounded-full bg-fg-muted" aria-hidden="true" />
-                <span className="truncate text-sm font-medium text-fg">{c.name}</span>
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-[0.7rem] text-fg-secondary">{c.providerType}</p>
-                <p className="text-[0.7rem] leading-5 text-fg-muted">{c.note}</p>
-              </div>
-              <div className="shrink-0 text-right">
-                <p className="text-[0.7rem] font-medium uppercase tracking-wide text-fg-muted">{c.connectionState}</p>
-                <p className="text-[0.7rem] text-fg-muted">Credentials: {c.credentialStatus}</p>
-              </div>
+          {SERVICES.map((service) => (
+            <li key={service.href}>
+              <Link
+                href={service.href}
+                className="flex min-h-11 flex-col gap-0.5 p-3 hover:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ring sm:flex-row sm:items-center sm:gap-4"
+              >
+                <span className="text-sm font-medium text-fg sm:w-44 sm:shrink-0">{service.name}</span>
+                <span className="text-xs leading-5 text-fg-muted">{service.detail}</span>
+              </Link>
             </li>
           ))}
         </ul>
@@ -195,7 +194,7 @@ export function IntegrationsSurface({ model }: { model: IntegrationsModel }) {
 
       <p className="flex items-center gap-2 text-xs text-fg-muted">
         <ShieldOff className="size-3.5" aria-hidden="true" />
-        Read-only. No connect, authenticate, OAuth, sync, or secret control on this page.
+        This page only reports. What can be connected or ended is on each service&rsquo;s own page.
       </p>
     </div>
   );

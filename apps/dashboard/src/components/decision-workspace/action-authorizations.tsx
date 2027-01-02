@@ -370,7 +370,7 @@ function RequestCard({
         </span>
         {item.proposedByAgentName !== null && item.proposedByAgentInService === false ? (
           <span className="rounded-full border border-border bg-surface px-2 py-0.5 text-[0.6rem] font-semibold uppercase tracking-wider text-fg-secondary">
-            agent retired since
+            agent no longer in service
           </span>
         ) : null}
       </div>

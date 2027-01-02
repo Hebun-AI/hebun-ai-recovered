@@ -86,7 +86,7 @@ const OUTCOMES: Readonly<Record<string, string>> = Object.freeze({
   "record-account-already-connected": "This Instagram account is already connected here. Nothing was changed.",
   "retire-not-authorized":
     "The new account is connected, but your authority over connections ended before the previous one was disconnected. Someone with that authority needs to end it.",
-  connected: "Instagram confirmed the account and the connection is live.",
+  connected: "Instagram confirmed the account.",
   /*
    * DISCONNECT OUTCOMES. The success sentence states the boundary in the same breath as the fact,
    * because "disconnected" is exactly the word a reader will over-read: Hebun's access ended, and
@@ -116,7 +116,7 @@ export default async function InstagramIntegrationPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  const outcomeParam = typeof params.outcome === "string" ? params.outcome : null;
+  const outcomeInAddress = typeof params.outcome === "string" ? params.outcome : null;
 
   const tenant = await resolveTenantContext();
   /* What to offer. The routes and the action ask again; hiding a control protects nothing. */
@@ -126,6 +126,8 @@ export default async function InstagramIntegrationPage({
   const listing = tenant ? await listConnections(tenant) : null;
   const connections = listing?.status === "read" ? listing.connections : [];
   const model = buildInstagramConnectionModel(connections, configured);
+  /* The address can be kept or shared. Success is repeated only while the stored connection still says so. */
+  const outcomeParam = outcomeInAddress === "connected" && model.state !== "connected" ? null : outcomeInAddress;
 
   /*
    * STORED HISTORY, NOT A LOOK. This reads rows Hebun already holds through the released

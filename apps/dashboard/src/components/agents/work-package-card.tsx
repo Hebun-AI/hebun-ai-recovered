@@ -381,7 +381,11 @@ function Started({
         </Link>
         . {run.calls === 0 ? "No call was made yet." : "The last call brought no draft, its draft was retired or rewritten by a person, or the agent is still writing."} If it may still be writing, wait and read again. Hebun does not ask again by itself.
       </p>
-      {left > 0 ? (
+      {!run.mayAsk ? (
+        <p className="font-medium text-warning">
+          This agent cannot be asked now: it is suspended, retired, or no longer responsible for this work. Stop this permission to choose another agent.
+        </p>
+      ) : left > 0 ? (
         <details className="rounded border border-border bg-bg">
           <summary className="cursor-pointer px-2 py-1.5 text-fg-secondary">What it is asked and writes</summary>
           <div className="space-y-2 border-t border-border p-2">
@@ -395,7 +399,7 @@ function Started({
         <p className="font-medium text-warning">No call is left. Stop this permission to get a new package.</p>
       )}
       <div className="flex flex-wrap gap-2">
-        {left > 0 ? (
+        {run.mayAsk && left > 0 ? (
           <Button
             type="button"
             size="sm"

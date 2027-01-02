@@ -27,12 +27,14 @@ const noMockEntries = [
 
 for (const file of noMockEntries) {
   const source = readFileSync(file, "utf8");
-  assert.equal(source.includes("/mock"), false, `${file} must not import mock adapters`);
+  // EXPERIENCE-2-T1A: the gate that WITHHOLDS mocks is not one.
+  assert.equal(/\/mock(?!-surface-gating)/.test(source), false, `${file} must not import mock adapters`);
 }
 
 for (const file of presentationEntries) {
   const source = readFileSync(file, "utf8");
-  assert.equal(source.includes("/mock"), false, `${file} must not import mock adapters`);
+  // EXPERIENCE-2-T1A: the gate that WITHHOLDS mocks is not one.
+  assert.equal(/\/mock(?!-surface-gating)/.test(source), false, `${file} must not import mock adapters`);
   assert.equal(source.includes("enterprise-projection-providers"), true, `${file} must consume a projection provider`);
 }
 

@@ -17,7 +17,11 @@
  */
 import type { IntegrationView } from "@/features/integration-authority/contracts";
 import {
+  GOOGLE_DRIVE_CONTENT_SCOPE,
+  GOOGLE_DRIVE_FILE_SCOPE,
   GOOGLE_DRIVE_METADATA_SCOPE,
+  GOOGLE_YOUTUBE_READONLY_SCOPE,
+  GOOGLE_YOUTUBE_UPLOAD_SCOPE,
   GOOGLE_PROVIDER_KEY,
   GOOGLE_REQUIRED_GRANTED_SCOPES,
   type GoogleOAuthProviderKey,
@@ -147,6 +151,14 @@ export const GOOGLE_STATE_SENTENCES: Readonly<Record<GoogleSurfaceState, string>
  * beside a grant carrying something unrecognized is the same class of untruth this function exists
  * to remove, and the raw scope list is rendered alongside so nothing is hidden.
  */
+const DESCRIBED_SCOPES: Readonly<Record<string, string>> = Object.freeze({
+  [GOOGLE_DRIVE_FILE_SCOPE]:
+    "Google Drive: only the files you select. Hebun reads their contents and keeps a copy of what you add; it changes nothing in Drive.",
+  [GOOGLE_DRIVE_CONTENT_SCOPE]: "Google Drive: the contents of files across this account\u2019s Drive can be read. Hebun changes nothing in Drive.",
+  [GOOGLE_YOUTUBE_READONLY_SCOPE]: "YouTube: the channel\u2019s identity and its videos\u2019 counts can be read.",
+  [GOOGLE_YOUTUBE_UPLOAD_SCOPE]: "YouTube: a video can be uploaded to this channel, after a person in your organization approves it.",
+});
+
 export function describeGoogleGrantedAccess(
   grantedScopes: readonly string[],
 ): readonly string[] {
@@ -167,7 +179,9 @@ export function describeGoogleGrantedAccess(
     );
   }
 
-  const undescribed = beyondIdentity.filter((scope) => scope !== GOOGLE_DRIVE_METADATA_SCOPE);
+  for (const [scope, line] of Object.entries(DESCRIBED_SCOPES)) if (beyondIdentity.includes(scope)) lines.push(line);
+
+  const undescribed = beyondIdentity.filter((scope) => scope !== GOOGLE_DRIVE_METADATA_SCOPE && !(scope in DESCRIBED_SCOPES));
   if (undescribed.length > 0) {
     lines.push(
       "Google granted further access this page cannot describe. The complete list is below.",

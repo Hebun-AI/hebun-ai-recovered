@@ -58,7 +58,7 @@ export default async function IntegrationsPage() {
     <>
       <PageHeader
         title="Integrations"
-        context="Which external services this organization is actually connected to, read from its connection authority. Offline provider descriptors are listed separately and are not connections."
+        context="Which external services this organization is actually connected to."
       />
       <IntegrationsSurface model={model} />
     </>

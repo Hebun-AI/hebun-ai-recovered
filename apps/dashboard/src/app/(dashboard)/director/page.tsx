@@ -6,9 +6,13 @@ import { ExecutiveStatus } from "@/components/director-workspace/executive-statu
 import { HebyAssistantPanel } from "@/components/director-workspace/heby-assistant-panel";
 import { HebyRecommendationsPanel, PendingDecisionsPanel, PrioritiesPanel, QuickActionsPanel } from "@/components/director-workspace/operational-panels";
 import { ProjectionSourceNotice } from "@/components/director-workspace/projection-source-notice";
+import { notFound } from "next/navigation";
+import { organizationalDemoDataPermitted } from "@/features/mock-surface-gating/gate.server";
 import { getDirectorWorkspaceProjection, getEnterpriseIntelligenceProjection, getHebyContextProjection } from "@/features/enterprise-projection-providers";
 
 export default async function DirectorWorkspacePage() {
+  /* EXPERIENCE-2-T1A: every figure below is invented. Checked here, not in a layout: real pages live under /director. */
+  if (!organizationalDemoDataPermitted()) notFound();
   const [workspace, intelligence, hebyContext] = await Promise.all([
     getDirectorWorkspaceProjection(),
     getEnterpriseIntelligenceProjection(),

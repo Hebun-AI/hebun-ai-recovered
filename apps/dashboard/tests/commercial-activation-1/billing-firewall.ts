@@ -73,7 +73,7 @@ assert.ok(/resolveTenantDispatchCeiling\(handle, input\.tenantId/.test(read("src
 console.log("ok F5 published limits are the enforced limits");
 
 /* F6 */
-for (const [dir, label] of [["finance", "Finance"], ["hr", "People"]] as const) {
+for (const [dir, label] of [["finance", "Finance"], ["hr", "People"], ["legal", "Legal"]] as const) {
   const layout = read(`src/app/(dashboard)/${dir}/layout.tsx`);
   assert.ok(new RegExp(`<RetiredDomainNotice domain="${label}" />`).test(layout) && !/children/.test(layout), `F6 /${dir} renders no mock children`);
 }

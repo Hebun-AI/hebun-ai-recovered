@@ -123,13 +123,13 @@ connections and automations are not touched. Rollback is the previous deployment
 
 - Phase: CONNECTION-AUTHORITY-1
 - Owner: `apps/dashboard/src/features/integration-authority/connection-authority.server.ts`
-- Reached state: VERIFIED
+- Reached state: DEPLOYED
 - Implementation commit: e02fde9f, 0d7711b3, a3866ed1, 39f65338, 7740a00a, 659b271c, e6ee2948, ed611471
 - Verification level: V3 — the change decides authority over credentials and touches every provider connection path
 - Verification evidence: red first: 67 checks on the unchanged source af0d7dcd, 42 broken; every review finding was reproduced red before its fix. On e6ee2948: 56 authority checks, 67 concurrency checks and the writers census pass, and removing each of thirteen guards turns them red. Of 1218 test files, the 1084 that do not edit source ran on e6ee2948: 1083 passed, and `tests/r3w-flow/ambient-database-safety.ts` passed on 2027-01-01 against the canonical local database. The picker guard was red first on ed611471's parent; its suite, tsc and eslint pass on ed611471. Of 13 mutation suites that read a changed file, 9 that read the latest changes passed on e6ee2948 and 4 on 0d7711b3. The other 121 mutation suites name no changed file and rest on the AGENT-REVOCATION-1 full-suite baseline. tsc 0, eslint 0 errors, production build 0
 - Test environment: local macOS, Node 24, a throwaway PostgreSQL 18 cluster, captured providers; no real provider call and no production access
-- Deployment evidence: N/A — not deployed when this record was written
-- Production acceptance evidence: N/A — not released when this record was written
+- Deployment evidence: pull request 58 was squashed to `60657480`; its tree equals the tested branch commit `15856f8b`. The GitHub Production deployment record for `60657480` reads success at 2027-01-01T08:05:14Z; Vercel shows the deployment Ready with the public domains on it; the live style check passed. The required checks passed on the branch commit, the full suite in 48 minutes. Fifteen signed-out routes answer exactly as before the release
+- Production acceptance evidence: N/A — not claimed; the signed-in connection pages have not been observed since the release
 - Deferred risks: CA1-REACH-1 (DEFERRED); CA1-DEPARTURE-1 (DEFERRED); CA1-PROVIDER-REVOKE-1 (DEFERRED); CA1-HISTORIC-ROWS-1 (CLOSED); CA1-REVOKED-SECRET-1 (DEFERRED); CA1-DRAFT-1 (DEFERRED); CA1-ERROR-PAGE-1 (DEFERRED); CA1-NO-DELEGATE-1 (DEFERRED)
 - Director approvals: 2027-01-01, work on a separate security branch; 2027-01-01, release to production once the pre-release checks are complete and show no critical risk
 

@@ -231,7 +231,7 @@ export function buildActBoundaryModel(input: ActBoundaryInput): ActBoundaryModel
     attemptsUnavailableReason: reason,
     notes: Object.freeze([
       "Every value on this band is a count of rows a released authority produced, or a state it resolved. This surface originates none of them.",
-      "The email channel is the only executable channel that exists. There is no publishing path, no scheduler and no queue.",
+      "E-mail, Instagram and YouTube are the channels that can execute, each only with its own approval and permit. Nothing is published by a schedule.",
       "Read-only. Nothing here arms, authorizes, retries or sends.",
     ]),
   });

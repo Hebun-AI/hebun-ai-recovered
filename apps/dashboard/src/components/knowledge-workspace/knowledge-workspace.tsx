@@ -1,6 +1,5 @@
 import type { KnowledgeWorkspaceModel } from "@/features/knowledge/workspace-model";
 import { KnowledgeHeader } from "./knowledge-header";
-import { KnowledgeStateStrip } from "./knowledge-state-strip";
 import { KnowledgeAvailability } from "./knowledge-availability";
 import { KnowledgeSources } from "./knowledge-sources";
 import { ProvenanceInspector } from "./provenance-inspector";
@@ -19,7 +18,6 @@ import { KnowledgeBoundary } from "./knowledge-boundary";
  *
  * Composition:
  *   Header (slim)
- *   State / Scope strip          — honest structural scan
  *   Sources (primary) | Evidence & Provenance inspector
  *   Company Memory               — the real five-dimension memory model
  *   Relationships | Classification & Access
@@ -36,7 +34,6 @@ export function KnowledgeWorkspace({ model }: { model: KnowledgeWorkspaceModel }
   return (
     <div className="flex min-w-0 flex-col gap-4 lg:gap-5">
       <KnowledgeHeader />
-      <KnowledgeStateStrip model={model} />
       <KnowledgeAvailability model={model} />
 
       {/* Sources + provenance inspector */}

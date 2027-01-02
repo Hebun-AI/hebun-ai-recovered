@@ -110,13 +110,6 @@ export function OperationsOverview() {
         <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-3">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <h3 className="text-sm font-semibold text-fg">Execution boundary</h3>
-            <Link
-              href="/director/execution-center"
-              className="inline-flex shrink-0 items-center gap-0.5 text-xs font-medium text-primary hover:text-primary-hover"
-            >
-              Open Execution
-              <ArrowUpRight className="size-3.5" aria-hidden="true" />
-            </Link>
           </div>
           {/* Counts from the REAL action registry. Nothing here is a literal. */}
           <dl className="grid grid-cols-3 gap-x-3">
@@ -156,7 +149,7 @@ export function OperationsOverview() {
 
       <p className="flex items-center gap-2 text-[0.7rem] text-fg-muted">
         <ShieldOff className="size-3.5" aria-hidden="true" />
-        Operations is read-only. It observes and explains operational state; it never runs, retries, kills, or executes work.
+        This overview only reports. It starts, repeats and stops nothing; approved work runs from its permit in Approvals.
       </p>
     </div>
   );

@@ -86,17 +86,21 @@ No migration and no setting, so the previous deployment can be promoted again at
 reverted. Rows written by this version stay readable. The older code would again let old permissions work after a
 reactivation: while it runs, reactivate no agent, and end its permissions and schedules before suspending it.
 
+## Live check
+
+On 2026-12-31, 20:09 to 20:11 UTC, a temporary agent with an empty task permission was used in the owner's session: suspended; reactivation refused while the permission was open, with the released wording and nothing changed; permission withdrawn while suspended; reactivated; the old permission still read withdrawn with 0 of 1 calls used; then retired. No model call and no publication. Not exercised in production: the refusal at the model gate, late replies, unused permits, schedules, images, videos and uploads; those rest on the tests
+
 ## Closure Contract (v1)
 
 - Phase: AGENT-REVOCATION-1
 - Owner: `apps/dashboard/src/features/agent-identity/` with the model gate `apps/dashboard/src/features/heby-model/heby-model-generation.server.ts`
-- Reached state: VERIFIED
-- Implementation commit: THIS COMMIT
+- Reached state: DEPLOYED
+- Implementation commit: af0d7dcda1c680906071f2ea5809bd7ecdd75b14
 - Verification level: V3 — the change touches authority, the model gate, proposals, media, publishing and standing permits, and no earlier full-suite baseline covers it
 - Verification evidence: the three gaps were reproduced as failing tests on the released source f1ca9451 before any fix. The full suite is 1215 files: 1214 passed and 1 was BLOCKED. `tests/r3w-flow/ambient-database-safety.ts` needs the canonical local database. Before release it passed on an empty synthetic `hebun_r1` with all 96 migrations on a throwaway cluster, whose dump was the same before and after, and failed as it should with the guard removed. That is stand-in evidence, so OR2-R3W-AMBIENT-DB-BLOCKED-1 stays open; the test checks the test harness, and this change touches none of its guard files. The suite ran in isolated copies and in parts: every file once, then, after an independent review led to a further fix, all 1068 files that do not edit source again, and the source-editing files that touch the change. After that the delivery scan changed; the 250 files on the permit path and the affected bite-proofs passed on the final source. On the way 11 released tests needed a new count, anchor or first assertion, and four had pinned the old rule about permits; no other defect in the product was found. The 38 bite-proofs of `tests/agent-revocation-1/` each fail for the stated reason. Four independent read-only Claude reviews with clean context; Codex was not used. The fourth found that a permit survived a mandate change; it was reproduced, fixed and read again by the same reviewer, who found nothing left that must be fixed. `tsc --noEmit`, `eslint` on the changed files without errors, and the production build, on the final source
 - Test environment: local macOS, Node 24, a throwaway PostgreSQL 18 cluster, captured providers; no model call, no provider call and no production access
-- Deployment evidence: N/A — not deployed
-- Production acceptance evidence: N/A — not deployed
+- Deployment evidence: pull request 57 was squashed; its tree equals the tested branch commit `c6932593`. The GitHub Production deployment record for `af0d7dcd` reads success at 2026-12-31T19:59:00Z, 55 seconds after the merge; Vercel shows it Ready with the public domains on it; the live style check passed. All three required checks passed on the branch commit, the full suite in 45 minutes
+- Production acceptance evidence: N/A — not claimed; one path was observed live, see *Live check*
 - Deferred risks: AR1-STOP-WAIT-1 (DEFERRED); AR1-LAST-MOMENT-1 (DEFERRED); AR1-UPLOAD-1 (DEFERRED); AR1-CLOCK-1 (DEFERRED); AR1-PLAN-STEP-1 (DEFERRED)
 - Director approvals: the fix on a separate security branch, its tests, independent review without Codex and the permanent standard, 2026-12-31. The same day: a controlled release (push, pull request, merge, production) on condition that the checks above and CI pass.
 

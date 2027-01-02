@@ -27,14 +27,14 @@ export function PendingDecisions({ kinds }: { kinds: readonly PreparationKindVie
   return (
     <DecisionRegion
       eyebrow="What requires human authority"
-      title="Pending Human Decisions"
+      title="Prepared review material"
       accent
       className="h-full"
-      action={<StructuralMarker label="None pending" />}
+      action={<StructuralMarker label="Not connected" />}
     >
       <div className="flex flex-col gap-4">
         <DecisionEmptyState
-          title="No decisions are waiting for human authority"
+          title="Prepared review material is not connected"
           detail="A pending decision is grounded material prepared for a human process — it states its consequences and always awaits the Director. Consequential action requests ARE connected and appear above, under Actions Awaiting Authorization; what has no source here is prepared review and approval material, and none is fabricated. When one is connected, each item appears here with its subject, kind, authority requirement, consequences, and evidence — reviewed before any action."
         />
 
@@ -71,7 +71,7 @@ export function PendingDecisions({ kinds }: { kinds: readonly PreparationKindVie
             Where decision pressure is surfaced
             <ArrowUpRight className="size-3.5" aria-hidden="true" />
           </Link>
-          <span className="text-[0.7rem] text-fg-muted">Why is nothing here?</span>
+          <span className="text-[0.7rem] text-fg-muted">What would appear here?</span>
           <HebyWhy label="Ask Heby" variant="text" />
         </div>
       </div>
