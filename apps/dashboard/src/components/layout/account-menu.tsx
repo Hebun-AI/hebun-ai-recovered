@@ -13,6 +13,8 @@ import { logoutAction } from "@/app/login/actions";
 export interface ShellAccount {
   readonly name: string | null;
   readonly role: string | null;
+  /** The organization this session is in. Only the Experience 2.0 shell shows it. */
+  readonly organization?: string | null;
 }
 
 export function initialsOf(name: string | null): string {

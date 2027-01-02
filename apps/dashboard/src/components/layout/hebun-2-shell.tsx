@@ -210,7 +210,7 @@ function Who({ account, t }: Pick<MenuProps, "account" | "t">) {
   return (
     <span className="min-w-0 flex-1 text-left">
       <span className="block truncate text-sm leading-4.5 font-semibold text-fg">{account?.name ?? t.account}</span>
-      {account?.role ? <span className="block truncate text-meta text-fg-muted">{account.role}</span> : null}
+      {account?.organization ? <span className="block truncate text-meta text-fg-muted">{account.organization}</span> : null}
     </span>
   );
 }
@@ -242,7 +242,7 @@ function Sidebar({ account, language, t, active, pathname, collapsed, onToggle }
         <button
           type="button"
           popoverTarget={menuId}
-          aria-label={[account?.name, account?.role].filter(Boolean).join(", ") || t.account}
+          aria-label={[account?.name, account?.organization].filter(Boolean).join(", ") || t.account}
           className={cn("flex h-12 w-full items-center gap-2.5 rounded-lg px-2 hover:bg-(--shell-hover)", EASE, FOCUS, collapsed && "justify-center px-0")}
         >
           <Avatar account={account} />

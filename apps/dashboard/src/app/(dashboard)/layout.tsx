@@ -29,7 +29,7 @@ async function resolveShellAccount(tenant: TenantContext): Promise<ShellAccount>
     readSwitchableWorkspacesForRequest(),
   ]);
   const current = memberships.find((m) => m.membershipId === tenant.membershipId);
-  return { name: labels.get(tenant.userId) ?? null, role: current?.roleName ?? null };
+  return { name: labels.get(tenant.userId) ?? null, role: current?.roleName ?? null, organization: current?.tenantName ?? null };
 }
 
 /**

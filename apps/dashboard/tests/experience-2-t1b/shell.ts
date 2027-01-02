@@ -10,6 +10,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { HebunShell } from "../../src/components/layout/hebun-shell";
+import { Badge } from "../../src/components/ui/badge";
+import { Button } from "../../src/components/ui/button";
+import { Card } from "../../src/components/ui/card";
+import { EmptyState } from "../../src/components/ui/empty-state";
+import { Input } from "../../src/components/ui/input";
+import { Modal } from "../../src/components/ui/modal";
+import { Select } from "../../src/components/ui/select";
+import { StateBlock } from "../../src/components/ui/state-block";
+import { StatusBadge } from "../../src/components/ui/status-badge";
+import { Switch } from "../../src/components/ui/switch";
+import { Tabs } from "../../src/components/ui/tabs";
 import { HEBUN_2_FIXED, HEBUN_2_NAV, resolveShellExperience, type ShellExperience } from "../../src/config/customer-nav";
 import { landingRouteFor } from "../../src/features/auth-runtime/landing-route";
 import { SHELL_MESSAGES, resolveShellLanguage, type ShellLanguage } from "../../src/features/shell-language/language";
@@ -23,12 +34,12 @@ function test(name: string, body: () => void) {
   console.log(`ok - ${name}`);
 }
 
-function render(experience: ShellExperience, options: { count?: number | null; language?: ShellLanguage; at?: string; signedIn?: boolean } = {}) {
-  const { count = null, language, at = "/home", signedIn = true } = options;
+function render(experience: ShellExperience, options: { count?: number | null; language?: ShellLanguage; at?: string; signedIn?: boolean; organization?: string | null } = {}) {
+  const { count = null, language, at = "/home", signedIn = true, organization = "Acme Halı" } = options;
   const router = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
   const shell = createElement(
     HebunShell,
-    { experience, language, account: signedIn ? { name: "Ada Yıldız", role: "Owner" } : null, pendingDecisions: { count } } as Parameters<typeof HebunShell>[0],
+    { experience, language, account: signedIn ? { name: "Ada Yıldız", role: "Owner", organization } : null, pendingDecisions: { count } } as Parameters<typeof HebunShell>[0],
     createElement("p", null, "page"),
   );
   return renderToStaticMarkup(
@@ -121,6 +132,76 @@ test("every control has a name", () => {
   }
 });
 
+test("the account button names the person and the organization, and leaves the line out when it is unknown", () => {
+  const markup = render("hebun-2");
+  assert.match(markup, /<button type="button" popoverTarget="[^"]+" aria-label="Ada Yıldız, Acme Halı"/i);
+  assert.equal(markup.match(/>Acme Halı<\/span>/g)?.length, 2, "the sidebar and the phone's menu");
+  const unknown = render("hebun-2", { organization: null });
+  assert.match(unknown, /aria-label="Ada Yıldız"/);
+  assert.ok(!unknown.includes("Acme Halı") && !unknown.includes(">null<"));
+  for (const experience of ["customer", "director"] as const) {
+    assert.equal(render(experience), render(experience, { organization: null }), `${experience} shows the organization`);
+  }
+  assert.match(read("src/app/(dashboard)/layout.tsx"), /organization: current\?\.tenantName \?\? null/, "the session's own membership");
+});
+
+/* ── Shared components ──────────────────────────────────────────────────── */
+
+/*
+ * The new look finds each part by classes its released markup already carries. Renaming one of them
+ * would drop the look without an error, so every hook is checked against the rendered part.
+ */
+test("every shared component is still found by the stylesheet's hooks", () => {
+  const css = read("src/styles/theme-hebun-2.css");
+  const tags = (node: Parameters<typeof renderToStaticMarkup>[0]) => [...renderToStaticMarkup(node).matchAll(/<\w+[^>]*>/g)].map((m) => m[0]);
+  const noop = () => {};
+  const button = (variant: "primary" | "outline" | "ghost" | "danger") => createElement(Button, { variant }, "x");
+  const BUTTON = ".disabled\\:pointer-events-none", BADGE = ".tracking-\\[0\\.12em\\].rounded-full", EMPTY = ".justify-center.rounded-xl.border-dashed", STATE = ".rounded-xl.border[data-state-tone]";
+  const hooks: [string, string, Parameters<typeof renderToStaticMarkup>[0]][] = [
+    ["Button primary", `${BUTTON}.bg-primary`, button("primary")],
+    ["Button outline", `${BUTTON}.border-border-strong`, button("outline")],
+    ["Button ghost", `${BUTTON}.text-fg-secondary`, button("ghost")],
+    ["Button danger", `${BUTTON}.bg-error-subtle`, button("danger")],
+    ["Input", ".border-border-control", createElement(Input)],
+    ["Select", ".border-border-control", createElement(Select)],
+    ["Tabs list", '[role="tablist"]', createElement(Tabs, { "aria-label": "x", items: [{ id: "a", label: "a", content: "a" }] })],
+    ["Tabs tab", '[role="tab"]', createElement(Tabs, { "aria-label": "x", items: [{ id: "a", label: "a", content: "a" }] })],
+    ["Badge", BADGE, createElement(Badge, null, "x")],
+    ["StatusBadge", ".inline-flex.text-xs", createElement(StatusBadge, { status: "running" })],
+    ["StatusBadge dot", ".relative.size-2", createElement(StatusBadge, { status: "running" })],
+    ["EmptyState", EMPTY, createElement(EmptyState, { title: "x", description: "x" })],
+    ["EmptyState, resized by its caller", EMPTY, createElement(EmptyState, { title: "x", description: "x", className: "min-h-32 p-4" })],
+    ["EmptyState icon", ".size-11", createElement(EmptyState, { title: "x", description: "x", icon: "i" })],
+    ...(["empty", "unavailable", "restricted", "error", "loading"] as const).flatMap((tone) =>
+      (["comfortable", "compact"] as const).map((density): (typeof hooks)[number] => [`StateBlock ${tone} ${density}`, STATE, createElement(StateBlock, { tone, density, title: "x", description: "x" })]),
+    ),
+  ];
+  for (const [name, hook, node] of hooks) {
+    assert.ok(css.includes(hook), `${name}: ${hook} is not in the stylesheet`);
+    const attribute = /\[(role="\w+"|data-state-tone)\]/.exec(hook);
+    const classes = [...hook.replace(attribute?.[0] ?? "", "").matchAll(/\.((?:\\.|[\w-])+)/g)].map((m) => m[1]!.replace(/\\/g, ""));
+    const found = tags(node).some((tag) => {
+      const own = (/class="([^"]*)"/.exec(tag)?.[1] ?? "").split(" ");
+      return classes.every((c) => own.includes(c)) && (!attribute || tag.includes(attribute[1]!));
+    });
+    assert.ok(found, `${name}: nothing it renders matches ${hook}`);
+  }
+  assert.ok(tags(createElement(Modal, { open: false, onClose: noop, title: "x" })).slice(0, 4).join("").match(/<dialog[\s\S]*<header/), "a dialog keeps its header");
+  assert.ok(tags(createElement(Switch, { checked: true, onCheckedChange: noop }))[0]!.includes('role="switch"'));
+  assert.ok(tags(createElement(Card))[0]!.includes("shadow-sm"));
+  assert.match(css, /--shadow-sm:\s+0 0 transparent/);
+});
+
+test("the reason a region shows nothing is still a word, whatever the box looks like", () => {
+  const css = read("src/styles/theme-hebun-2.css");
+  for (const [tone, word] of [["empty", "Empty"], ["unavailable", "Unavailable"], ["restricted", "Restricted"], ["error", "Error"]] as const) {
+    assert.ok(renderToStaticMarkup(createElement(StateBlock, { tone, title: "x", description: "y" })).includes(`>${word}</p>`), tone);
+  }
+  const hidden = [...css.matchAll(/([^{}]+)\{\s*display: none;/g)].map((m) => m[1]!);
+  assert.equal(hidden.length, 2, "only the decorative dot, icon and mark are hidden");
+  assert.ok(hidden.every((selector) => !/>\s*p\b/.test(selector)));
+});
+
 /* ── Words ──────────────────────────────────────────────────────────────── */
 
 test("both languages have the same keys, and every key is used", () => {
@@ -209,6 +290,9 @@ for (const [theme, { tokens, file }] of Object.entries(themes)) {
 test("at or below 820px rows are 44px and the bar clears the safe area", () => {
   const phone = sheet.slice(sheet.indexOf("@media (width <= 820px)"));
   assert.match(phone, /--shell-row-h: 44px/);
+  for (const [what, size] of [["main :is\\(button:not", "min-height: 44px"], ["dialog header button", "height: 44px"], ["main label:has", "min-height: 44px"], ['\\[role="switch"\\]::after', "inset: -12px"]] as const) {
+    assert.match(phone, new RegExp(`${what}[^{]*\\{[^}]*${size}`), what);
+  }
   assert.match(phone, /--shell-bar-h: calc\(59px \+ env\(safe-area-inset-bottom\)\)/);
   const markup = render("hebun-2");
   const bar = /<nav [^>]*class="fixed inset-x-0 bottom-0[\s\S]*?<\/nav>/.exec(markup)![0];
