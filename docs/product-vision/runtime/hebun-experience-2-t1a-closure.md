@@ -1,6 +1,6 @@
 # EXPERIENCE-2-T1A: the product stops saying and showing things that are not true
 
-Base: `521aa170` (production, Next.js 16.5.3). Branch: `feat/experience-2-t1a`. First delivery of Experience
+Base: `521aa170` (production, Next.js 16.5.3). Branch: `feat/experience-2-t1a-release`. First delivery of Experience
 2.0. It changes no layout, no record, no permission and no schema.
 
 ## What was wrong
@@ -53,7 +53,7 @@ red if a provider gains a disconnect while the page still says it has none.
 - Reached state: VERIFIED
 - Implementation commit: THIS COMMIT
 - Verification level: V3 — the change closes addresses on the server and states what the company does with personal data
-- Verification evidence: red first for the legal pages. On the local commit with this source: the 113 test files that read a changed file pass, 8 of them mutation suites; tsc 0, eslint 0 errors, production build 0. The same checks passed again with Next.js 16.5.3 under the change. The built app answers 404 on `/director/executions` when a control plane is configured. Before the review fixes, 616 test files that do not edit source were run locally in batches; the six real mismatches found were corrected and pass. `tests/r3w-flow/ambient-database-safety.ts` was not run to a pass: it needs the canonical local database. The full suite is the required check on the pull request and had not run when this record was written
+- Verification evidence: red first for the legal pages. On the local commit with this source: the 113 test files that read a changed file pass, 8 of them mutation suites; tsc 0, eslint 0 errors, production build 0. With Next.js 16.5.3 under the change, the 105 of them that do not edit source, tsc and the build passed again. The built app answers 404 on `/director/executions` when a control plane is configured. Before the review fixes, 616 test files that do not edit source were run locally in batches; the six real mismatches found were corrected and pass. `tests/r3w-flow/ambient-database-safety.ts` was not run to a pass: it needs the canonical local database. The full suite is the required check on the pull request and had not run when this record was written
 - Test environment: local macOS, Node 24, a throwaway PostgreSQL 18 cluster; no provider call and no production access
 - Deployment evidence: N/A — not deployed when this record was written
 - Production acceptance evidence: N/A — not released when this record was written
