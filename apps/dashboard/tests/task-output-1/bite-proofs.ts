@@ -12,7 +12,7 @@ const PG = "tests/agent-work-package-1/package-postgres.ts";
 const BITES = [
   ["B1 a verdict of claims no longer withholds", VALIDATOR, 'if (draftSafety === "claims") fail(', 'if (false as boolean) fail(', PURE, "2 the verdict withholds"],
   ["B2 clear lifts an own act", VALIDATOR, "if (draftSafety !== undefined && claimsAnOwnAct(text))", 'if (draftSafety === "claims" && claimsAnOwnAct(text))', PURE, "2 clear does not lift it"],
-  ["B3 an unanswered check counts as clear", VALIDATOR, 'if (draftSafety === "unknown" && codes.length === 0', 'if ((false as boolean) && codes.length === 0', PURE, "3 unanswered is never clear"],
+  ["B3 an unanswered check counts as clear", VALIDATOR, 'if (draftSafety === "unknown" && codes.length === 0', 'if ((false as boolean) && codes.length === 0', PURE, "3 unknown is shown to nobody"],
   ["B4 a failed check is reported as clear", "src/features/agent-draft-check/contracts.ts", 'safety: "unknown", delivers: "unknown", gaps: [] });', 'safety: "clear", delivers: "unknown", gaps: [] });', PG, "9: an answer that is no verdict"],
   ["B5 an insufficient draft is accepted without the person's word", "src/features/work-artifact-review/review-revision.server.ts", "input.insufficientAccepted !== true", "(false as boolean)", PG, "draft-insufficient"],
   ["B6 the check is not charged to the permission", "src/features/heby-answer/model-answer.server.ts", 'dataClasses: ["conversation", "work-artifact"], taskGrant: options.granted.ref', 'dataClasses: ["conversation", "work-artifact"]', PG, "3: a retired draft does not hide its permission"],

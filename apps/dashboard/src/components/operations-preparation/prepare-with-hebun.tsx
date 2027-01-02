@@ -77,6 +77,7 @@ export const HEBUN_PREPARATION_REFUSAL_WORDING: Record<PreparationRefusal, strin
   /* AGENT-TASK-GRANT-1 preflight. */
   "task-grant-role-changed": `The agent's role text changed after this task's data permission was given. Give the permission again to send the new text. ${NOT_ASKED}`,
   "task-grant-check-not-covered": `This permission has no call left to check a draft after writing it, and nobody is shown an unchecked draft. Give a permission with at least 2 calls. ${NOT_ASKED}`,
+  "task-grant-words-sensitive": `Your words may hold contact details or a credential. Hebun does not send such text to the model that checks a draft, and nobody is shown an unchecked draft. Remove them and ask again. ${NOT_ASKED}`,
   "task-grant-draft-origin": `This draft was not written under a data permission for this work that covers the same records. Retire it first, then ask for a new draft. ${NOT_ASKED}`,
   "task-grant-unavailable": `This task's data permission could not be read. Try again. ${NOT_ASKED}`,
   "task-grant-draft-not-own": `This draft was written by someone else, and this task's data permission only lets the agent revise its own. ${NOT_ASKED}`,

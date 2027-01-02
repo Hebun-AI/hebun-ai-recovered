@@ -69,7 +69,7 @@
 import { randomUUID } from "node:crypto";
 import { UNCHECKED, type DraftVerdict } from "@/features/agent-draft-check/contracts";
 import { checkDraft, type AskUnderSameGrant } from "@/features/agent-draft-check/check-draft.server";
-import { heldDraftFor, type HeldDraft } from "@/features/agent-draft-check/held-draft.server";
+import { heldDraftFor, type HeldDraft, type PaidCheck } from "@/features/agent-draft-check/held-draft.server";
 import { recordDraftCheck } from "@/features/governance-audit/draft-check-audit.server";
 import {
   answerHebyModelRequest,
@@ -298,6 +298,7 @@ export type PreparationRefusal =
   | "task-grant-unavailable"
   /** T2A-RESUME-1: the permission has no call left for the check a draft must pass, so no draft was paid for. */
   | "task-grant-check-not-covered"
+  | "task-grant-words-sensitive"
   /** CGO-9 preflight. The Director's Claude provider control is off, so no model was invoked. */
   | "model-connectivity-disabled"
   /** CGO-9 preflight. The released validator refused the classification or title; see `problems`. */
@@ -584,6 +585,9 @@ export async function prepareWorkArtifact(
       )
     : null;
   let checkNotCovered = false;
+  let paidCheck: PaidCheck | null = null;
+  /* The check reads the task's words too. Words that may not be sent to it can never bring a checked draft, so none is paid for. */
+  if (checks && typeof input.prompt === "string" && holdsSensitiveText(input.prompt)) return { status: "refused", reason: "task-grant-words-sensitive" };
 
   /* ── INVOCATION: from here on, a refusal may follow a real model call ── */
   const answerFn = deps.answer ?? answerHebyModelRequest;
@@ -639,10 +643,17 @@ export async function prepareWorkArtifact(
               take: async (basis: Parameters<HeldDraft["take"]>[0]) => {
                 const read = await held!.take(basis);
                 checkNotCovered = read.status === "check-not-affordable";
+                if (read.status === "held") paidCheck = read.check;
                 return read;
               },
             },
             reviewDraft: async (draft: string, ask: AskUnderSameGrant, paid: Parameters<HeldDraft["keep"]>[0]) => {
+              /* This draft's check answered before and was paid for; only its filing is left. */
+              if (paidCheck) {
+                ({ verdict, correlationId: checkCorrelationId } = paidCheck);
+                answered = true;
+                return verdict.safety;
+              }
               const correlationId = randomUUID();
               const task = typeof input.prompt === "string" ? input.prompt : "";
               let due = false;
@@ -655,7 +666,11 @@ export async function prepareWorkArtifact(
                 answered = reply !== null;
                 return reply;
               });
-              return due && verdict.safety === "unknown" ? "unanswered" : verdict.safety;
+              /* Never asked: the draft may not be sent to the check. Nobody is shown it. */
+              if (!due) return "sensitive";
+              if (verdict.safety === "unknown") return "unanswered";
+              await held!.settle(paid, { verdict, correlationId });
+              return verdict.safety;
             },
           }
         : {}),

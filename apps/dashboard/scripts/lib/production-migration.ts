@@ -413,7 +413,8 @@ export function createValidatedBackup(options: {
 
   const umask = process.umask(0o077);
   try {
-    execFileSync("pg_dump", ["--format=custom", "--no-password", "--file", target], {
+    /* T2A-RESUME-1 — a draft kept for at most 24 hours has no place in a file kept for months. Its table is dumped empty. */
+    execFileSync("pg_dump", ["--format=custom", "--no-password", "--exclude-table-data=public.unchecked_agent_drafts", "--file", target], {
       env: childEnv,
       stdio: ["ignore", "pipe", "pipe"],
       maxBuffer: 64 * 1024 * 1024,

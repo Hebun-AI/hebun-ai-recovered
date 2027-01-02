@@ -62,7 +62,7 @@ import {
   type TaskGrantWithdrawResult,
   type TaskGrantWriteResult,
 } from "./contracts";
-import { eraseDraftsOfPermissionWithin } from "@/features/agent-draft-check/held-draft.server";
+import { eraseDraftsOfPermissionWithin, paidDraftWaits } from "@/features/agent-draft-check/held-draft.server";
 import { readDraftOrigin } from "./draft-origin.server";
 import { readLatestTaskGrant, readLatestTaskGrantsOfWork } from "./read-task-grant.server";
 
@@ -231,7 +231,9 @@ export async function resolveGrantedTask(
     if (standing !== "in-force") return refuse(`task-grant-${standing}`);
     /* A courtesy read: the gate counts again, under its lock, before anything leaves. */
     const used = await readTaskGrantCharges(db, tenant.tenantId, grant.grantId);
-    if (used.calls >= grant.maxCalls || used.reservedMicroUsd >= grant.maxCostMicroUsd) return refuse("task-grant-limit-reached");
+    const callsLeft = used.reservedMicroUsd >= grant.maxCostMicroUsd ? 0 : Math.max(0, grant.maxCalls - used.calls);
+    /* T2A-RESUME-1 — a draft whose check is paid for too needs no call, only to be filed. Whether it does is known once it is opened. */
+    if (callsLeft === 0 && !(await paidDraftWaits(db, tenant.tenantId, workItemId, agentId))) return refuse("task-grant-limit-reached");
     if (grant.includeRole && (await readSendableRole(tenant, agentId, deps))?.mandateId !== grant.roleMandateId) {
       return refuse("task-grant-role-changed");
     }
@@ -239,7 +241,7 @@ export async function resolveGrantedTask(
     if (!inputs) return refuse("task-grant-input-not-sendable");
     return {
       status: "granted",
-      task: { ref: { grantId: grant.grantId, workItemId, agentId }, roleMandateId: grant.roleMandateId, inputRefs: grant.inputRefs, callsLeft: grant.maxCalls - used.calls, ...inputs },
+      task: { ref: { grantId: grant.grantId, workItemId, agentId }, roleMandateId: grant.roleMandateId, inputRefs: grant.inputRefs, callsLeft, ...inputs },
     };
   } catch {
     return refuse("task-grant-unavailable");

@@ -392,7 +392,7 @@ export interface HebyModelAnswerOptions {
    * `ask` sends one request, chosen and gated exactly as this turn's own, under this turn's own permission. The seam returns what the
    * check said about acts; the response validator decides what follows from it. "unanswered": the check was due and gave no answer.
    */
-  readonly reviewDraft?: (draft: string, ask: AskUnderSameGrant, paid: ModelGenerationResult) => Promise<DraftSafety | "unanswered">;
+  readonly reviewDraft?: (draft: string, ask: AskUnderSameGrant, paid: ModelGenerationResult) => Promise<DraftSafety | "unanswered" | "sensitive">;
   /*
    * T2A-RESUME-1 — a draft this same request already paid for, kept while its check was open. Honoured only beside `reviewDraft`:
    * it is asked before the model is, and what it returns is checked exactly like a new draft.

@@ -112,6 +112,8 @@ export interface WorkPackageRun {
   readonly reservedMicroUsd: number;
   readonly maxCostMicroUsd: number;
   readonly notAfter: string;
+  /** A draft was paid for and is not filed yet: asking again with the same words finishes it. Nobody is shown it. */
+  readonly paidDraftWaits: boolean;
   readonly draftTitle: string;
   readonly task: PackageTask | null;
 }

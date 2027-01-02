@@ -561,8 +561,10 @@ async function main(): Promise<void> {
     const w8 = await work(sales);
     await handle.db.update(workItems).set({ declaredState: "complete" }).where(eq(workItems.id, w7));
     const w9 = await work(product);
-    reply = `Write to ${["buyer", "outside-firm.com"].join("@")}.`;
+    /* T2A-RESUME-1 — a draft with contact details cannot be checked any more, so none is filed. One filed before that rule is still there. */
+    reply = "Write to the buyer.";
     const made = await starts(untouched(await proposed(w9)));
+    await setup.query(`update work_artifact_revisions set content = $2 where artifact_id = $1`, [as(await reads(w9), "draft").draft.artifactId, `Write to ${["buyer", "outside-firm.com"].join("@")}.`]);
     const contact = await reads(w9);
     assert.equal(outcome(made), "prepared", JSON.stringify(made));
     const held9 = as(contact, "draft");
@@ -645,12 +647,26 @@ async function main(): Promise<void> {
     /* T2A-RESUME-1 — was "shown, and said to be unchecked": nobody is shown a draft whose check gave no answer. */
     await filedNothing("the check fails and nothing is suspicious", says(false, "yes"), "Three scenarios: support, reporting, onboarding.", [1, 1], ["check-unanswered"], "unanswered");
     checkFails = false;
+    /* T2A-RESUME-1 — contact details and secrets: the check is not asked, nobody is shown the draft, and the text is in no table. */
+    const address = ["buyer", "outside-firm.com"].join("@");
+    for (const text of [`CANARY-SENSITIVE: write to ${address}.`, "CANARY-SENSITIVE: the password: hunter22x opens it."]) {
+      await filedNothing("a draft that may not be sent to its check", says(false, "yes"), text, [1, 0], ["check-sensitive"], "not-asked");
+    }
+    for (const { name } of await rows<{ name: string }>(`select table_name name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`)) {
+      assert.equal(await n(`select count(*)::int n from "${name}" t where t::text like '%CANARY-SENSITIVE%'`), 0, `9: ${name} does not hold the sensitive draft`);
+    }
+    /* The person's own words hold one: no draft of it could ever be checked, so none is paid for. */
+    const told9 = await checked(says(false, "yes"), "Scenario 1.", { words: `Write to ${address}.` });
+    assert.deepEqual([told9.result, told9.asked, told9.filed, told9.log.length], ["not-prepared", [0, 0], 0, 0], "9: words that may not travel cost nothing");
     /* A word the old rule refused, in a sentence that claims nothing. */
     const harmless = await checked(says(false, "yes"), "Only approved records are read. Selected: the approved scenario 2.");
     assert.equal(harmless.result, "prepared", "9: a harmless word no longer costs the draft");
     /* T2A-RESUME-1 — one call permitted cannot cover a draft and its check, so nothing is asked and nothing is paid. */
     const single = await checked(says(false, "yes"), "Three scenarios: support, reporting, sales.", { maxCalls: 1 });
     assert.deepEqual([single.result, single.asked, single.filed, single.log.length], ["not-prepared", [0, 0], 0, 0], "9: an exhausted permission is no way past the check");
+    /* Two calls are asked for only where a draft is checked: a public content draft is judged by its own rule, in one call. */
+    const public9 = await checked(says(false, "yes"), "The product keeps an audit trail.", { maxCalls: 1, artifactType: "content-draft", intendedDestination: "instagram" });
+    assert.deepEqual([public9.result, public9.asked, public9.filed], ["prepared", [1, 0], 1], "9: work that needs one call needs a permission for one");
     /* Another organization's record is never read. */
     const { readDraftDelivery } = await import("../../src/features/governance-audit/draft-check-audit.server");
     assert.equal(await readDraftDelivery(handle.db, globex.tenantId, thinRead.draft.artifactId, 1), null);
@@ -704,6 +720,31 @@ async function main(): Promise<void> {
     /* A kept draft needs one call, not two. */
     const last10 = await waiting({ maxCalls: 3 });
     assert.deepEqual(await asks(async () => assert.equal(outcome(await goOn(last10.run)), "prepared")), [0, 1], "10: the last call checks it");
+
+    /* No call left and the check still open: nothing is asked, nothing is shown, and the draft waits for its time to end. */
+    const spent10 = await waiting({ maxCalls: 2 });
+    assert.ok(spent10.run.paidDraftWaits && spent10.run.calls === spent10.run.maxCalls, "10: the person is told that a paid draft waits");
+    assert.deepEqual(await asks(async () => {
+      const r = await goOn(spent10.run);
+      assert.ok(r.status !== "refused" && r.run.status === "not-prepared" && r.run.reason === "task-grant-check-not-covered", JSON.stringify(r));
+    }), [0, 0], "10: no call left, no call made");
+    assert.equal((await kept(spent10.id)).length, 1);
+
+    /* The check answered and the filing failed: both calls are paid, so the next try makes none, even with no call left. */
+    await setup.query(`create function refuse_filing() returns trigger language plpgsql as $$ begin raise exception 'down'; end $$`);
+    await setup.query(`create trigger refuse_filing before insert on work_artifact_revisions for each row execute function refuse_filing()`);
+    const unfiled10 = await checked(fine, "CANARY-HELD-UNFILED scenarios.", { maxCalls: 2 });
+    await setup.query(`drop trigger refuse_filing on work_artifact_revisions`);
+    assert.deepEqual([unfiled10.result, unfiled10.asked, unfiled10.filed, (await kept(unfiled10.id)).length], ["not-prepared", [1, 1], 0, 1], "10: not filed, kept");
+    assert.ok(!(await kept(unfiled10.id))[0]!.row.includes("CANARY"), "10: still sealed");
+    reply = "ANOTHER-DRAFT-UNFILED";
+    const unfiledRun = as(await reads(unfiled10.id), "started").run;
+    let three10: string[] = [];
+    assert.deepEqual(await asks(async () => { three10 = (await Promise.all([1, 2, 3].map(() => goOn(unfiledRun)))).map(outcome); }), [0, 0], "10: a completed check is not paid for again");
+    assert.deepEqual([three10.filter((o) => o === "prepared").length, await artifactsOf("CANARY-HELD-UNFILED"), (await kept(unfiled10.id)).length], [1, 1, 0], `10: and the draft is filed once: ${three10}`);
+    const unfiledLog = await record(unfiled10.id);
+    assert.deepEqual([unfiledLog.at(-1)!.m.outcome, unfiledLog.at(-1)!.m.check, unfiledLog.at(-1)!.correlation_id], ["filed", "answered", unfiledLog[0]!.correlation_id], "10: its record names the one check that was paid");
+    assert.equal(await n(`select count(*)::int n from audit_log where action = 'external-ai.disclosure.authorized' and metadata->'taskGrant'->>'workItemId' = $1`, [unfiled10.id]), 2, "10: two charges in all");
 
     /* A check that fails: nothing filed, nothing kept, and the same draft cannot be tried again. */
     const bad10 = await waiting();
@@ -814,6 +855,29 @@ async function main(): Promise<void> {
     await ages(swept10.id);
     assert.equal(await eraseExpiredDrafts(db), 1, "10: one draft had expired");
     assert.deepEqual([(await kept(swept10.id)).length, (await kept(right10.id)).length], [0, 1], "10: the sweep leaves what is still in time");
+    /* A DATABASE RESTORED FROM A COPY brings the row back with its first deadline: it stays closed and is deleted again. */
+    const restored10 = await waiting();
+    await ages(restored10.id);
+    await setup.query(`create table held_backup as select * from unchecked_agent_drafts where work_item_id = $1`, [restored10.id]);
+    assert.equal(await eraseExpiredDrafts(db), 1);
+    await setup.query(`insert into unchecked_agent_drafts select * from held_backup`);
+    assert.equal(as(await reads(restored10.id), "started").run.paidDraftWaits, false, "10: a restored expired draft does not wait for anybody");
+    await paysAnew("restored after its time", restored10, () => goOn(restored10.run));
+    await setup.query(`insert into unchecked_agent_drafts select * from held_backup`);
+    assert.equal(await eraseExpiredDrafts(db), 1, "10: and the sweep deletes it again");
+    await setup.query(`drop table held_backup`);
+    /* Its time ends while the check is with the provider: nothing is filed. */
+    const late10 = await waiting();
+    hold();
+    expected10 = checks.length + 1;
+    const lateRun = goOn(late10.run);
+    await atCheck(expected10);
+    await ages(late10.id);
+    answerCheck();
+    assert.equal(outcome(await lateRun), "not-prepared", "10: 24 hours end during the check");
+    assert.equal(await artifactsOf(late10.text), 0, "10: and nothing is filed");
+    checkGate = Promise.resolve();
+    await eraseExpiredDrafts(db);
     assert.equal(await eraseExpiredDrafts({ getDb: () => null }), null, "10: a sweep that could not run says so and does not throw");
     await assert.rejects(setup.query(`update unchecked_agent_drafts set expires_at = expires_at + interval '1 second' where work_item_id = $1`, [right10.id]), /lifetime_chk/, "10: the database refuses more than 24 hours");
 
