@@ -5909,7 +5909,7 @@ re-graded here.
 | AGENT-REVOCATION-1 | DEPLOYED | `docs/product-vision/runtime/hebun-agent-revocation-1-closure.md` |
 | CONNECTION-AUTHORITY-1 | DEPLOYED | `docs/product-vision/runtime/hebun-connection-authority-1-closure.md` |
 | NEXT-SECURITY-UPGRADE-1 | DEPLOYED | `docs/product-vision/runtime/hebun-next-security-upgrade-1-closure.md` |
-| EXPERIENCE-2-T1A | VERIFIED | `docs/product-vision/runtime/hebun-experience-2-t1a-closure.md` |
+| EXPERIENCE-2-T1A | DEPLOYED | `docs/product-vision/runtime/hebun-experience-2-t1a-closure.md` |
 
 ---
 
