@@ -4686,3 +4686,4 @@ birincil ağaç artık bilgi kaybı riski olmadan Phase B2'de uzlaştırılabili
 - 2027-01-02 · EXPERIENCE-2-T1A: Herkese açık bir cümle, ürün büyüyünce yanlışa döner. Gizlilik metni, anlattığı koda bağlı bir testle korunmalı; düzeltirken yazılan yeni cümle de aynı denetimden geçmeli. Burada yeni metin, olmayan bir bağlantı kesme düğmesini vaat etmişti.
 - 2027-01-02 · EXPERIENCE-2-T1A: Testleri elle paralel açarken sınırın gerçekten tuttuğu ölçülmeli. `xargs -P` sınırı tutar; zsh'de `jobs | wc -l` sayacı tutmadı ve 407 sahte hata üretti.
 - 2027-01-02 · NEXT-SECURITY-UPGRADE-1: Zorunlu test kaldığında önce yayın durur, sonra sebep aranır. Yeniden koşmak ancak kalan testin değişiklikle ilgisi ölçüldükten sonra ve ilk sonuç kayda yazılarak yapılır.
+- 2027-01-02 · EXPERIENCE-2-T1B: Tasarımdaki renk, kontrastı ölçülene kadar öneridir. Alan kenarlığı 3:1 sınırının altında çizilmişti; fark küçük bir renk değişikliğiydi ve kullanıcı onayına ayrıca sunuldu.
