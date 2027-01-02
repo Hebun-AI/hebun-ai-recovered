@@ -29,4 +29,13 @@ no hourly deletion, so rows kept in the last 24 hours would stay, sealed, with n
 rollback the Director approves one statement, `delete from unchecked_agent_drafts`, run from the same protected path as
 the migration. Nothing depends on those rows: the cost of deleting them is that a draft in waiting is paid for again.
 
+**After any restore of the production database**, from the provider's history or from a dump, run
+`delete from unchecked_agent_drafts` from the same protected path before the application is opened. Expired rows are
+closed anyway, by their own deadline. The statement is for the younger ones: a restore also brings back permissions that
+were withdrawn since. Hebun's own dumps leave the table empty, so there it finds nothing.
+
+**Kept how long.** Access ends exactly 24 hours after the draft was written. The sealed row is deleted by the next hourly
+scan, so usually within an hour after that. The provider's history window is not recorded in this repository; the
+Director reads it in the provider's console before the release, and it is the longest time a sealed copy can exist.
+
 **Removing the table** is a later migration of its own, after the code that names it is gone. It is never part of a rollback.

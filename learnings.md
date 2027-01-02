@@ -4691,3 +4691,4 @@ birincil ağaç artık bilgi kaybı riski olmadan Phase B2'de uzlaştırılabili
 - 2027-01-02 · EXPERIENCE-2-T2A: Eşzamanlılık testi yeşil olsa da kaybedenin neden kaybettiğini söylemeli. Burada ikinci isteği günlük sınır değil, test düzeneğinin tükettiği bağlantı havuzu reddediyordu.
 - 2027-01-02 · EXPERIENCE-2-T2A: Geçici saklanan veri, neyden üretildiyse ona kilitlenmeli. Koşulların özeti şifrenin parçası olunca "değişti mi?" kontrolünü unutmak mümkün olmuyor; değişen kayıt açılmıyor.
 - 2027-01-02 · EXPERIENCE-2-T2A: Geri dönüş planı yazılmaz, denenir. Canlıdaki kod yeni tablolu veritabanında koşturuldu; prova, eski kodun süresi dolan kayıtları silmeyeceğini de gösterdi.
+- 2027-01-02 · EXPERIENCE-2-T2A: Bir kural "cevap gelmedi" ile "hiç sorulamadı" durumlarını ayrı ele almalı. Denetime gönderilemeyen taslak, sorulamadığı için eski kelime kuralına düşüp görünüyordu; bilinmeyen her durum kapalı sayılmalı.
