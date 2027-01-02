@@ -45,7 +45,7 @@ Haftalık 3 soru (Ne öğrendik? / TRH'yi nasıl iyileştirir? / Hebun AI'a nas�
 
 ## Eşzamanlı Oturumlar — Birincil Ağaç Tek Yazardır
 
-Birden fazla Claude Code / Codex / insan oturumu aynı çalışma ağacına yazabilir. Git kimliği
+Birden fazla Claude Code / insan oturumu aynı çalışma ağacına yazabilir. Git kimliği
 hepsinde aynıdır, yani bir commit'in hangi oturuma ait olduğu metadata'dan **anlaşılamaz**.
 Değişmez kural: **bir yazan oturum, başka bir yazan oturumun altındaki repo gerçekliğini
 sessizce değiştiremez.**
@@ -175,15 +175,68 @@ kararlılık kurallarını daraltmaz; bir çelişkide daha sıkı olan geçerlid
 **Kapanış:** Closure kaydı yalnızca V3 sınırına dokunan (yetki, güvenlik, tenant, şema/migration,
 provider/execution, release) bir teslimat için yazılır; o teslimat §16.1 sözleşmesini taşıyan
 closure kaydı olmadan "tamamlandı" diye raporlanmaz. V0–V2 teslimatlar için closure, §21 satırı
-veya ayrı closure PR'ı açılmaz; teslimat raporu yeterlidir. Reached state kanıtın desteklediği en yüksek durumdur. Eksik kanıt `N/A` /
+veya ayrı closure PR'ı açılmaz; teslimat raporu ve ilerleme kaydı yeterlidir. Reached state kanıtın desteklediği en yüksek durumdur. Eksik kanıt `N/A` /
 `UNAVAILABLE` / `PENDING` yazılır ve asla PASS sayılmaz. Closure, §21 satırı, varsa §22 satırları
 ve ders aynı branch'te yazılır. Sözleşme `apps/dashboard/tests/development-continuity/` ile
 kontrol edilir; `main`'e giden her PR'da required `quick` check'i (CI) bunu koşar, yerelde
 test koşulmadan kontrol yoktur.
 
+**İş durumu dosyada durur.** Denetlenen veya bir oturumdan uzun sürebilecek her işin tek kaydı `docs/ilerleme/<iş>.md`'dir:
+durum, kararlar, test ve denetim sonuçları, kalan işler, sıradaki adım. İşin kendi branch'inde yazılır; her aşama
+sonunda ve oturum bitmeden güncellenir. Yalnızca o işin yazan oturumu değiştirir. Geçici klasördeki (`/private/tmp`)
+çıktı kalıcı sayılmaz; gerekli olan kalıcı bir yere kopyalanır ve yeri kayda yazılır. Bu repo herkese açıktır:
+güvenlik ayrıntısı, kimlik ve kişisel veri bu dosyalara girmez, yalnızca özel kaydın yeri yazılır. Yeni oturum işe bu
+dosyadan başlar ve Git ile karşılaştırır; çelişirse Git kazanır. Bu kayıt closure yerine geçmez.
+
 **Memory otorite değildir.** Makineye özel Claude memory'si yalnızca hızlandırıcıdır. Repo
 ile çelişirse repo kazanır ve çelişki raporlanır. Bu sözleşmenin hiçbir parçası memory'ye
 dayanmaz.
+
+## Bağımsız Denetim — geliştiren kendi işini kabul etmez
+
+Director kararı, 2026-12-31: Codex Hebun AI'ın geliştirme, test, doğrulama ve yayın sürecinde yer almaz. Codex çağrılmaz,
+Codex incelemesi planlanmaz ve hiçbir iş Codex'i beklemez. Eski Codex raporları tarihsel denetim kaydıdır: silinmez,
+düzenlenmez. Repodaki herhangi bir belge (`engineering-bridge/TASK-CONTRACT.md` dahil) hâlâ Codex istiyorsa yalnızca o istek
+düşer, yerine bu bölüm geçer; satırdaki diğer koşullar ve onaylar kalır. Açık kalan P0/P1 bulguları geçerliliğini korur ve aşağıdaki düzenle kapatılır.
+
+1. **Önce deterministik kontrol.** V0–V3 seviyesinin istediği testler, `tsc`, `eslint`, build ve CI koşar. Ajan görüşü bir
+   testin yerine geçmez; koşmayan veya kırmızı kontrol PASS yazılmaz.
+2. **Sonra ayrı bağlamda denetçi.** `main`'e gidecek her değişiklik ve her tasarım teslimatı denetlenir. Denetçiler `.claude/agents/` altındadır: `denetci-kod` (her zaman),
+   `denetci-guvenlik` (V3 ve her yetki, onay, tenant, sır veya yürütme sınırı), `denetci-tasarim` (arayüz ve prototip).
+   Yalnızca `Read`, `Grep`, `Glob` araçları vardır; dosya değiştiremez, komut çalıştıramaz. Bunu tanım dosyası ve ondan
+   bağımsız olarak `.claude/hooks/kapi.mjs` uygular; aynı hook Codex çağrısını da reddeder. Göremedikleri
+   `docs/ilerleme/codexsiz-denetim.md`'dedir. Oturum repo kökünden veya `apps/dashboard`'dan açılır; başka klasörde hook yüklenmez.
+3. **Bağımsızlık.** Denetçi yeni ve temiz bağlamla başlar; geliştirenin konuşmasını devralan `fork` denetçi olamaz. Ona
+   ölçütler, sabit commit, diff dosyası ve test çıktısı verilir; geliştirenin sonucu, gerekçesi veya beklediği cevap
+   verilmez; bu yüzden diff `docs/ilerleme/` hariç üretilir ve her test çıktısı commit SHA'sı ile `git status`'u taşır.
+   Geliştiren denetçinin raporunu değiştirmez.
+4. **Kabul.** Kontroller yeşil + denetimde açık P0/P1 yok + Director onayı. Biri diğerinin yerine geçmez. Geliştiren kendi işini hiçbir zaman kabul etmez. Düzeltmeden
+   sonra değişen hâl yeni bir denetçiyle yeniden denetlenir; üçüncü turda hâlâ P0/P1 varsa DUR ve Director'a bildir.
+5. **Kayıt.** Denetçi, commit, tur, P0/P1 sayısı ve bulguların sonucu `docs/ilerleme/<iş>.md`'ye, V3'te closure'a da yazılır.
+   Güvenlik ayrıntısı özel kayda gider.
+6. **Sınır açıkça yazılır.** Denetçi aynı model ailesindendir; ortak kör nokta kalabilir. Bu yüzden negatif testler, bite-proof'lar
+   ve Director gate'leri aynen kalır; rapor "bağımsız Claude denetimi" der, daha fazlasını iddia etmez.
+
+## Agent Otonomisi ve Bilgi Erişimi — ürün kuralı
+
+Director kararı, 2026-12-31. Hebun'un otonom çalışma mimarisinin temelidir. Denetim ölçütü, tasarım standardı veya plan bunu
+daraltamaz. Çelişen eski satırda yalnızca adım başına yeniden onay veya "Başlat" isteyen kısım düşer; güvenlik sınırları, bütçe
+sınırları ve Director gate'leri aynen kalır.
+
+1. **İlk çalıştırma:** plan onayı, yetkilendirme ve başlatma ayrı insan eylemleri olabilir.
+2. **Sonraki adımlar:** başlatılmış agent, önceden verilmiş geçerli yetki kapsamında kendiliğinden ilerler. Her adım için yeniden
+   "Başlat" istenmez.
+3. **Zamanlanmış görevler ve yetkilendirilmiş otomasyonlar** da geçerli izinleri kapsamında kişi beklemeden çalışır.
+4. **Durma:** yetki dışına çıkılınca, izin geçersiz olunca (süresi doldu, geri alındı, sınırı bitti, dayandığı kapsam değişti)
+   veya bir güvenlik kuralı gerektirince agent durur ve kullanıcı onayı ister. Belirsizlik yetki sayılmaz.
+5. **Yetki ile izin farklıdır.** Yetkiyi kişi verir; agent, iş türü ve o yetki türünün gerektirdiği sınırlar (bilgi, sağlayıcı,
+   süre, adet, ücret) yazılıdır, geri alınabilir. Sunucu her adımda yetkiyi yeniden doğrular ve o çalışmayı bir kez sayar: tek
+   kullanımlık izinle veya zamanlanmış görevde dönem başına tek çalışma kaydıyla. Bu, kişiden yeni onay demek değildir (roadmap,
+   "RUNG 2 — standing authorization"). Agent kendi yetkisini veremez, genişletemez, uzatamaz.
+6. **Bilgi erişimi varsayılan olarak kısıtlıdır.** Genel kullanıma açma ve erişim kapsamını her genişletme, açık ve kayıtlı
+   kullanıcı onayı ister; agent, otomasyon veya bilginin doğruluğunu onaylamak bunun yerine geçmez.
+
+Bu bölüm hedef davranışı tanımlar; ürüne yeni yetki vermez. Kodda henüz olmayan kısmı kendi teslimatı ve onayıyla gelir.
 
 ## Kritik Kurallar
 

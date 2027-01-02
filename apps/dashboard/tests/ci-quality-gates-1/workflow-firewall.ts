@@ -132,7 +132,7 @@ function workflowChecks(): void {
   assert.ok(!ci.includes("run-tests.mjs"), "ci.yml never starts the full suite");
   const quick = job(ci, "ci.yml", "quick");
   assert.match(quick, /^ {4}name: quick \(typecheck, lint, build, continuity\)$/m, "quick keeps its check name");
-  for (const step of ["npx tsc --noEmit", "npx eslint .", "npx next build", "tests/development-continuity/closure-contract.ts", "tests/ci-quality-gates-1/workflow-firewall.ts", "tests/ci-quality-gates-1/defended-suite-run.ts"]) {
+  for (const step of ["npx tsc --noEmit", "npx eslint .", "npx next build", "tests/development-continuity/closure-contract.ts", "tests/development-continuity/independent-audit.ts", "tests/ci-quality-gates-1/workflow-firewall.ts", "tests/ci-quality-gates-1/defended-suite-run.ts"]) {
     assert.ok(quick.includes(`run: ${step}`) || quick.includes(`run: node --import tsx ${step}`), `quick runs ${step}`);
   }
   assert.deepEqual(guardViolations(quick), [], "quick runs the public-content guard on every commit of the pull request");

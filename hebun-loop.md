@@ -19,14 +19,15 @@ Teslimat kuralı (CLAUDE.md → *Teslimat Kuralı*): BUILD. VERIFY ONCE. SHIP. S
 yeniden açılmaz; ilişkili işler tek teslimatta biter; önce mevcut özellikler kullanılabilir yapılır.
 
 1. Orient — CLAUDE.md "Faz Sözleşmesi"ndeki gerçeklik kurtarma sırasını uygula (baseline, production,
-   aktif worktree, roadmap §21/§22); sonra learnings.md + ilgili Obsidian notunu oku. Değişecek alanın
+   aktif worktree, roadmap §21/§22); sonra learnings.md, işin `docs/ilerleme/` kaydı ve ilgili Obsidian notunu oku. Değişecek alanın
    sahibi otoriteyi ve ona dokunan açık §22 risklerini adlandır; duruma 3-5 satır özet ver.
 2. Plan — adımları çıkar; onay gerekenleri 🚦 ile işaretle (interleave: eğitim+inşa). V0–V3 seviyesini
    gerekçesiyle seç; kodlamadan ÖNCE kabul kanıtını ve hedef reached state'i yaz. V2+ için lifecycle,
    hata/kurtarma ve tenant/yetki senaryolarını yazılı listele.
 3. Execute — gate'siz adımları özerk yap; 🚦'a gelince DUR ve Director onayı bekle.
 4. Verify — çıktı bitiş koşulunu karşıladı mı? Karşılamadıysa 3'e dön; tıkanırsan blokeri bildir.
-5. Persist — yalnızca V3 teslimatında: §16.1 closure kaydı, roadmap §21 satırı, ertelenen her risk için
+   Kontroller yeşil olunca CLAUDE.md "Bağımsız Denetim"i uygula: ayrı bağlamlı, salt okunur denetçi; geliştiren kabul etmez.
+5. Persist — her aşama sonunda, CLAUDE.md "İş durumu dosyada durur" gereği, `docs/ilerleme/<iş>.md` güncellenir. Yalnızca V3 teslimatında ayrıca: §16.1 closure kaydı, roadmap §21 satırı, ertelenen her risk için
    §22 satırı (aynı branch'te). Gerçek bir ders çıktıysa learnings.md'ye append. V0–V2'de closure,
    Obsidian Week notu veya Hebun Brain yazımı zorunlu değildir; Director isterse yazılır.
 6. Close — seviyenin gerektirdiği testler gerçekten koştu ve geçti mi; koşmayan test PASS yazılmaz.

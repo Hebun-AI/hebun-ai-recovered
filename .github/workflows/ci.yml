@@ -83,6 +83,9 @@ jobs:
       - name: Development continuity
         run: node --import tsx tests/development-continuity/closure-contract.ts
 
+      - name: Independent audit rule
+        run: node --import tsx tests/development-continuity/independent-audit.ts
+
       - name: CI workflow and exclusion manifest
         run: node --import tsx tests/ci-quality-gates-1/workflow-firewall.ts
 
