@@ -34,8 +34,9 @@
  * THE BLAST RADIUS IS THE POINT OF THE WHOLE ADAPTATION. Under `drive.file` the token can reach
  * only files this user has already handed to Hebun through the Picker. That is what makes this
  * exception acceptable now and would NOT have made it acceptable under `drive.readonly`, where the
- * same token would have reached the user's entire Drive. The gate below therefore refuses unless
- * the PER-FILE capability is the one available.
+ * same token would have reached the user's entire Drive. The gates below therefore refuse unless the
+ * PER-FILE capability is available AND the connection holds nothing beyond it and the identity
+ * scopes: a token carries everything its connection holds, not just what this chooser needs.
  *
  * ── IT IS NOT A TOKEN ENDPOINT ──────────────────────────────────────────────
  *
@@ -55,7 +56,13 @@ import {
   type KnowledgeWriteAuthority,
 } from "@/features/knowledge/knowledge-write-authority.server";
 import { getCapabilityAvailability } from "@/features/integration-authority/capability-availability.server";
-import { GOOGLE_DRIVE_FILE_CAPABILITY, GOOGLE_PROVIDER_KEY } from "@/features/provider-google/contracts";
+import {
+  GOOGLE_DRIVE_FILE_CAPABILITY,
+  GOOGLE_DRIVE_FILE_SCOPE,
+  GOOGLE_PROVIDER_KEY,
+  GOOGLE_REQUESTED_SCOPES,
+  GOOGLE_REQUIRED_GRANTED_SCOPES,
+} from "@/features/provider-google/contracts";
 import {
   resolveGooglePickerEnvironment,
   type GooglePickerConfiguration,
@@ -76,6 +83,8 @@ export type PickerSessionRefusal =
   | "picker-not-configured"
   /** This organization has not granted Hebun the per-file Drive permission. */
   | "capability-not-available"
+  /** The connection also holds a wider grant, and its token would carry that grant to a browser. */
+  | "grant-too-wide"
   | "integration-not-found"
   | "wrong-provider";
 
@@ -190,6 +199,13 @@ export async function authorizeMediaPickerSession(
   return mintPickerSession(tenant, deps);
 }
 
+/** Everything a token may carry into a browser: identity and the per-file grant. An allowlist. */
+const BROWSER_SAFE_SCOPES: ReadonlySet<string> = new Set([
+  ...GOOGLE_REQUESTED_SCOPES,
+  ...GOOGLE_REQUIRED_GRANTED_SCOPES,
+  GOOGLE_DRIVE_FILE_SCOPE,
+]);
+
 /**
  * Steps 3–5, shared by both entries and exported by neither: configuration, the per-file capability
  * by name, and the one scoped token handoff.
@@ -263,6 +279,23 @@ async function mintPickerSession(
       detail: "The Google connection for this organization has no verified account, so no chooser was opened.",
     };
   }
+
+  /*
+   * 4c · NOTHING WIDER THAN THE PER-FILE GRANT (CONNECTION-AUTHORITY-1).
+   *
+   * Step 4 proves the narrow grant is present. Consent upgrades keep earlier scopes, so that is not
+   * proof that it is alone. Any scope outside the list refuses, including one added in the future.
+   */
+  if (connection.scopes.some((scope) => !BROWSER_SAFE_SCOPES.has(scope))) {
+    return {
+      status: "refused",
+      reason: "grant-too-wide",
+      detail:
+        "This Google connection also holds wider access than the files you choose, so Hebun did not " +
+        "open a chooser with it. An owner can disconnect Google and connect it again for chosen files only.",
+    };
+  }
+
   const binding = sealPickerBinding(
     tenant,
     { integrationId: source.integrationId, externalAccountId: connection.externalAccountId },

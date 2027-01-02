@@ -18,11 +18,14 @@
  * attribute calls to it (B7), or check data use against a tenant attestation (B6). Until then a
  * stored key is UNUSED, and Heby keeps using the platform key — the page says so.
  *
- * WHO MAY ACT: any authenticated human of the tenant, the same rule every released connection
- * entry point applies (Google, Instagram). `tenant` reaches here only from the session.
+ * WHO MAY ACT: a human with authority over the organization's connections, the same rule every
+ * provider now follows (`connection-authority.server.ts`, CONNECTION-AUTHORITY-1). `tenant` reaches
+ * here only from the session.
  */
 import type { ControlPlaneDatabase } from "@/db/client.server";
 import type { TenantContext } from "@/features/auth/tenant/tenant-context";
+import { checkConnectionAuthority, ConnectionAuthorityUnreadable, holdConnectionAuthorityWithin } from "@/features/integration-authority/connection-authority.server";
+import { resolveIntegrationDbOrNull } from "@/features/integration-authority/integration-read.server";
 import {
   createConnection,
   listConnections,
@@ -66,6 +69,8 @@ export type ByokWriteOutcome =
   | "revoked"
   | "invalid-key"
   | "no-key"
+  | "not-authorized"
+  | "authority-unavailable"
   | "unavailable";
 
 type Tenant = TenantContext | null;
@@ -113,52 +118,82 @@ export async function readByokKeyStatus(tenant: Tenant, deps: ByokDeps = {}): Pr
   }
 }
 
+/** Rolls the whole write back with its answer. Never escapes this module. */
+class Abort extends Error {
+  constructor(readonly outcome: ByokWriteOutcome) {
+    super(outcome);
+  }
+}
+
+/** One transaction in which the human's authority holds and the tenant's key changes do not overlap. */
+async function withHeldAuthority(
+  tenant: TenantContext,
+  deps: ByokDeps,
+  change: (within: ByokDeps) => Promise<ByokWriteOutcome>,
+): Promise<ByokWriteOutcome> {
+  try {
+    const db = (deps.getDb ?? resolveIntegrationDbOrNull)();
+    if (!db) return "unavailable";
+    return await db.transaction(async (tx) => {
+      if (!(await holdConnectionAuthorityWithin(tx, tenant, { alone: true }))) return "not-authorized";
+      const outcome = await change({ ...deps, getDb: () => tx as unknown as ControlPlaneDatabase });
+      if (outcome === "unavailable") throw new Abort(outcome);
+      return outcome;
+    });
+  } catch (error) {
+    if (error instanceof ConnectionAuthorityUnreadable) return "authority-unavailable";
+    return error instanceof Abort ? error.outcome : "unavailable";
+  }
+}
+
 /** Store the tenant's key, or replace the live one (rotation). The plaintext is never returned. */
 export async function saveByokKey(tenant: Tenant, plaintext: string, deps: ByokDeps = {}): Promise<ByokWriteOutcome> {
   if (!tenant?.tenantId) return "unavailable";
   if (typeof plaintext !== "string" || !isPlausibleAnthropicKey(plaintext)) return "invalid-key";
-  try {
-    const verification = await probeAnthropicKey(plaintext, deps.fetchImpl);
-    if (!verification.ok && verification.failure === "auth") return "rejected";
-    let integrationId = await findConnectionId(tenant, deps);
+
+  /* Before the key is sent anywhere. Asked again below, where it is written. */
+  const authority = await checkConnectionAuthority(tenant, { getDb: deps.getDb });
+  if (authority !== "allowed") return authority;
+
+  const verification = await probeAnthropicKey(plaintext, deps.fetchImpl);
+  if (!verification.ok && verification.failure === "auth") return "rejected";
+
+  return withHeldAuthority(tenant, deps, async (within) => {
+    let integrationId = await findConnectionId(tenant, within);
     if (integrationId === "unavailable") return "unavailable";
     if (!integrationId) {
       const created = await createConnection(
         tenant,
         { providerKey: ANTHROPIC_PROVIDER_KEY, name: ANTHROPIC_CONNECTION_NAME },
-        { getDb: deps.getDb },
+        { getDb: within.getDb },
       );
       if (created.status !== "created") return "unavailable";
       integrationId = created.connection.integrationId;
     }
-    const credentialDeps = { getDb: deps.getDb, env: deps.env };
-    const existing = await findLiveKey(tenant, integrationId, deps);
+    const credentialDeps = { getDb: within.getDb, env: within.env };
+    const existing = await findLiveKey(tenant, integrationId, within);
     if (existing === "unavailable") return "unavailable";
     const written = existing
       ? (await replaceCredential(tenant, { integrationId, kind: "api_key", plaintext }, credentialDeps)).status === "replaced"
       : (await storeCredential(tenant, { integrationId, kind: "api_key", plaintext }, credentialDeps)).status === "stored";
     if (!written) return "unavailable";
 
-    const recorded = await recordAnthropicVerification(tenant, integrationId, verification, deps);
+    const recorded = await recordAnthropicVerification(tenant, integrationId, verification, within);
     return recorded.ok ? "verified" : "unverified";
-  } catch {
-    return "unavailable";
-  }
+  });
 }
 
 /** Revoke the live key. Takes effect immediately (B8). */
 export async function revokeByokKey(tenant: Tenant, deps: ByokDeps = {}): Promise<ByokWriteOutcome> {
   if (!tenant?.tenantId) return "unavailable";
-  try {
-    const integrationId = await findConnectionId(tenant, deps);
+  return withHeldAuthority(tenant, deps, async (within) => {
+    const integrationId = await findConnectionId(tenant, within);
     if (integrationId === "unavailable") return "unavailable";
     if (!integrationId) return "no-key";
-    const key = await findLiveKey(tenant, integrationId, deps);
+    const key = await findLiveKey(tenant, integrationId, within);
     if (key === "unavailable") return "unavailable";
     if (!key) return "no-key";
-    const revoked = await revokeCredential(tenant, key.credentialId, { getDb: deps.getDb });
+    const revoked = await revokeCredential(tenant, key.credentialId, { getDb: within.getDb });
     return revoked.status === "revoked" ? "revoked" : "unavailable";
-  } catch {
-    return "unavailable";
-  }
+  });
 }

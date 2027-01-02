@@ -13,6 +13,8 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
 import { resolveTenantContext } from "@/features/auth-runtime/request-session.server";
+import { checkConnectionAuthority } from "@/features/integration-authority/connection-authority.server";
+import { CONNECTION_AUTHORITY_SENTENCES, CONNECTION_CONTROLS_WITHHELD } from "@/features/integration-authority/connection-authority-copy";
 import { listConnections } from "@/features/integration-authority/integration-repository.server";
 import { isGoogleOAuthConfigured } from "@/features/provider-google/google-environment.server";
 import {
@@ -36,6 +38,7 @@ export const dynamic = "force-dynamic";
 
 /** Outcomes the callback may hand back. Anything unrecognized is shown as a plain refusal. */
 const OUTCOMES: Readonly<Record<string, string>> = Object.freeze({
+  ...CONNECTION_AUTHORITY_SENTENCES,
   connected: "Google confirmed the account and the connection is live.",
   declined: "The authorization was declined at Google. Nothing was stored.",
   "invalid-state": "That authorization could not be matched to this session, so it was refused.",
@@ -54,6 +57,9 @@ export default async function GoogleIntegrationPage({
   const outcomeParam = typeof params.outcome === "string" ? params.outcome : null;
 
   const tenant = await resolveTenantContext();
+  /* What to offer. The routes ask again; hiding a link protects nothing. */
+  const authority = await checkConnectionAuthority(tenant);
+  const mayConnect = authority === "allowed";
   const configured = isGoogleOAuthConfigured();
   const listing = tenant ? await listConnections(tenant) : null;
   const connections = listing?.status === "read" ? listing.connections : [];
@@ -124,7 +130,8 @@ export default async function GoogleIntegrationPage({
             identity only; this asks for `drive.file` and nothing wider, through the released
             capability route. Offered only on a live connection that does not already hold it.
           */}
-          {(model.state === "connected" || model.state === "degraded") &&
+          {mayConnect &&
+          (model.state === "connected" || model.state === "degraded") &&
           !model.grantedScopes.includes(GOOGLE_DRIVE_FILE_SCOPE) ? (
             <div className="space-y-1">
               <p>
@@ -156,7 +163,7 @@ export default async function GoogleIntegrationPage({
               {youtube.grantedScopes.length > 0 ? ` Granted: ${youtube.grantedScopes.join(" ")}` : ""}
             </p>
           ) : null}
-          {configured && !(youtubeLive && youtube.grantedScopes.includes(GOOGLE_YOUTUBE_READONLY_SCOPE)) ? (
+          {mayConnect && configured && !(youtubeLive && youtube.grantedScopes.includes(GOOGLE_YOUTUBE_READONLY_SCOPE)) ? (
             <div className="space-y-1">
               <p>
                 <Link
@@ -181,7 +188,8 @@ export default async function GoogleIntegrationPage({
             asks for identity + `youtube.readonly` + `youtube.upload` (same family; never Drive).
             Granting it uploads nothing: every upload is a separate Governance decision and permit.
           */}
-          {youtubeLive &&
+          {mayConnect &&
+          youtubeLive &&
           youtube.grantedScopes.includes(GOOGLE_YOUTUBE_READONLY_SCOPE) &&
           !youtube.grantedScopes.includes(GOOGLE_YOUTUBE_UPLOAD_SCOPE) ? (
             <div className="space-y-1">
@@ -201,7 +209,8 @@ export default async function GoogleIntegrationPage({
             </div>
           ) : null}
 
-          {model.connectable ? (
+          {authority !== "allowed" ? <p>{CONNECTION_CONTROLS_WITHHELD[authority]}</p> : null}
+          {mayConnect && model.connectable ? (
             <p>
               <Link
                 href="/api/integrations/google/start"

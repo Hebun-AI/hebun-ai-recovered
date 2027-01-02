@@ -31,6 +31,7 @@ import { cookies } from "next/headers";
 import { getControlPlaneDb } from "@/db/client.server";
 import { SESSION_COOKIE_NAME } from "@/features/auth-runtime/session-cookie";
 import { resolveTenantContext } from "@/features/auth-runtime/request-session.server";
+import { checkConnectionAuthority } from "@/features/integration-authority/connection-authority.server";
 import {
   createConnection,
   listConnections,
@@ -94,6 +95,10 @@ export async function GET(request: Request): Promise<NextResponse> {
 
   const db = getControlPlaneDb();
 
+  /* CONNECTION-AUTHORITY-1. Before a draft row exists and before a human is sent to Meta. */
+  const authority = await checkConnectionAuthority(tenant, { getDb: () => db });
+  if (authority !== "allowed") return back(authority);
+
   /*
    * ── WHICH ROW THIS AUTHORIZATION IS FOR ─────────────────────────────────
    *
@@ -144,7 +149,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     }
     supersedesIntegrationId = active.integrationId;
   } else {
-    integrationId = instagram[0]?.integrationId;
+    integrationId = (active ?? instagram[0])?.integrationId;
     if (!integrationId) {
       const created = await createConnection(
         tenant,

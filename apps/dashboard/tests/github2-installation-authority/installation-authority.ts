@@ -772,29 +772,39 @@ async function everyPolicyRefusalIsProvedByRunningIt(): Promise<void> {
      * a health fact worth recording — and health is the dimension that exists precisely so a
      * provider's bad minute never ends a tenant's connection.
      *
-     * The stub answers the released writer's own first query shape and returns no row, so the
-     * writer refuses harmlessly. What is being asserted is the CLASSIFICATION: a network failure
+     * The stub answers the connection authority's questions (an active organization, no Governance,
+     * a member holding `roleType`) and returns no row to the writer, which refuses harmlessly. What is being asserted is the CLASSIFICATION: a network failure
      * becomes `provider-unreachable`, and never `installation-not-found` or an auth problem.
      */
     let transactionOpened = false;
-    const noRowTx = {
-      select: () => ({
-        from: () => ({ where: () => ({ limit: () => ({ for: () => [] }) }) }),
-      }),
-    };
-    const unreachableOutcome = await connectGitHubInstallation(tenant, integrationId, 42_000_001, {
+    const txFor = (roleType: string) => ({
+      select: (columns: Record<string, unknown>) => {
+        const rows =
+          "tenantStatus" in columns ? [{ lifecycleStatus: "active", tenantStatus: "active" }] : "roleType" in columns ? [{ roleType }] : [];
+        const query: Record<string, unknown> = { then: (done: (r: unknown) => unknown) => done(rows) };
+        for (const step of ["from", "innerJoin", "where", "limit", "for"]) query[step] = () => query;
+        return query;
+      },
+    });
+    const unreachableAs = (roleType: string) => connectGitHubInstallation(tenant, integrationId, 42_000_001, {
       fetchImpl: async () => {
         throw new Error("ECONNRESET");
       },
       getDb: (() => ({
         transaction: async (fn: (tx: unknown) => unknown) => {
           transactionOpened = true;
-          return fn(noRowTx);
+          return fn(txFor(roleType));
         },
       })) as never,
     });
+    const unreachableOutcome = await unreachableAs("owner");
     assert.equal((unreachableOutcome as { reason: string }).reason, "provider-unreachable");
     assert.ok(transactionOpened, "a failed observation is recorded as health, through the authority");
+    assert.equal(
+      ((await unreachableAs("member")) as { reason: string }).reason,
+      "not-authorized",
+      "CONNECTION-AUTHORITY-1: someone without authority cannot even mark the connection unreachable",
+    );
   } finally {
     for (const key of Object.values(GITHUB_APP_ENV_KEYS)) {
       if (previous[key] === undefined) delete process.env[key];

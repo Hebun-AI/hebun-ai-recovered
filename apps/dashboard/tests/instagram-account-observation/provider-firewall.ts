@@ -311,6 +311,8 @@ function main(): void {
       [
         "@/db/client.server",
         "@/features/auth/tenant/tenant-context",
+        /* CONNECTION-AUTHORITY-1: the integration authority's own gate, asked inside the commit. */
+        "@/features/integration-authority/connection-authority.server",
         "@/features/integration-authority/integration-repository.server",
         "@/features/integration-credentials/credential-repository.server",
       ],

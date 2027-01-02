@@ -69,6 +69,7 @@ async function main(): Promise<void> {
     "../src/features/integration-authority/integration-repository.server"
   );
   const { listConnections } = await import("../src/features/integration-authority/integration-read.server");
+  const { checkConnectionAuthority } = await import("../src/features/integration-authority/connection-authority.server");
   const { listCredentialMetadata, storeCredential } = await import(
     "../src/features/integration-credentials/credential-repository.server"
   );
@@ -207,6 +208,10 @@ async function main(): Promise<void> {
       console.log(`DRY RUN — would ${integrationId ? "reuse" : "create"} the connection, ${integrationId ? "keep or store" : "store"} one api_key, verify once. Nothing written.`);
       return;
     }
+
+    /* CONNECTION-AUTHORITY-1. The operator acts as this human, so this human must hold the authority. */
+    const authority = await checkConnectionAuthority(tenant);
+    if (authority !== "allowed") throw new Error(`refusing to change the connection: ${authority}`);
 
     const now = new Date();
     if (!integrationId) {

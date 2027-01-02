@@ -168,6 +168,8 @@ function walk(dir: string): string[] {
    * the local-copy anti-pattern §2 exists to catch; it now shares this definition.
    */
   const MEMBERSHIP_REVOCATION = "src/features/membership-lifecycle/revoke-membership.server.ts";
+  /* CONNECTION-AUTHORITY-1 — the tenth: only an eligible member may connect, change or end a connection. */
+  const CONNECTION_AUTHORITY = "src/features/integration-authority/connection-authority.server.ts";
   assert.deepEqual(
     consumers.sort(),
     [
@@ -180,10 +182,12 @@ function walk(dir: string): string[] {
       PLACEMENT_WRITER,
       PEOPLE_READER,
       MEMBERSHIP_REVOCATION,
+      CONNECTION_AUTHORITY,
     ].sort(),
-    "the eligibility rule has exactly nine consumers: the three writers that enforce it, the " +
+    "the eligibility rule has exactly ten consumers: the three writers that enforce it, the " +
       "picker that offers by it, the three reads that derive their accountability or standing " +
-      "flag from it, and the register that enumerates by it",
+      "flag from it, the register that enumerates by it, the revocation authority, and the " +
+      "connection authority",
   );
 
   /* The writer takes the WHOLE rule. The reader takes the membership half and says so. */

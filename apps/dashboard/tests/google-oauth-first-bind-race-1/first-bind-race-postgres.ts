@@ -43,6 +43,7 @@ import { verifyGoogleConnection } from "../../src/features/provider-google/verif
 import { INTEGRATION_ENCRYPTION_ENV_KEYS } from "../../src/features/secret-encryption/key-registry.server";
 import type { TenantContext } from "../../src/features/auth/tenant/tenant-context";
 import { createDisposablePostgresHarness } from "../helpers/disposable-postgres";
+import { seedOwnerOf } from "../helpers/r1-identity-seed";
 
 const NOW = new Date("2026-09-28T17:00:00.000Z");
 const TENANT_A = "10000000-0000-4000-8000-00000000d1d1";
@@ -191,6 +192,7 @@ async function main(): Promise<void> {
   try {
     await client.query(`insert into companies (id, name, slug) values ($1,'Acme','acme-race1'),($2,'Globex','globex-race1')`, [TENANT_A, TENANT_B]);
     const b = tenantOf(TENANT_B);
+    for (const t of [tenantOf(TENANT_A), b]) await seedOwnerOf(client, t.tenantId, t.userId);
     /*
      * One tenant per section: a tenant may hold only ONE live connection per family per Google
      * account (`integrations_tenant_provider_account_uq`), a rule this phase does not touch.
@@ -200,6 +202,7 @@ async function main(): Promise<void> {
       tenantSeq += 1;
       const id = `10000000-0000-4000-8000-0000000e${String(tenantSeq).padStart(4, "0")}`;
       await client.query(`insert into companies (id, name, slug) values ($1, $2, $3)`, [id, `Race ${tenantSeq}`, `race1-t${tenantSeq}`]);
+      await seedOwnerOf(client, id, tenantOf(id).userId);
       return tenantOf(id);
     };
     let a = tenantOf(TENANT_A);

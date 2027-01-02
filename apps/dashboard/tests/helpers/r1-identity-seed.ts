@@ -119,3 +119,17 @@ export async function seedLocalIdentity(
     credentialId,
   };
 }
+
+/**
+ * CONNECTION-AUTHORITY-1 — makes a bare `companies` row and a chosen user id into what a grant commit
+ * now requires: a real human who is the organization's owner. For suites that prove something else
+ * about connections and used to act as a user id no row stood behind.
+ */
+export async function seedOwnerOf(client: Client, tenantId: string, userId: string): Promise<void> {
+  await client.query(`insert into users (id, email, name) values ($1::uuid, $1::text || '@example.test', 'Owner')`, [userId]);
+  await client.query(
+    `with r as (insert into roles (tenant_id, name, type) values ($1, 'Owner', 'owner') returning id)
+     insert into memberships (tenant_id, user_id, role_id, status) select $1, $2, r.id, 'active' from r`,
+    [tenantId, userId],
+  );
+}

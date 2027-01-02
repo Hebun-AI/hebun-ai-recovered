@@ -35,6 +35,7 @@ import { cookies } from "next/headers";
 import { getControlPlaneDb } from "@/db/client.server";
 import { SESSION_COOKIE_NAME } from "@/features/auth-runtime/session-cookie";
 import { resolveTenantContext } from "@/features/auth-runtime/request-session.server";
+import { checkConnectionAuthority } from "@/features/integration-authority/connection-authority.server";
 import { coversRequiredScopes } from "@/features/provider-google/contracts";
 import { resolveGoogleOAuthEnvironment } from "@/features/provider-google/google-environment.server";
 import { commitGoogleGrant } from "@/features/provider-google/bind-google-grant.server";
@@ -98,6 +99,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const db = getControlPlaneDb();
   const now = new Date();
   const integrationId = verified.payload.integrationId;
+
+  /*
+   * CONNECTION-AUTHORITY-1. The state proves who STARTED this; authority may have ended since. Asked
+   * before the code is spent, and again inside the commit, because the exchange takes time.
+   */
+  const authority = await checkConnectionAuthority(tenant, { getDb: () => db });
+  if (authority !== "allowed") return outcome(authority);
 
   /* ── 2. EXCHANGE ────────────────────────────────────────────────────────── */
   const exchanged = await exchangeAuthorizationCode(
