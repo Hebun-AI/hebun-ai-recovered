@@ -9,7 +9,7 @@
 
 Nothing is merged, pushed or checked out, so no work tree changes. A rewritten branch is refused: forward only.
 """
-import contextlib, fcntl, os, re, subprocess, sys, tempfile
+import contextlib, fcntl, glob, os, re, shutil, subprocess, sys, tempfile
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -20,8 +20,8 @@ PLAIN = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]
 DOOR = [*PLAIN, "-i", os.path.expanduser("~/.ssh/hebun_git"), "-o", "IdentitiesOnly=yes", "-o", "ControlPath=none"]
 
 
-def git(*a, env=None):
-    r = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *a], capture_output=True, text=True, env={**os.environ, **(env or {})})
+def git(*a, env=None, text=None):
+    r = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *a], capture_output=True, text=True, input=text, env={**os.environ, **(env or {})})
     if r.returncode:
         sys.exit(f"refused: git {a[-2] if a[0] == '-c' else a[0]}: {r.stderr.strip()[-400:]}")
     return r.stdout.strip()
@@ -31,12 +31,11 @@ def refs(prefix):
     return dict(x.split(" ")[::-1] for x in git("for-each-ref", "--format=%(objectname) %(refname)", prefix).splitlines())
 
 
-def bring(source, spec, prefix, env=None):
+def bring(source, spec, prefix):
     before = refs(prefix)
-    git("-c", "transfer.fsckObjects=true", "fetch", "-q", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--atomic", source, spec, env=env)
+    git("-c", "transfer.fsckObjects=true", "fetch", "-q", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--atomic", source, spec)
     new = {r: o for r, o in refs(prefix).items() if before.get(r) != o}
     print("\n".join(f"{o[:8]} {r}" for r, o in sorted(new.items())) or "nothing new")
-    return before, new
 
 
 def pack():
@@ -45,14 +44,33 @@ def pack():
     return p
 
 
+def guard(*revs, name):
+    """The check of the pre-push hook of this Mac, on other commits: True when clean, False with findings. Cannot check = stop."""
+    tool = os.path.expanduser("~/Developer/.hebun-tools/public-guard/outgoing.mjs")
+    node = shutil.which("node") or next(iter(sorted(glob.glob(os.path.expanduser("~/.nvm/versions/node/*/bin/node")), reverse=True)), None)
+    if not node or not os.path.isfile(tool):
+        sys.exit("refused: the content guard of this Mac is not available")
+    r = subprocess.run([node, tool, f"--name={name}", *revs], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    print(r.stderr.strip(), file=sys.stderr)  # names of files and rules, never a value
+    if r.returncode == 1:
+        return False
+    if r.returncode or not re.search(r"^outgoing: \d+ new commit\(s\) clean$", r.stderr, re.M):  # silence is not a clean result
+        sys.exit("refused: the content guard could not check")
+    return True
+
+
 def send():
     if git("rev-parse", "--abbrev-ref", "HEAD").startswith("asus/"):
         sys.exit("refused: asus/ branches belong to ASUS")
     head = git("rev-parse", "HEAD")
     if subprocess.run([*PLAIN, HOST, f"cat {BOX}/mac.head"], capture_output=True, text=True).stdout.strip() == head:
         return print(f"already sent {head[:8]}")
+    if not guard(head, "--not", "refs/remotes/origin/main", name=git("rev-parse", "--abbrev-ref", "HEAD")):
+        sys.exit("refused: nothing was sent; the commits named above hold content that must not leave this Mac")
     with tempfile.TemporaryDirectory() as d:
         pack().main(d)
+        if git("bundle", "list-heads", os.path.join(d, "hebun.bundle")).split()[0] != head:
+            sys.exit("refused: the branch moved during the check")
         with open(os.path.join(d, "hebun.bundle"), "rb") as f:
             subprocess.run([*PLAIN, HOST, f"set -e; umask 027; cat > {BOX}/.part; mv {BOX}/.part {BOX}/mac.bundle; echo {head} > {BOX}/mac.head"], stdin=f, check=True)
     print("sent; on ASUS: python3 engineering-bridge/sync.py take")
@@ -64,7 +82,7 @@ def take():
 
 
 def fetch():
-    clean(*bring(f"claude-hebun@{HOST}:{REPO}", "refs/heads/asus/*:refs/asus/*", "refs/asus/", {"GIT_SSH_COMMAND": " ".join(DOOR)}))
+    receive(f"claude-hebun@{HOST}:{REPO}", "refs/asus/", {"GIT_SSH_COMMAND": " ".join(DOOR)})
 
 
 def result():
@@ -73,15 +91,34 @@ def result():
     for name in filter(re.compile(r"EB-\d{3}\.bundle").fullmatch, names):
         with tempfile.NamedTemporaryFile() as f:
             subprocess.run([*PLAIN, HOST, f"cat {OUT}/{name}"], stdout=f, check=True)
-            clean(*bring(f.name, "refs/heads/asus/*:refs/gate/*", "refs/gate/"))
+            receive(f.name, "refs/gate/")
 
 
-def clean(before, new):
-    for ref, oid in new.items():
-        found, _ = pack().secrets(ref, "--not", "HEAD")
-        if found:
-            git("update-ref", *([ref, before[ref]] if ref in before else ["-d", ref]))
-            sys.exit(f"refused: {ref} at {oid[:8]} looks like it holds a secret in {sorted(found)[:5]}")
+def receive(source, prefix, env=None):
+    """Branches asus/* of the source -> prefix. They wait in refs/incoming/ and get their name only once judged, so an interrupted run leaves nothing that looks known."""
+    wait = "refs/incoming/"
+    drop = lambda: git("update-ref", "--stdin", text="".join(f"delete {r}\n" for r in refs(wait)))
+    drop()
+    try:
+        before = refs(prefix)
+        git("-c", "transfer.fsckObjects=true", "fetch", "-q", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--atomic", source, f"refs/heads/asus/*:{wait}*", env=env)
+        new, bad = {prefix + r.removeprefix(wait): o for r, o in refs(wait).items()}, {}
+        new = {r: o for r, o in new.items() if before.get(r) != o}
+        for ref, oid in new.items():
+            if ref in before and subprocess.run(["git", "merge-base", "--is-ancestor", before[ref], oid], capture_output=True).returncode:
+                sys.exit(f"refused: {ref} was rewritten on the other side")
+            found, _ = pack().secrets(oid, "--not", "HEAD")
+            if found:
+                bad[ref] = f"looks like it holds a secret in {sorted(found)[:5]}"
+            elif not guard(oid, "--not", "HEAD", name=ref):
+                bad[ref] = "holds content that must not be kept here"
+        good = {r: o for r, o in new.items() if r not in bad}
+        git("update-ref", "--stdin", text="".join(f"update {r} {o} {before[r]}\n" if r in before else f"create {r} {o}\n" for r, o in good.items()))
+    finally:
+        drop()
+    print("\n".join(f"{o[:8]} {r}" for r, o in sorted(good.items())) or "nothing new")
+    if bad:
+        sys.exit("\n".join(f"refused: {ref} at {new[ref][:8]} {why}" for ref, why in bad.items()))
 
 
 def door():
