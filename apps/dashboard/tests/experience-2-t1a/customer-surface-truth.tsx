@@ -99,6 +99,6 @@ assert.match(models(true).capabilityStatement, /Publishing also needs its own re
 
 const card = read("src/components/agents/durable-agent-identity-card.tsx");
 assert.ok(card.indexOf("answerFor === identity.agentId ? answer") < card.indexOf("ACTION_COPY[pendingAction.kind].title"), "an agent's answer is shown on that agent");
-assert.match(read("src/components/agents/work-package-card.tsx"), /run\.mayAsk && left > 0/, "an agent that cannot take the work is not offered");
+assert.match(read("src/components/agents/work-package-card.tsx"), /\{run\.mayAsk && \(left > 0 \|\| run\.paidDraftWaits\) \?/, "an agent that cannot take the work is not offered");
 
 console.log("PASS experience-2-t1a customer surface");
