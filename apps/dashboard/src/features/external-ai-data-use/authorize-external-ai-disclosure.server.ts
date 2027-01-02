@@ -24,10 +24,11 @@
  *
  * ── TIME OF CHECK ───────────────────────────────────────────────────────────
  *
- * Read once per request, immediately before dispatch. Every authority here is append-only — a
- * withdrawal or a new attestation revision is a new row — so a change can land only in the
- * milliseconds between this read and the send of the ONE request it decided; the next request reads
- * it. No lock is taken.
+ * Read before dispatch, and read again by the generator as the last question inside the transaction
+ * that admits the call (AR1-LAST-MOMENT-1), because that transaction may have waited in the
+ * organization's queue. Every authority here is append-only — a withdrawal or a new attestation
+ * revision is a new row — so a change committed before the second read stops the request, and one
+ * committed after it is read by the next. No lock is taken.
  *
  * Server-only.
  */
@@ -82,7 +83,19 @@ export type AuthorizeExternalAiDisclosure = (
   modelId: string,
   /** P5 BYOK B6 — the account the sending credential belongs to. Absent: the platform account. */
   accountRef?: string,
+  /** AR1-LAST-MOMENT-1 — the admitting transaction's own connection, when asked again inside it. */
+  reader?: ProcessorAttestationReadDeps,
 ) => Promise<DisclosureDecision>;
+
+/** Is this still the decision a request was prepared under? A new revision is another decision, also when it allows the same. */
+export function sameDisclosureDecision(a: DisclosureDecision, b: DisclosureDecision): boolean {
+  return (
+    a.disposition === b.disposition &&
+    a.attestationId === b.attestationId &&
+    a.authorizationId === b.authorizationId &&
+    [...a.authorizedDataClasses].sort().join() === [...b.authorizedDataClasses].sort().join()
+  );
+}
 
 type TenantRead = Parameters<typeof composeExternalAiDisclosure>[0]["tenant"];
 

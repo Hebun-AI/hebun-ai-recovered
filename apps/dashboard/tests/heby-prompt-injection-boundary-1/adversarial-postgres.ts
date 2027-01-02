@@ -18,7 +18,6 @@
  * provider. It says nothing about whether a real model would follow the injected text.
  */
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import { createDisposablePostgresHarness } from "../helpers/disposable-postgres";
 // Loaded FIRST: the schema barrel is the only safe entry point for src/db/schema/*.
@@ -105,7 +104,7 @@ function gate(scopes: ScopePair[] | null) {
       tenant:
         scopes === null
           ? { status: "absent" }
-          : { status: "read", effective: { authorizationId: randomUUID(), state: "active", boundAttestation: A, scopes, authorizationRevision: 1 } },
+          : { status: "read", effective: { authorizationId: "00000000-0000-4000-8000-0000000000a1", state: "active", boundAttestation: A, scopes, authorizationRevision: 1 } },
       operatorEnabled,
       providerAvailable: true,
     });

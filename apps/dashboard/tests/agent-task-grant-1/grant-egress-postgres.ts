@@ -278,7 +278,7 @@ async function main(): Promise<void> {
     const gate = {
       env: ENV,
       resolveOperatorEnabled: async () => operatorOn,
-      authorizeDisclosure: ((d, o, m, a) => authorizeExternalAiDisclosure(d, o, m, db, a)) as NonNullable<Parameters<typeof generateHebyModelAnswer>[1]>["authorizeDisclosure"],
+      authorizeDisclosure: ((d, o, m, a, reader) => authorizeExternalAiDisclosure(d, o, m, reader ?? db, a)) as NonNullable<Parameters<typeof generateHebyModelAnswer>[1]>["authorizeDisclosure"],
       recordDisclosure: ((e, d) => recordExternalAiDisclosureDecision(e, d ?? db)) as NonNullable<Parameters<typeof generateHebyModelAnswer>[1]>["recordDisclosure"],
       admitDispatch: ((input) => admitAiDispatch(input, { ...db, env: ENV })) as typeof admitAiDispatch,
       checkIdentityAddresses: (t: string | undefined, text: string) => checkTenantIdentityAddresses(t, text, db),

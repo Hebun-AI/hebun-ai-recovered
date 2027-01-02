@@ -357,6 +357,12 @@ async function runAsPrincipal(
   const selection = await (deps.selectTransport ?? selectScheduledResearchModelTransport)(tenantId, env, dbDeps);
   if (selection.byokRefusal) return fail("research-requires-own-key", selection.byokRefusal);
   const correlationId = randomUUID();
+  /* One question, asked where the call is admitted and again where the report is filed. */
+  const inForceWithin = async (tx: Pick<ControlPlaneDatabase, "select">): Promise<boolean> => {
+    const now = await readEffectiveWithin(tx, tenantId);
+    return now?.authorizationId === principal.authorizationId && now.state === "active";
+  };
+  let withdrawn = false;
   let generated;
   try {
     generated = await (deps.generate ?? generateHebyModelAnswer)(
@@ -374,6 +380,10 @@ async function runAsPrincipal(
         ...(deps.generationDeps ?? {}),
         env,
         transport: selection.transport,
+        stillAuthorized: async (tx) => {
+          withdrawn = !(await inForceWithin(tx));
+          return !withdrawn;
+        },
         disclosure: {
           tenantId,
           actorUserId: principal.grantedByUserId,
@@ -386,6 +396,7 @@ async function runAsPrincipal(
   } catch (error) {
     return fail("provider-failed", error instanceof ModelConnectivityError ? error.code : "unknown-provider-error");
   }
+  if (withdrawn) return fail("authorization-changed");
   if (generated.status !== "generated") return fail("model-unavailable", generated.state);
   const result = generated.result;
   const stop = classifyProviderStopReason(result.stopReason);
@@ -423,8 +434,7 @@ async function runAsPrincipal(
     authorship.authorship,
     dbDeps,
     async (tx, created) => {
-      const now = await readEffectiveWithin(tx, tenantId);
-      if (!now || now.authorizationId !== principal.authorizationId || now.state !== "active") {
+      if (!(await inForceWithin(tx))) {
         changed = "authorization";
         return false;
       }

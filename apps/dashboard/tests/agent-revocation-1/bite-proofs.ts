@@ -316,4 +316,33 @@ proof(
   "tests/wf4-continuing-authority/continuing-authority-postgres.ts",
 );
 
+proof(
+  "R39 a data-use change while the call waits is missed",
+  GENERATION,
+  [[`if (!sameDisclosureDecision(decision, await authorize(declaration, operatorEnabled, modelId, accountRef, { getDb: () => db })))`, `if (false)`]],
+  "withdrawn while the call waited",
+  "tests/external-ai-data-use-b2/egress-postgres.ts",
+);
+proof(
+  "R40 a weekly task withdrawn while its call waits is missed",
+  GENERATION,
+  [[`if (deps.stillAuthorized && !(await deps.stillAuthorized(db)))`, `if (false)`]],
+  "W10: a schedule withdrawn while its call waited sends nothing",
+  WEEKLY,
+);
+proof(
+  "R41 daily research does not say when it is withdrawn",
+  `${F}/standing-research-authority/scheduled-research.server.ts`,
+  [[`withdrawn = !(await inForceWithin(tx));`, ``]],
+  "S11: research withdrawn while its call waited sends nothing",
+  DAILY,
+);
+proof(
+  "R42 an admission waits for its lock without end",
+  `${F}/ai-dispatch-cap/ai-dispatch-safety-cap.server.ts`,
+  [["await handle.execute(sql.raw(`set local lock_timeout = ${ADMISSION_LOCK_WAIT_MS}`));", ``]],
+  "a lock nobody gives up",
+  "tests/ap3-dispatch-safety-cap/cap-postgres.ts",
+);
+
 console.log("agent-revocation-1/bite-proofs: PASS");

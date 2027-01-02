@@ -175,7 +175,9 @@ async function main(): Promise<void> {
     assert.match(r.text, /not a decision, an approval or work done/);
 
     /* 1 · Purpose-specific: work-planning × operational-record, nothing else. */
-    assert.deepEqual(r.declared, [{ tenantId: TENANT.tenantId, actorUserId: TENANT.userId, purpose: "work-planning", dataClasses: ["operational-record"] }]);
+    /* Asked twice, the same question: before the call is prepared, and again where it is admitted (AR1-LAST-MOMENT-1). */
+    const declaration = { tenantId: TENANT.tenantId, actorUserId: TENANT.userId, purpose: "work-planning", dataClasses: ["operational-record"] };
+    assert.deepEqual(r.declared, [declaration, declaration]);
     /* 12 · What crossed: aliases, states, flags, the ref — no title, name, id, date, department or user text. */
     const wire = JSON.parse(r.body) as { system: string; messages: { content: string }[] };
     const sent = JSON.stringify(wire);

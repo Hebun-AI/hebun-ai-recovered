@@ -33,6 +33,7 @@ import type { DataClass, Purpose } from "../../src/features/external-ai-data-use
 import { appendProcessorAttestation, parseAttestationRecord, readLineageHead } from "../../scripts/lib/processor-attestation";
 import { generateHebyModelAnswer } from "../../src/features/heby-model";
 import { recordExternalAiDisclosureDecision } from "../../src/features/governance-audit/external-ai-disclosure-audit.server";
+import { admitAiDispatch } from "../../src/features/ai-dispatch-cap/ai-dispatch-safety-cap.server";
 import { createLiveClaudeTransport, type FetchLike } from "../../src/features/heby-model-live/claude-http-transport.server";
 import { createLiveSpendBudget } from "../../src/features/heby-model-live/live-spend-budget.server";
 import type { ModelGenerationRequest } from "../../src/features/heby-runtime/contracts";
@@ -120,7 +121,7 @@ async function main(): Promise<void> {
   };
   async function probe(
     declaration: ExternalAiDisclosureDeclaration | undefined,
-    options: { operator?: boolean; unreadable?: boolean; requestTenant?: string } = {},
+    options: { operator?: boolean; unreadable?: boolean; requestTenant?: string; whileQueued?: () => Promise<void> } = {},
   ): Promise<{ fetched: number; state: string }> {
     const before = fetches;
     const request: ModelGenerationRequest = {
@@ -137,7 +138,11 @@ async function main(): Promise<void> {
       transport: createLiveClaudeTransport({ apiKey: "sk-fake", spendBudget: createLiveSpendBudget(99), fetchImpl }),
       disclosure: declaration,
       resolveOperatorEnabled: async () => options.operator ?? true,
-      authorizeDisclosure: (d, o, m) => authorizeExternalAiDisclosure(d, o, m, options.unreadable ? { getDb: () => null } : deps),
+      authorizeDisclosure: (d, o, m, _a, reader) => authorizeExternalAiDisclosure(d, o, m, options.unreadable ? { getDb: () => null } : (reader ?? deps)),
+      admitDispatch: async (input, d) => {
+        await options.whileQueued?.();
+        return admitAiDispatch(input, { ...d, ...deps });
+      },
       recordDisclosure: (e) => recordExternalAiDisclosureDecision(e, deps),
     });
     return { fetched: fetches - before, state: outcome.status === "generated" ? "generated" : outcome.state };
@@ -250,10 +255,38 @@ async function main(): Promise<void> {
     );
     await passes("a NARROWER attestation (ZDR enabled) keeps the authorization", declare(HEBUN, "assistance", ["conversation"]));
 
+    /* ═══ 6b. AR1-LAST-MOMENT-1 — THE AUTHORIZATION CHANGES AFTER IT WAS READ, BEFORE THE CALL LEAVES ═══ */
+    const attestationNow = (await setup.query(`select id from processor_attestations order by attestation_revision desc limit 1`)).rows[0].id as string;
+    const authorizeAgain = async (observedRevision: number, classes: readonly DataClass[] = ASSISTANCE) =>
+      assert.equal(
+        (await authorizeTenantExternalAiDataUse(
+          tenants["hebun"]!,
+          { attestationId: attestationNow, scopes: classes.map((dataClass) => ({ purpose: "assistance" as const, dataClass })), justification: JUSTIFICATION, observedRevision },
+          deps,
+        )).status,
+        "written",
+      );
+    const charged = async () => Number((await setup.query(`select count(*) n from audit_log where action = 'external-ai.disclosure.authorized'`)).rows[0].n);
+    const chargedBefore = await charged();
+    await blocked("withdrawn while the call waited", declare(HEBUN, "assistance", ["conversation"]), {
+      whileQueued: async () => {
+        const w = await withdrawTenantExternalAiDataUse(
+          tenants["hebun"]!,
+          { serviceScope: "anthropic/messages", accountRef: RECORD.accountRef, justification: "We withdraw external processing while a call waits.", observedRevision: 1 },
+          deps,
+        );
+        assert.equal(w.status, "written");
+      },
+    });
+    await authorizeAgain(2);
+    await blocked("replaced while the call waited: the evidence would name the old revision", declare(HEBUN, "assistance", ["conversation"]), { whileQueued: () => authorizeAgain(3, ["conversation"]) });
+    assert.equal(await charged(), chargedBefore, "a call stopped at the last moment is not charged and not recorded as sent");
+    await passes("the next call reads the new revision", declare(HEBUN, "assistance", ["conversation"]));
+
     /* ═══ 7. THE TENANT WITHDRAWS ════════════════════════════════════════════════════════════════ */
     const withdrawn = await withdrawTenantExternalAiDataUse(
       tenants["hebun"]!,
-      { serviceScope: "anthropic/messages", accountRef: RECORD.accountRef, justification: "We withdraw external processing for this fixture.", observedRevision: 1 },
+      { serviceScope: "anthropic/messages", accountRef: RECORD.accountRef, justification: "We withdraw external processing for this fixture.", observedRevision: 4 },
       deps,
     );
     assert.equal(withdrawn.status, "written");
@@ -267,7 +300,7 @@ async function main(): Promise<void> {
     );
     await blocked("the attestation was withdrawn", declare(HEBUN, "assistance", ["conversation"]));
 
-    assert.ok(fetches === 3, `exactly the three authorized probes reached the network seam (got ${fetches})`);
+    assert.ok(fetches === 4, `exactly the four authorized probes reached the network seam (got ${fetches})`);
     console.log("PASS external-ai-data-use-b2 egress-postgres");
   } finally {
     await setup.end().catch(() => {});

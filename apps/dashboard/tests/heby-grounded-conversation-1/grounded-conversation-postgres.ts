@@ -111,7 +111,7 @@ function gate(authority: Authority) {
           ? { status: "unavailable" }
           : authority === "attestation-unavailable" || authority.scopes === null
             ? { status: "absent" }
-            : { status: "read", effective: { authorizationId: randomUUID(), state: "active", boundAttestation: A, scopes: authority.scopes, authorizationRevision: 1 } },
+            : { status: "read", effective: { authorizationId: "00000000-0000-4000-8000-0000000000a1", state: "active", boundAttestation: A, scopes: authority.scopes, authorizationRevision: 1 } },
       operatorEnabled,
       providerAvailable: true,
     });

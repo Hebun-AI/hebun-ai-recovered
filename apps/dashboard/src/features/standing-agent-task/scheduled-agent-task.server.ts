@@ -323,6 +323,12 @@ async function runAsPrincipal(
   const spec = AGENT_TASK_TEMPLATE_SPECS[template];
   const brief = preparationBriefFor({ artifactType: spec.artifactType, agentRole: authorizing.mandate.purpose })!;
   const correlationId = randomUUID();
+  /* One question, asked where the call is admitted and again where the draft is filed. */
+  const inForceWithin = async (tx: Pick<ControlPlaneDatabase, "select">): Promise<boolean> => {
+    const now = await readEffectiveAgentTaskWithin(tx, tenantId, template);
+    return now?.authorizationId === principal.authorizationId && now.state === "active";
+  };
+  let withdrawn = false;
   let generated;
   try {
     generated = await (deps.generate ?? generateHebyModelAnswer)(
@@ -336,11 +342,21 @@ async function runAsPrincipal(
         modelId: "",
         maxOutputTokens: 0,
       },
-      { ...(deps.generationDeps ?? {}), env, transport: selection.transport, disclosure: { ...disclosure, actingAgent: { ...authorship.authorship, mandateId: mandateRevision.mandateId } } },
+      {
+        ...(deps.generationDeps ?? {}),
+        env,
+        transport: selection.transport,
+        stillAuthorized: async (tx) => {
+          withdrawn = !(await inForceWithin(tx));
+          return !withdrawn;
+        },
+        disclosure: { ...disclosure, actingAgent: { ...authorship.authorship, mandateId: mandateRevision.mandateId } },
+      },
     );
   } catch (error) {
     return fail("provider-failed", error instanceof ModelConnectivityError ? error.code : "unknown-provider-error");
   }
+  if (withdrawn) return fail("authorization-changed");
   if (generated.status !== "generated") return fail("model-unavailable", generated.state);
   const result = generated.result;
   const stop = classifyProviderStopReason(result.stopReason);
@@ -358,8 +374,7 @@ async function runAsPrincipal(
     authorship.authorship,
     dbDeps,
     async (tx, created) => {
-      const now = await readEffectiveAgentTaskWithin(tx, tenantId, template);
-      if (!now || now.authorizationId !== principal.authorizationId || now.state !== "active") {
+      if (!(await inForceWithin(tx))) {
         changed = "authorization";
         return false;
       }

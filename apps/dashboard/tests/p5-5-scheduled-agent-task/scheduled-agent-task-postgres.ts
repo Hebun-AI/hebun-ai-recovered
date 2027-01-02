@@ -175,7 +175,8 @@ async function main(): Promise<void> {
         { status: 200, headers: { "content-type": "application/json" } },
       );
     };
-    const gate = (d: Parameters<typeof authorizeExternalAiDisclosure>[0], o: boolean | null, m2: string) => authorizeExternalAiDisclosure(d, o, m2, dbDeps);
+    /* Asked again inside the admission, the question is read on the connection the admission holds. */
+    const gate = (d: Parameters<typeof authorizeExternalAiDisclosure>[0], o: boolean | null, m2: string, _a?: string, reader?: Parameters<typeof authorizeExternalAiDisclosure>[3]) => authorizeExternalAiDisclosure(d, o, m2, reader ?? dbDeps);
     let switchState = false;
     let now = new Date("2026-11-23T05:00:00Z");
     const deps = (over: Partial<ScheduledAgentTaskDeps> = {}): ScheduledAgentTaskDeps => ({
@@ -189,7 +190,7 @@ async function main(): Promise<void> {
       generationDeps: {
         resolveOperatorEnabled: async () => true,
         authorizeDisclosure: gate,
-        recordDisclosure: (ev) => recordExternalAiDisclosureDecision(ev, dbDeps),
+        recordDisclosure: (ev, held) => recordExternalAiDisclosureDecision(ev, held ?? dbDeps),
         admitDispatch: (input, d) => admitAiDispatch(input, { ...d, getDb: () => handle.db }),
       },
       ...over,
@@ -383,11 +384,25 @@ async function main(): Promise<void> {
         } else assert.equal(given.reason, "agent-not-eligible");
         assert.equal(await reactivate(), "reactivated");
       }
+
+      /* ── W10 · AR1-LAST-MOMENT-1: withdrawn after the run was checked, while its call waits to be admitted ── */
+      assert.equal((await authorizeOps(revision)).status, "authorized");
+      const base = deps().generationDeps!;
+      const queued = await outcome({
+        generationDeps: {
+          ...base,
+          admitDispatch: async (input, d) => {
+            await withdraw(revision + 1);
+            return base.admitDispatch!(input, d);
+          },
+        },
+      });
+      assert.deepEqual(queued, { result: "authorization-changed", fetches: 0, drafts: 0 }, "W10: a schedule withdrawn while its call waited sends nothing");
     }
 
     assert.equal(networkCalls, 0, "no real network");
     finished = true;
-    console.log("p5-5-scheduled-agent-task/scheduled-agent-task-postgres: W1–W9 PASS");
+    console.log("p5-5-scheduled-agent-task/scheduled-agent-task-postgres: W1–W10 PASS");
   } finally {
     await setup.end().catch(() => {});
     await (handle as { dispose?: () => Promise<void> }).dispose?.().catch?.(() => {});

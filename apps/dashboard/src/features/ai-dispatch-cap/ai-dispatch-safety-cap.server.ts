@@ -184,12 +184,16 @@ async function admittedInWindow(
 
 class ProcessBudgetRefusal extends Error {}
 
+/** AR1-LAST-MOMENT-1 — the longest an admission waits for one lock: the repository's budget for a database operation. Then it refuses. */
+const ADMISSION_LOCK_WAIT_MS = 5000;
+
 /**
  * Admit one external AI dispatch, or refuse it. Never throws.
  *
  *   cap reached      → refused; process budget NOT touched; nothing committed; refusal audited.
  *   process budget   → refused; transaction rolled back, so the cap is not charged.
  *   commit throws    → refused `persistence-unavailable`; rolled back.
+ *   lock not granted → the same, after ADMISSION_LOCK_WAIT_MS.
  *   otherwise        → the charging row is committed and the caller may dispatch.
  */
 export const admitAiDispatch: AdmitAiDispatch = async <T>(
@@ -208,6 +212,7 @@ export const admitAiDispatch: AdmitAiDispatch = async <T>(
   try {
     outcome = await db.transaction(async (tx) => {
       const handle = tx as unknown as ControlPlaneDatabase;
+      await handle.execute(sql.raw(`set local lock_timeout = ${ADMISSION_LOCK_WAIT_MS}`));
       await handle.execute(
         sql`select pg_advisory_xact_lock(hashtext('hebun.ai-dispatch-safety-cap'), hashtext(${`${input.tenantId}:${input.dispatchClass}`}))`,
       );

@@ -4687,3 +4687,5 @@ birincil ağaç artık bilgi kaybı riski olmadan Phase B2'de uzlaştırılabili
 - 2027-01-02 · EXPERIENCE-2-T1A: Testleri elle paralel açarken sınırın gerçekten tuttuğu ölçülmeli. `xargs -P` sınırı tutar; zsh'de `jobs | wc -l` sayacı tutmadı ve 407 sahte hata üretti.
 - 2027-01-02 · NEXT-SECURITY-UPGRADE-1: Zorunlu test kaldığında önce yayın durur, sonra sebep aranır. Yeniden koşmak ancak kalan testin değişiklikle ilgisi ölçüldükten sonra ve ilk sonuç kayda yazılarak yapılır.
 - 2027-01-02 · EXPERIENCE-2-T1A: Test dosyası yeşil olabilir ama CI onu hiç toplamamış olabilir. Yeni test eklenince toplam sayının beklendiği kadar arttığına bakılır; `.tsx` uzantısı koşucunun dışında kalmıştı.
+- 2027-01-02 · EXPERIENCE-2-T2A: Sıraya girmeden önce okunan izin geçmişin iznidir. İzin, çağrıyı kabul eden işlemin içinde son soru olarak yeniden okunmalı ve kilit beklemesinin sınırı olmalı.
+- 2027-01-02 · EXPERIENCE-2-T2A: Eşzamanlılık testi yeşil olsa da kaybedenin neden kaybettiğini söylemeli. Burada ikinci isteği günlük sınır değil, test düzeneğinin tükettiği bağlantı havuzu reddediyordu.

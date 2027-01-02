@@ -267,7 +267,7 @@ assert.equal(capability.authorizationRequired, false);
   }
   assert.ok(runner.indexOf(".onConflictDoNothing()") < runner.indexOf("runAsPrincipal(principal"), "F11: the day is claimed before the run");
   assert.match(run, /const sourced = sourcedDecision\?\.disposition === "authorized" && sourcedDecision\.authorizedDataClasses\.includes\(DATA_USE\.webSearchDataClass\);/, "F11: sourced only under its own decision");
-  assert.ok(run.lastIndexOf("readEffectiveWithin(tx, tenantId)") > model && run.lastIndexOf("readEffectiveAgentMandateForRuntime(tenantId, principal.agentId, { getDb: () => tx })") > model, "F11: authorization and mandate re-read inside filing");
+  assert.ok(run.includes("readEffectiveWithin(tx, tenantId)") && run.lastIndexOf("await inForceWithin(tx)") > run.indexOf("createResearchReportFromScheduledResearch(") && run.lastIndexOf("readEffectiveAgentMandateForRuntime(tenantId, principal.agentId, { getDb: () => tx })") > model, "F11: authorization and mandate re-read inside filing");
 }
 
 /* ── F12 ── P6 (2026-11-19): sourced research is not told "only the grounding context"; unsourced stays strict. */
