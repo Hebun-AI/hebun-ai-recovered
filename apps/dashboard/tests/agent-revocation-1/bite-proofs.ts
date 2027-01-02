@@ -138,7 +138,7 @@ proof(
   "R12 the condition is not asked where the draft is written",
   WRITER,
   [[`filingCondition && ((tx) => filingCondition(tx))`, `undefined`]],
-  "10: filed once",
+  "4b: a filed draft is kept nowhere any more",
   PACKAGE,
 );
 proof(

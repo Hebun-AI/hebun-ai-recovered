@@ -476,6 +476,7 @@ async function main(): Promise<void> {
     calls = sent.length;
     const five = await Promise.all(Array.from({ length: 5 }, () => revise(engineer)));
     assert.deepEqual([five.filter((r) => r.status === "prepared").length, sent.length - calls], [1, 1], "4b: five clicks, one revision, one call");
+    assert.equal(await n("select count(*)::int n from unchecked_agent_drafts where work_item_id = $1", [wc]), 0, "4b: a filed draft is kept nowhere any more");
     revise = await revisable(wc);
     await refusedRevision("4b: four calls permitted, two drafts and their checks used them", () => revise(engineer), "task-grant-limit-reached");
     assert.deepEqual(await rows(`select * from agent_task_data_grants where work_item_id = $1`, [wc]), permitted, "4b: the permission is the one the person gave, unchanged");
@@ -726,25 +727,27 @@ async function main(): Promise<void> {
     assert.ok(spent10.run.paidDraftWaits && spent10.run.calls === spent10.run.maxCalls, "10: the person is told that a paid draft waits");
     assert.deepEqual(await asks(async () => {
       const r = await goOn(spent10.run);
-      assert.ok(r.status !== "refused" && r.run.status === "not-prepared" && r.run.reason === "task-grant-check-not-covered", JSON.stringify(r));
+      assert.ok(r.status !== "refused" && r.run.status === "not-prepared" && r.run.reason === "task-grant-check-not-covered", `10: an open check needs a call: ${JSON.stringify(r)}`);
     }), [0, 0], "10: no call left, no call made");
     assert.equal((await kept(spent10.id)).length, 1);
 
-    /* The check answered and the filing failed: both calls are paid, so the next try makes none, even with no call left. */
+    /* The check answered and the filing failed: both calls are paid, so the next try makes none, with calls left and with none. */
     await setup.query(`create function refuse_filing() returns trigger language plpgsql as $$ begin raise exception 'down'; end $$`);
-    await setup.query(`create trigger refuse_filing before insert on work_artifact_revisions for each row execute function refuse_filing()`);
-    const unfiled10 = await checked(fine, "CANARY-HELD-UNFILED scenarios.", { maxCalls: 2 });
-    await setup.query(`drop trigger refuse_filing on work_artifact_revisions`);
-    assert.deepEqual([unfiled10.result, unfiled10.asked, unfiled10.filed, (await kept(unfiled10.id)).length], ["not-prepared", [1, 1], 0, 1], "10: not filed, kept");
-    assert.ok(!(await kept(unfiled10.id))[0]!.row.includes("CANARY"), "10: still sealed");
-    reply = "ANOTHER-DRAFT-UNFILED";
-    const unfiledRun = as(await reads(unfiled10.id), "started").run;
-    let three10: string[] = [];
-    assert.deepEqual(await asks(async () => { three10 = (await Promise.all([1, 2, 3].map(() => goOn(unfiledRun)))).map(outcome); }), [0, 0], "10: a completed check is not paid for again");
-    assert.deepEqual([three10.filter((o) => o === "prepared").length, await artifactsOf("CANARY-HELD-UNFILED"), (await kept(unfiled10.id)).length], [1, 1, 0], `10: and the draft is filed once: ${three10}`);
-    const unfiledLog = await record(unfiled10.id);
-    assert.deepEqual([unfiledLog.at(-1)!.m.outcome, unfiledLog.at(-1)!.m.check, unfiledLog.at(-1)!.correlation_id], ["filed", "answered", unfiledLog[0]!.correlation_id], "10: its record names the one check that was paid");
-    assert.equal(await n(`select count(*)::int n from audit_log where action = 'external-ai.disclosure.authorized' and metadata->'taskGrant'->>'workItemId' = $1`, [unfiled10.id]), 2, "10: two charges in all");
+    for (const maxCalls of [6, 2]) {
+      await setup.query(`create trigger refuse_filing before insert on work_artifact_revisions for each row execute function refuse_filing()`);
+      const unfiled10 = await checked(fine, `CANARY-HELD-UNFILED-${maxCalls} scenarios.`, { maxCalls });
+      await setup.query(`drop trigger refuse_filing on work_artifact_revisions`);
+      assert.deepEqual([unfiled10.result, unfiled10.asked, unfiled10.filed, (await kept(unfiled10.id)).length], ["not-prepared", [1, 1], 0, 1], "10: not filed, kept");
+      assert.ok(!(await kept(unfiled10.id))[0]!.row.includes("CANARY"), "10: still sealed");
+      reply = "ANOTHER-DRAFT-UNFILED";
+      const unfiledRun = as(await reads(unfiled10.id), "started").run;
+      let three10: string[] = [];
+      assert.deepEqual(await asks(async () => { three10 = (await Promise.all([1, 2, 3].map(() => goOn(unfiledRun)))).map(outcome); }), [0, 0], "10: a completed check is not paid for again");
+      assert.deepEqual([three10.filter((o) => o === "prepared").length, await artifactsOf(`CANARY-HELD-UNFILED-${maxCalls}`), (await kept(unfiled10.id)).length], [1, 1, 0], `10: and the draft is filed once: ${three10}`);
+      const unfiledLog = await record(unfiled10.id);
+      assert.deepEqual([unfiledLog.at(-1)!.m.outcome, unfiledLog.at(-1)!.m.check, unfiledLog.at(-1)!.correlation_id], ["filed", "answered", unfiledLog[0]!.correlation_id], "10: its record names the one check that was paid");
+      assert.equal(await n(`select count(*)::int n from audit_log where action = 'external-ai.disclosure.authorized' and metadata->'taskGrant'->>'workItemId' = $1`, [unfiled10.id]), 2, "10: two charges in all");
+    }
 
     /* A check that fails: nothing filed, nothing kept, and the same draft cannot be tried again. */
     const bad10 = await waiting();
