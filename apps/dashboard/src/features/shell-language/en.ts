@@ -1,0 +1,32 @@
+import type { ShellMessages } from "./tr";
+
+/** The shell's own words, English. Wording follows the approved design's dictionary. */
+export const en: ShellMessages = {
+  mainMenu: "Main menu",
+  menu: "Menu",
+  close: "Close",
+  toggleMenu: "Collapse or expand the menu",
+  heby: "Heby",
+  hebyDetail: "Talk, plan, delegate",
+  overview: "Overview",
+  approvals: "Approvals",
+  approvalsWaitingOne: "Approvals, 1 decision waiting",
+  approvalsWaiting: "Approvals, # decisions waiting",
+  tasks: "Tasks",
+  content: "Content",
+  ai: "AI",
+  agents: "Agents",
+  knowledge: "Knowledge",
+  management: "Management",
+  analytics: "Analytics",
+  connections: "Connections",
+  settings: "Settings",
+  notifications: "Notifications",
+  account: "Account",
+  plan: "Plan and usage",
+  theme: "Theme",
+  light: "Light",
+  dark: "Dark",
+  language: "Language",
+  signOut: "Sign out",
+};

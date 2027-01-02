@@ -4,6 +4,8 @@ import { PendingDecisionsProvider, type PendingDecisions } from "./pending-decis
 import { TopBar } from "./topbar";
 import type { ShellAccount } from "./account-menu";
 import type { ShellExperience } from "@/config/customer-nav";
+import { SHELL_MESSAGES, type ShellLanguage } from "@/features/shell-language/language";
+import { Hebun2Shell } from "./hebun-2-shell";
 import { HebySurfaceProvider } from "./heby/heby-surface-context";
 import { HebyVoiceProvider } from "./heby/heby-voice-runtime";
 import { HebyQuickPanelClient } from "./heby/heby-quick-panel-client";
@@ -63,6 +65,9 @@ import { HebyFocusProvider } from "./heby/heby-focus-mode";
  * Customer Workspace navigation (`config/customer-nav.ts`); providers, top bar, Heby and content
  * are the same tree. The fixed `role="director"` stays: tenant role ids are tenant-defined and no
  * released mapping to UI roles exists, so nothing here guesses one.
+ *
+ * EXPERIENCE-2-T1B — "hebun-2" draws its own frame (`hebun-2-shell.tsx`) inside the same providers.
+ * `language` is for that frame only; the two older shells ignore it.
  */
 /* One object, so a re-render without a value is not mistaken for a new read. */
 const UNKNOWN_DECISIONS: PendingDecisions = { count: null };
@@ -72,6 +77,7 @@ export function HebunShell({
   account = null,
   experience = "director",
   pendingDecisions = UNKNOWN_DECISIONS,
+  language = "tr",
 }: {
   children: React.ReactNode;
   /** Who is signed in, resolved by the authenticated layout. Null in the pre-auth build. */
@@ -79,6 +85,7 @@ export function HebunShell({
   experience?: ShellExperience;
   /** Decisions waiting in this organization, read by the authenticated layout. Null when unknown. */
   pendingDecisions?: PendingDecisions;
+  language?: ShellLanguage;
 }) {
   return (
     <RoleProvider role="director" experience={experience}>
@@ -86,6 +93,11 @@ export function HebunShell({
       <HebySurfaceProvider>
         <HebyVoiceProvider>
           <HebyFocusProvider>
+            {experience === "hebun-2" ? (
+              <Hebun2Shell account={account} language={language} messages={SHELL_MESSAGES[language]}>
+                {children}
+              </Hebun2Shell>
+            ) : (
             <div data-shell-experience={experience} className="min-h-dvh bg-background text-fg">
               {/* One route-derived navigation rail; focused mode only changes its presentation. */}
               <WorkspaceRail />
@@ -97,6 +109,7 @@ export function HebunShell({
               </div>
               <HebyQuickPanelClient />
             </div>
+            )}
           </HebyFocusProvider>
         </HebyVoiceProvider>
       </HebySurfaceProvider>

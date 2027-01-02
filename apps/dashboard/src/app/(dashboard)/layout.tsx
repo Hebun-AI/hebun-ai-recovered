@@ -14,6 +14,7 @@ import type { TenantContext } from "@/features/auth/tenant/tenant-context";
 import { EmailOwnershipNotice } from "@/components/auth/email-ownership-notice";
 import type { EmailOwnershipState } from "@/features/auth-email-ownership/contracts";
 import { readEmailOwnershipState } from "@/features/auth-email-ownership/email-verification.server";
+import { readShellLanguage } from "@/features/shell-language/shell-language.server";
 
 /**
  * Who the top bar names, from the session this layout just authorized — never written in a file.
@@ -28,7 +29,7 @@ async function resolveShellAccount(tenant: TenantContext): Promise<ShellAccount>
     readSwitchableWorkspacesForRequest(),
   ]);
   const current = memberships.find((m) => m.membershipId === tenant.membershipId);
-  return { name: labels.get(tenant.userId) ?? null, role: current?.roleName ?? null };
+  return { name: labels.get(tenant.userId) ?? null, role: current?.roleName ?? null, organization: current?.tenantName ?? null };
 }
 
 /**
@@ -72,8 +73,8 @@ export default async function DashboardLayout({
   /* P2 Phase 2A: the authenticated workspace is the customer experience — Dark unless chosen. */
   return (
     <ThemeScope experience="customer">
-      {/* P2 Phase 2B: a server-side deployment setting picks the navigation; default Director. */}
-      <HebunShell account={account} experience={resolveShellExperience(process.env.HEBUN_SHELL_EXPERIENCE)} pendingDecisions={{ count: pendingDecisions }}>
+      {/* P2 Phase 2B: a server-side deployment setting picks the navigation; default Customer. */}
+      <HebunShell account={account} experience={resolveShellExperience(process.env.HEBUN_SHELL_EXPERIENCE)} pendingDecisions={{ count: pendingDecisions }} language={await readShellLanguage()}>
         <EmailOwnershipNotice state={emailOwnership} />
         {children}
       </HebunShell>

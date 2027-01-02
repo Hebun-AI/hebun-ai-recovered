@@ -5910,6 +5910,7 @@ re-graded here.
 | CONNECTION-AUTHORITY-1 | DEPLOYED | `docs/product-vision/runtime/hebun-connection-authority-1-closure.md` |
 | NEXT-SECURITY-UPGRADE-1 | DEPLOYED | `docs/product-vision/runtime/hebun-next-security-upgrade-1-closure.md` |
 | EXPERIENCE-2-T1A | VERIFIED | `docs/product-vision/runtime/hebun-experience-2-t1a-closure.md` |
+| EXPERIENCE-2-T1B | VERIFIED | `docs/product-vision/runtime/hebun-experience-2-t1b-closure.md` |
 
 ---
 
@@ -6224,4 +6225,5 @@ before §16.1 are not yet indexed (Phase B).
 | T1A-DISCONNECT-1 | EXPERIENCE-2-T1A | `docs/product-vision/runtime/hebun-experience-2-t1a-closure.md` | Provider security | DEFERRED | Technical debt: Google, YouTube and GitHub connections can be ended inside Hebun |
 | T1A-WIDE-DRIVE-1 | EXPERIENCE-2-T1A | `docs/product-vision/runtime/hebun-experience-2-t1a-closure.md` | Provider security | DEFERRED | Technical debt: the earlier wider read-only Drive permissions are no longer supported in code |
 | CA1-LIVE-CHECK-1 | EXPERIENCE-2-T1A | `docs/product-vision/runtime/hebun-experience-2-t1a-closure.md` | Provider security | DEFERRED | Open control: a signed-in person checks the connection pages with and without authority |
+| T1B-SIGNED-IN-1 | EXPERIENCE-2-T1B | `docs/product-vision/runtime/hebun-experience-2-t1b-closure.md` | Acceptance gap | DEFERRED | A signed-in person sees the new shell with real records, in both languages and on a phone, before the switch is opened |
 | CI-CHILD-STALL-1 | NEXT-SECURITY-UPGRADE-1 | `docs/product-vision/runtime/hebun-next-security-upgrade-1-closure.md` | Operational gap | DEFERRED | Technical debt: the cause of a child test process that stalls in CI is found, or the runner reports a stall separately |

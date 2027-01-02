@@ -13,9 +13,11 @@ import { logoutAction } from "@/app/login/actions";
 export interface ShellAccount {
   readonly name: string | null;
   readonly role: string | null;
+  /** The organization this session is in. Only the Experience 2.0 shell shows it. */
+  readonly organization?: string | null;
 }
 
-function initialsOf(name: string | null): string {
+export function initialsOf(name: string | null): string {
   if (!name) return "";
   const words = name.trim().split(/\s+/).filter(Boolean);
   return words
